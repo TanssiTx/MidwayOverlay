@@ -56,11 +56,11 @@
               <TextBlock Text="Dota 2 游戏资料归 Valve Corporation 所有。本工具为非官方项目。" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Muted}"/>
               <TextBlock Text="{Binding GuideDataVersionText}" Classes="mono" FontSize="12.5" Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap"/>
               <TextBlock Text="{Binding GuideSyncStatus}" TextWrapping="Wrap"/>
-              <WrapPanel IsEnabled="{Binding !GuideSyncBusy}">
-                <Button Classes="quiet-btn" Content="检查资料更新" Command="{Binding CheckGuideSyncCommand}"/>
+              <WrapPanel>
+                <Button Classes="quiet-btn" Content="检查资料更新" IsEnabled="{Binding !GuideSyncBusy}" Command="{Binding CheckGuideSyncCommand}"/>
                 <Button Classes="quiet-btn" Margin="6,0,0,0" Command="{Binding ToggleGuideAutoSyncCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="自动同步线上资料"/>
+                    <TextBlock Text="自动更新资料和补图"/>
                     <TextBlock Text="已开启" IsVisible="{Binding GuideAutoSync}"/>
                     <TextBlock Text="已关闭" IsVisible="{Binding !GuideAutoSync}"/>
                   </StackPanel>

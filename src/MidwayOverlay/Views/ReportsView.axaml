@@ -696,7 +696,7 @@
           <Button Classes="primary-btn" HorizontalAlignment="Left" Content="发布到网站" Click="PublishWebsite"/>
         </StackPanel></Border>
 
-        <!-- 1. 队伍摘要链接（与 dota2.tydesc.com 完全互通） -->
+        <!-- 1. 队伍摘要链接 -->
         <Border IsVisible="{Binding HasSummaryShareLink}" Classes="section-card" Padding="11,9">
           <StackPanel Spacing="6">
             <TextBlock Classes="r-h" Text="队伍摘要链接"/>
@@ -715,7 +715,7 @@
             <TextBlock Classes="r-sub" Text="离线战报 JSON 含比赛编号和已取得的结算明细；与不含比赛号的网站作品分开保存。"/>
             <WrapPanel>
               <Button Classes="primary-btn" Content="导出战报 JSON" Click="SavePortableJson" Margin="0,0,6,2"/>
-              <Button Classes="quiet-btn" Content="打开图鉴官网 ↗" Click="OpenReportGuide"/>
+              <Button Classes="quiet-btn" Content="打开在线图鉴 ↗" Click="OpenReportGuide"/>
             </WrapPanel>
           </StackPanel>
         </Border>

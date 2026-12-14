@@ -47,6 +47,35 @@ public sealed class MatchJournalTests
         [new(BuildGoalKind.Equipment, ImmutableArray.Create("item_boots"))]);
 
     [Fact(Timeout = 60000)]
+    public async Task CancellingEndLookupKeepsRecordingAndAllowsManualRefresh()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var source = new Source { Get = async (id, ct) =>
+        {
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            return Report(id);
+        }};
+        await using var journal = new MatchJournal(source, null);
+        using var enabled = new CancellationTokenSource();
+        await journal.ObserveAsync(Frame(), null, true, enabled.Token);
+        var ending = journal.ObserveAsync(Frame(phase: End), null, true, enabled.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        enabled.Cancel();
+        await ending.WaitAsync(TimeSpan.FromSeconds(5));
+        var run = Assert.Single(journal.Runs);
+        Assert.Equal(RunPhase.Ended, run.Phase);
+        Assert.Null(run.Report);
+        source.Get = (id,_) => Task.FromResult(Report(id));
+        var refreshed = await journal.RefreshAsync(First, default);
+        Assert.Equal(run.Id, refreshed.Id);
+        Assert.Equal(ReportCoverage.Detailed, refreshed.Report!.Coverage);
+        await journal.ObserveAsync(Frame(Next, End), null, true, enabled.Token);
+        Assert.DoesNotContain(Next, source.Queries);
+        Assert.Contains(journal.Runs, r => r.MatchId == Next && r.Phase == RunPhase.Ended);
+    }
+
+    [Fact(Timeout = 60000)]
     public async Task OnlyConfirmedParticipantStartsAndEqualHeartbeatsDoNotRewriteInventory()
     {
         var service = new Source();

@@ -154,6 +154,28 @@ public class WebsitePublicationTests
         Assert.Throws<ArgumentException>(() => new WebsitePublicationService(null, new Uri("https://user:pass@plaza.example.org/")));
     }
 
+    [Fact(Timeout = 60000)]
+    public async Task SelfHostedSiteDoesNotUseAnotherServersReceipts()
+    {
+        var dir = Directory.CreateTempSubdirectory("midway-owners-");
+        try
+        {
+            var endpoints = ServiceEndpoints.Parse("https://guide.example.org/", "https://plaza.example.org:8443");
+            using var fake = new HttpClient(new RecordedServer { LoseInitialReply=false, Host="plaza.example.org" });
+            var writer = new WebsitePublicationService(dir.FullName, endpoints.Publications, fake);
+            var build = new PublicationBuild(1,null,[new BuildGoal(BuildGoalKind.Equipment,["item_blink"])],null);
+            var work = new WebsitePublication(WebsitePublicationCodec.Format,"测试方案","","","unknown",build,null);
+            var receipt = await writer.PublishAsync(work,false,default);
+            Assert.Equal("plaza.example.org:8443", writer.HostLabel);
+            Assert.Equal(new Uri(endpoints.Publications, "s/" + receipt.Id), writer.Link(receipt));
+            Assert.Single(new WebsitePublicationService(dir.FullName,endpoints.Publications).List());
+            Assert.Empty(new WebsitePublicationService(dir.FullName,ServiceEndpoints.DefaultPublications).List());
+            Assert.Empty(new WebsitePublicationService(dir.FullName,new Uri("https://plaza.example.org/")).List());
+            Assert.Empty(new WebsitePublicationService(dir.FullName,new Uri("https://plaza.example.org-8443/")).List());
+        }
+        finally { dir.Delete(true); }
+    }
+
     [AvaloniaFact(Timeout=60000)]
     public async Task BrowserDownloadReopensInDesktopWithoutNetwork()
     {
@@ -180,10 +202,11 @@ public class WebsitePublicationTests
     }
     private sealed class RecordedServer:HttpMessageHandler
     {
+        public string Host = "127.0.0.1";
         public int Posts,Created,Deletes;public string? TestToken;public bool SameToken;public bool LoseInitialReply=true;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken ct)
         {
-            Assert.Equal("127.0.0.1",req.RequestUri!.Host);Assert.False(req.Headers.Contains("Origin"));
+            Assert.Equal(Host,req.RequestUri!.Host);Assert.False(req.Headers.Contains("Origin"));
             var token=req.Headers.Authorization!.Parameter;Assert.Equal(43,token!.Length);TestToken??=token;
             SameToken=token==TestToken;
             if(req.Method==HttpMethod.Delete){Deletes++;return new(HttpStatusCode.NoContent);}

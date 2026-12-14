@@ -3,13 +3,13 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using MidwayOverlay.Services;
 using MidwayOverlay.ViewModels;
 
 namespace MidwayOverlay.Views;
 
 public partial class CodexBrowserView : UserControl
 {
-    private const string OnlineGuideUrl = "https://dota2.tydesc.com/";
     private CodexBrowserViewModel? _vm;
 
     public CodexBrowserViewModel ViewModel => (CodexBrowserViewModel)DataContext!;
@@ -64,7 +64,10 @@ public partial class CodexBrowserView : UserControl
     }
 
     private void OpenOnlineGuide(object? sender, RoutedEventArgs args)
-        => LaunchHttpsUrl(OnlineGuideUrl, sender as Button, "官网完整图鉴 ↗");
+        => LaunchGuide(sender as Button, "在线完整图鉴 ↗");
+
+    internal static void LaunchGuide(Button? button, string defaultLabel = "") =>
+        Launch(ServiceEndpoints.Current.Guide, button, defaultLabel);
 
     private void OpenUpdateSourceLink(object? sender, RoutedEventArgs args)
     {
@@ -72,10 +75,15 @@ public partial class CodexBrowserView : UserControl
             LaunchHttpsUrl(url, sender as Button, "Valve 更新公告 ↗");
     }
 
-    internal static void LaunchHttpsUrl(string url, Button? button = null, string defaultLabel = "")
+    private static void LaunchHttpsUrl(string url, Button? button, string defaultLabel)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             return;
+        Launch(uri, button, defaultLabel);
+    }
+
+    private static void Launch(Uri uri, Button? button, string defaultLabel)
+    {
         try
         {
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });

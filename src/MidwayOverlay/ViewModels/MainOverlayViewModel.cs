@@ -244,6 +244,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public AugmentsViewModel Augments { get; }
     public EncountersViewModel Encounters { get; }
     public bool GuideAutoSync { get; private set; } = true;
+    private readonly AutomaticRequests _guideRequests = new();
+    internal CancellationToken AutomaticGuideToken => _guideRequests.Token;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowGuideUpdateBanner))] private bool _hasPendingGuideUpdate;
     [ObservableProperty] private string _pendingGuideUpdateNotice = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowGuideUpdateBanner))] private bool _guideUpdateDismissed;
@@ -262,6 +264,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public void ToggleGuideAutoSync()
     {
         GuideAutoSync = !GuideAutoSync;
+        _guideRequests.SetEnabled(GuideAutoSync);
         Options.GuideAutoSync = GuideAutoSync;
         PersistPrefs();
     }
@@ -282,7 +285,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public bool IsExpanded => IsWideMaximized || IsFullScreen;
     public bool IsGsiLaunchAvailable => IsGsiConnected || _launchOptionDetected == true;
     private bool CanStartCapture => _capture is not null && (IsGsiConnected || (_launchOptionDetected == true && _gsiConfigState == GsiConfigState.Installed));
-    public bool CanChangeAutoLookup => IsGsiLaunchAvailable || AutoLookupReports;
+    public bool CanChangeAutoLookup => IsGsiLaunchAvailable || AutoLookupReports ||
+        _journal.Runs.Any(ReportsViewModel.IsEligibleForAutoPoll);
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WindowModeLabel),nameof(WindowModeTip))]
     private bool _normalWindow;
     public string WindowModeLabel => NormalWindow ? "常显" : "随游戏";
@@ -296,8 +300,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public string GsiUnavailableReason => _launchOptionDetected == false
         ? "未检测到 Dota 2 启动项 -gamestateintegration，当前不可用。添加该启动项并重启游戏后自动启用。"
         : "未能确认 Dota 2 启动项 -gamestateintegration，当前不可用。请确认启动项并重启游戏或重新检测。";
-    public string AutoLookupTooltip => IsGsiLaunchAvailable
-        ? "仅发送比赛号。不启用时仍在本机记录，可手动补全。"
+    public string AutoLookupTooltip => CanChangeAutoLookup
+        ? "赛后或记录中断时查询，并定时补全已有基础战报。只发送比赛号；关闭后仍可手动刷新。"
         : GsiUnavailableReason;
     private double _currentWindowWidth = 424;
     public bool ShowTitleName => _currentWindowWidth >= 415 * Appearance.ScalePercent / 100d;
@@ -807,6 +811,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         Codex.PropertyChanged += OnCodexPropertyChanged;
         Encounters.PropertyChanged += OnEncountersPropertyChanged;
         GuideAutoSync = prefs.GuideAutoSync;
+        _guideRequests.SetEnabled(GuideAutoSync);
         _isTopmost = prefs.IsTopmost;
         _normalWindow = prefs.NormalWindow;
         _autoLookupReports = prefs.AutoLookupReports;
@@ -1601,7 +1606,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         if (_lastLiveMatch is { } current && snapshot.MatchId is { } incoming && incoming != current &&
             (postGame || alreadyEnded))
         {
-            _ = TrackJournalAsync(_journal.ObserveAsync(snapshot, null, AutoLookupReports));
+            _ = TrackJournalAsync(_journal.ObserveAsync(snapshot, null, AutoLookupReports, Reports.AutoLookupToken));
             return;
         }
         bool sameRun = snapshot.MatchId is { } mid && mid == _lastLiveMatch;
@@ -1640,7 +1645,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         Builds.UpdateLive(_lastBuildSnapshot, SelectedHero?.Profile.InternalName);
         Augments.SyncSelectedHero(SelectedHero?.Profile, _lastBuildSnapshot);
         var observedPlan = (postGame || alreadyEnded) && !finishReference ? null : Builds.ActivePlan;
-        _ = TrackJournalAsync(_journal.ObserveAsync(snapshot, observedPlan, AutoLookupReports));
+        _ = TrackJournalAsync(_journal.ObserveAsync(snapshot, observedPlan, AutoLookupReports, Reports.AutoLookupToken));
         if (finishReference) Builds.EndReference();
         var hero = snapshot.IsConnected && snapshot.HeroInternalName is { } name ? _heroByInternalName.GetValueOrDefault(name) : null;
         int? gold = snapshot.IsConnected ? snapshot.CurrentGold : null;
@@ -1696,6 +1701,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(JournalShortcutText));
         OnPropertyChanged(nameof(JournalStatusBadge));
         OnPropertyChanged(nameof(HasJournalStatusBadge));
+        OnPropertyChanged(nameof(CanChangeAutoLookup));
+        OnPropertyChanged(nameof(AutoLookupTooltip));
         if (_journal.StartupNotice.Length > 0 && _journalNotice != _journal.StartupNotice)
         {
             _journalNotice = _journal.StartupNotice;
@@ -1713,7 +1720,12 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             Dispatcher.UIThread.Post(() => { if (!_disposed) OperationNotice = $"无法保存战报：{e.Message}"; });
         }
     }
-    partial void OnAutoLookupReportsChanged(bool value) { PersistPrefs(); Reports.CaptureChanged(); }
+    partial void OnAutoLookupReportsChanged(bool value)
+    {
+        Reports.CaptureChanged();
+        OnPropertyChanged(nameof(AutoLookupTooltip));
+        PersistPrefs();
+    }
 
     private bool ApplyInventory(GameLiveSnapshot snapshot)
     {
@@ -2219,6 +2231,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _guideRequests.Dispose();
         Codex.PropertyChanged -= OnCodexPropertyChanged;
         Encounters.PropertyChanged -= OnEncountersPropertyChanged;
         Builds.ReferenceChanged -= OnReferenceChanged;

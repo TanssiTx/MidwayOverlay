@@ -3551,7 +3551,7 @@
       renderReportView();
       return;
     }
-    if (location.origin === 'https://dota2.tydesc.com') {
+    if (publicGuide) {
       reportState.sourceUrl = 'https://api.opendota.com/api/matches/' + cleanId + '?meta=1';
       reportState.statusText = '将 OpenDota 数据保存为 JSON，然后在此页选择「导入本地 JSON」。';
       reportState.statusKind = '';
@@ -3705,14 +3705,14 @@
         '<div class="report-import-row">' +
           '<label for="report-match-input" class="visually-hidden">比赛号</label>' +
           '<input id="report-match-input" class="report-match-input" type="search" inputmode="numeric" value="' + esc(reportState.matchInput) + '" placeholder="输入 Dota 2 比赛号">' +
-          '<button type="button" class="btn btn--primary" id="report-fetch-btn"' + (reportState.loading ? ' disabled' : '') + '>' + (reportState.loading ? '查询中…' : location.origin === 'https://dota2.tydesc.com' ? '获取 JSON 地址' : '查询 OpenDota') + '</button>' +
+          '<button type="button" class="btn btn--primary" id="report-fetch-btn"' + (reportState.loading ? ' disabled' : '') + '>' + (reportState.loading ? '查询中…' : publicGuide ? '获取 JSON 地址' : '查询 OpenDota') + '</button>' +
           '<input id="report-file-input" type="file" accept=".json,application/json" hidden>' +
           '<button type="button" class="btn btn--quiet" id="report-file-btn">导入本地 JSON</button>' +
-          (receipts.length && location.origin === 'https://dota2.tydesc.com' ? '<button type="button" class="btn btn--quiet" data-manage-receipts>已发布的战报</button>' : '') +
+          (receipts.length && publicGuide ? '<button type="button" class="btn btn--quiet" data-manage-receipts>已发布的战报</button>' : '') +
         '</div>' +
         '<details class="report-help"><summary>如何获取和导入战报？</summary>' +
           '<p><strong>按比赛号查询：</strong>在 Dota 2 的赛后界面找到比赛号，填入上方输入框。' +
-            (location.origin === 'https://dota2.tydesc.com'
+            (publicGuide
               ? '点击「获取 JSON 地址」，再打开 OpenDota 数据，将页面另存为 .json 文件。'
               : '点击「查询 OpenDota」即可联网载入战报。') + '</p>' +
           '<p><strong>导入 JSON：</strong>点击「导入本地 JSON」，选择从 OpenDota 保存的文件，或从图鉴「分享战报 → 导出战报 JSON」得到的文件。导入本地文件无需联网。</p>' +
@@ -11378,7 +11378,7 @@
   /*__INLINE_SHARING__*/
 
   // Boot!
-  if (location.protocol === 'https:' && location.hostname === 'dota2.tydesc.com') {
+  function loadGuideStats() {
     fetch('/stats.json', { credentials: 'omit' }).then(async response => {
       if (!response.ok) throw Error('HTTP ' + response.status);
       const { downloads, visits7d, asOf } = await response.json();
@@ -11394,6 +11394,16 @@
     }).catch(error => console.warn('图鉴统计暂不可用：', error.message));
   }
   function startGuide() {
+    if (!GUIDE_ORIGIN || !REPORT_ORIGIN) {
+      const error = document.createElement('p');
+      error.className = 'status-banner status-banner--error';
+      error.setAttribute('role', 'alert');
+      error.textContent = '服务地址配置错误。请检查模板中的 ' + (!GUIDE_ORIGIN ? 'MWMR_GUIDE_URL' : 'MWMR_PUBLIC_URL') +
+        '，使用 HTTPS 站点根地址或 http://127.0.0.1:端口。';
+      document.body.replaceChildren(error);
+      return;
+    }
+    if (publicGuide && location.origin === 'https://dota2.tydesc.com') loadGuideStats();
     parseHash();
     buildSidebar();
     applySidebarState();

@@ -133,7 +133,7 @@ public partial class OverlayDrawerWindow : Window
     private void OnQuitClick(object? sender, RoutedEventArgs e) => QuitRequested?.Invoke(this, e);
     private void OnCopyGsiArgClick(object? sender, RoutedEventArgs e) => CopyGsiLaunchOption();
     private void OnOpenOnlineGuideClick(object? sender, RoutedEventArgs e)
-        => CodexBrowserView.LaunchHttpsUrl("https://dota2.tydesc.com/", sender as Button);
+        => CodexBrowserView.LaunchGuide(sender as Button);
 
     private void OnQuickComponentsWheel(object? sender, PointerWheelEventArgs e)
     {

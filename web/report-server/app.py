@@ -17,14 +17,34 @@ import time
 from contextlib import closing
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
 DB = os.environ.get("MWMR_DB", "/var/lib/mwmr/reports.sqlite3")
 CATALOG = Path(os.environ.get("MWMR_CATALOG", str(ROOT / "catalog.json")))
-PUBLIC = os.environ.get("MWMR_PUBLIC_URL", "https://mwmr.tydesc.com").rstrip("/")
-GUIDE_URL = os.environ.get("MWMR_GUIDE_URL", "https://dota2.tydesc.com").rstrip("/")
+
+
+def service_origin(name, value):
+    """环境配置只接受根地址，按浏览器 Origin 的格式处理缺省端口。"""
+    try:
+        url = urlsplit(value)
+        host = url.hostname
+        port = url.port
+        if (host and port != 0 and re.fullmatch(r"https?://[^\s\\/?#@]+/?",value,re.I)
+                and (url.scheme == "https" or host == "127.0.0.1")):
+            host = "[" + host + "]" if ":" in host else host.encode("idna").decode("ascii")
+            default = 443 if url.scheme == "https" else 80
+            return f"{url.scheme}://{host}" + (f":{port}" if port and port != default else "")
+    except (ValueError, UnicodeError):
+        # 不在配置错误中回显可能含凭据的原始地址。
+        raise ValueError(f"{name} 的主机名或端口无效。") from None
+    raise ValueError(f"{name} 必须为 HTTPS 根地址或本机 http://127.0.0.1:端口。")
+
+
+PUBLIC = service_origin("MWMR_PUBLIC_URL", os.environ.get("MWMR_PUBLIC_URL", "https://mwmr.tydesc.com"))
+GUIDE_URL = service_origin("MWMR_GUIDE_URL", os.environ.get("MWMR_GUIDE_URL", "https://dota2.tydesc.com"))
 ORIGINS = {
-    origin.strip().rstrip("/")
+    service_origin("MWMR_ALLOWED_ORIGINS", origin.strip())
     for origin in os.environ.get("MWMR_ALLOWED_ORIGINS", f"{PUBLIC},{GUIDE_URL}").split(",")
     if origin.strip()
 }

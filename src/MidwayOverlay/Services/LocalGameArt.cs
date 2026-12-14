@@ -11,7 +11,6 @@ internal sealed record ArtSnapshot(string Directory, string GameBuild, int Avail
 internal sealed partial class LocalGameArt
 {
     private const long MaxRemoteAssetBytes = 2L * 1024 * 1024;
-    internal static readonly Uri DefaultRemoteAssetBase = new("https://dota2.tydesc.com/");
 
     private readonly string root, revision;
     internal string CatalogBuild { get; }
@@ -125,7 +124,7 @@ internal sealed partial class LocalGameArt
         var old = Restore();
         if (install is null || !IsInstall(install))
             return (old, old == null
-                ? "未找到本机 Dota 2。文字图鉴可直接使用，正在尝试从官网补齐缺失图片。"
+                ? "未找到本机 Dota 2，仍可查看文字图鉴。"
                 : $"未找到本机 Dota 2，使用已有缓存（{old.Available}/{Entries.Count}）。");
 
         var build = BuildAt(install);
@@ -181,17 +180,17 @@ internal sealed partial class LocalGameArt
             }
             CommitGeneration(id, dir, build, old, out string cleanup);
             keep = true;
-            return (new(dir, build, available), $"本机素材已就绪 · {available}/{Entries.Count} 项。" +
-                (available != Entries.Count ? " 缺项将尝试从官网补齐。" : "") + versionNote + cleanup);
+            return (new(dir, build, available), $"已读取本机图片 · {available}/{Entries.Count} 项。" + versionNote + cleanup);
         }
         finally { if (!keep) Directory.Delete(dir, true); }
     }
 
-    /// <summary>方案 B 混合兜底：对本机缺失的图片/矢量图标按内容哈希从官网 /assets/ 校验补齐并缓存。</summary>
+    /// <summary>从当前图鉴站补齐缺失图片，校验内容哈希后再写入缓存。</summary>
     internal async Task<(ArtSnapshot? Snapshot, string Status, int Downloaded)> DownloadMissingFromWebAsync(
         HttpClient http, Uri baseUri, Action<string> progress, CancellationToken ct)
     {
         ValidateRemoteBase(baseUri);
+        ct.ThrowIfCancellationRequested();
         Directory.CreateDirectory(root);
         var current = Active ?? Restore();
         string id, dir, buildLabel;
@@ -206,7 +205,6 @@ internal sealed partial class LocalGameArt
         {
             id = Guid.NewGuid().ToString("N");
             dir = Path.Combine(root, id);
-            Directory.CreateDirectory(dir);
             buildLabel = "web-" + CatalogBuild;
             createdNewDir = true;
         }
@@ -219,14 +217,14 @@ internal sealed partial class LocalGameArt
         if (missing.Length == 0)
         {
             int avail = Entries.Values.Count(e => File.Exists(Path.Combine(dir, e.File)));
-            var snap = new ArtSnapshot(dir, buildLabel, avail);
-            return (snap, $"图片缓存已完整 · {avail}/{Entries.Count} 项。", 0);
+            if (avail < Entries.Count) return (current, $"本机有 {avail}/{Entries.Count} 项图片，其余图片未提供下载信息。", 0);
+            return (new ArtSnapshot(dir, buildLabel, avail), $"图片缓存已完整 · {avail}/{Entries.Count} 项。", 0);
         }
 
         int downloaded = 0, processed = 0, failed = 0;
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
 
-        await Parallel.ForEachAsync(missing, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, async (e, token) =>
+        async ValueTask DownloadAsync(ArtEntry e, CancellationToken token)
         {
             string ext = e.Vector ? "svg" : "webp";
             var uri = new Uri(baseUri, $"assets/{e.WebHash}.{ext}");
@@ -285,15 +283,28 @@ internal sealed partial class LocalGameArt
             {
                 int done = Interlocked.Increment(ref processed);
                 if (done % 25 == 0 || done == missing.Length)
-                    progress($"正在从官网补齐缺失图片 · {done}/{missing.Length}");
+                    progress($"正在联网补齐缺失图片 · {done}/{missing.Length}");
             }
-        }).ConfigureAwait(false);
+        }
+
+        if (createdNewDir) Directory.CreateDirectory(dir);
+        try
+        {
+            await Parallel.ForEachAsync(missing,
+                new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, DownloadAsync).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            if (createdNewDir) Directory.Delete(dir, true);
+            throw;
+        }
 
         int available = Entries.Values.Count(e => File.Exists(Path.Combine(dir, e.File)));
         if (createdNewDir && available == 0)
         {
             Directory.Delete(dir, true);
-            return (current, $"官网补图失败（失败 {failed} 项），文字图鉴仍可正常使用。", 0);
+            return (current, $"有 {failed} 项图片下载失败，文字图鉴仍可正常使用。", 0);
         }
         if (createdNewDir)
         {
@@ -304,8 +315,8 @@ internal sealed partial class LocalGameArt
 
         var finalSnap = new ArtSnapshot(dir, buildLabel, available);
         string summary = available == Entries.Count
-            ? $"图片已就绪 · {available}/{Entries.Count} 项（官网补齐 {downloaded} 项）。"
-            : $"图片已就绪 · {available}/{Entries.Count} 项（官网补齐 {downloaded} 项，缺失 {Entries.Count - available} 项）。";
+            ? $"图片已就绪 · {available}/{Entries.Count} 项（下载 {downloaded} 项）。"
+            : $"图片已就绪 · {available}/{Entries.Count} 项（下载 {downloaded} 项，缺失 {Entries.Count - available} 项）。";
         return (finalSnap, summary, downloaded);
     }
 

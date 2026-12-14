@@ -17,6 +17,8 @@
   - `MWMR_ALLOWED_ORIGINS`：允许跨域提交的浏览器来源列表，逗号分隔（默认自动取 `MWMR_PUBLIC_URL,MWMR_GUIDE_URL`）。
 - 审核由主机侧调用 `publications.moderate(action, pk)` 完成，不提供公网管理接口。支持查看待审队列、批准、退回、解除举报、下架以及清除已下架作品。
 
+桌面端、网页和后端需使用一致的[自托管地址](../GUIDE-DATA.md#自托管图鉴和作品服务)。配置项只接受 HTTPS 根地址或本机 `http://127.0.0.1:端口`。如果两站分开部署，浏览器从图鉴站发起请求时，后端必须允许该来源。默认允许配置的两个站点；显式指定 `MWMR_ALLOWED_ORIGINS` 会替换默认列表。
+
 ## 从源码运行
 
 使用 Python 3.11 或更新版本。`app.py` 默认数据库路径为 `/var/lib/mwmr/reports.sqlite3`，本机调试请先通过 `MWMR_DB` 指向可写目录中的新 SQLite 文件，并将 `MWMR_CATALOG` 指向可信的同版离线图鉴 HTML（如 `web/output/index.html`）或已生成的 `catalog.json`。服务只读取图鉴数据，不执行文件中的脚本。Dota 2 游戏资料归 Valve Corporation 所有。
@@ -28,6 +30,8 @@ New-Item -ItemType Directory -Force artifacts/local-report-server | Out-Null
 $env:MWMR_DB = (Resolve-Path artifacts/local-report-server).Path + '\preview.sqlite3'
 $env:MWMR_CATALOG = (Resolve-Path web/output/index.html).Path
 $env:MWMR_PLAZA_SUBMISSIONS = '1'
+$env:MWMR_PUBLIC_URL = 'http://127.0.0.1:18732'
+$env:MWMR_GUIDE_URL = 'http://127.0.0.1:8080'
 Push-Location web/report-server
 python app.py init
 python -c "from wsgiref.simple_server import make_server; import app; make_server('127.0.0.1', 18732, app.application).serve_forever()"
@@ -40,6 +44,8 @@ Pop-Location
 export MWMR_DB=/tmp/mwmr-preview.sqlite3
 export MWMR_CATALOG=../../web/output/index.html
 export MWMR_PLAZA_SUBMISSIONS=1
+export MWMR_PUBLIC_URL=http://127.0.0.1:18732
+export MWMR_GUIDE_URL=http://127.0.0.1:8080
 python app.py init
 python -c "from wsgiref.simple_server import make_server; import app; make_server('127.0.0.1', 18732, app.application).serve_forever()"
 ```

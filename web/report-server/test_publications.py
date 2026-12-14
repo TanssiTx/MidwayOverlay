@@ -41,6 +41,19 @@ class Publications(unittest.TestCase):
     def create(self,visibility="link",pub=None,token=None,**extra):
         return self.call("POST","/api/publications",{"visibility":visibility,"publication":self.pub if pub is None else pub},token or self.token,**extra)
     def entries(self,**params): return self.call("GET","/api/plaza?"+urlencode(params))[1]["entries"]
+    def test_self_hosted_reader_and_receipts_use_configured_services(self):
+        guide, service = "https://guide.example.org", "https://share.example.org:8443"
+        with patch.multiple(app, PUBLIC=service, GUIDE_URL=guide, ORIGINS={guide,service}):
+            self.assertEqual(self.create(origin="https://dota2.tydesc.com")[0],403)
+            status, receipt = self.create(origin=guide)
+            self.assertEqual(status,201)
+            status, page = self.call("GET","/s/"+receipt["id"])
+            self.assertEqual(status,200)
+            self.assertIn((guide+"/#view=plaza").encode(),page)
+            self.assertIn(('"guide":"'+guide+'/"').encode(),page)
+            self.assertNotIn(b"dota2.tydesc.com",page)
+            self.assertEqual(self.call("GET","/api/publications/receipt",token=self.token,origin=guide)[1],receipt)
+            self.assertEqual(self.call("DELETE","/api/publications/"+receipt["id"],token=self.token,origin=guide)[0],204)
     def test_duplicate_retry_review_expiry_independence_and_withdrawal(self):
         status,r=self.create("plaza"); self.assertEqual((status,r["state"]),(201,"pending"))
         pk=r["id"];path="/api/publications/"+pk

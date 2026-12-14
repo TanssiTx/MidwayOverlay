@@ -15,7 +15,7 @@ public sealed record DecodedBuildShare(
 
 public static partial class BuildShareCodec
 {
-    public const string GuideUrl = "https://dota2.tydesc.com/";
+    public static string GuideUrl => ServiceEndpoints.Current.Guide.AbsoluteUri;
     private const int ShareVersion = 1;
     private static readonly HashSet<string> AllowedCategories =
         ["hero_skill", "souvenir_affix", "item_socket", "event", "eldritch"];

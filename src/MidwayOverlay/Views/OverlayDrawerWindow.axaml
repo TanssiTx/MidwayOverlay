@@ -327,8 +327,8 @@
               <Button Classes="filter-pill" Classes.active="{Binding IsUpdatesCodexNav}" Margin="0,0,4,2" Padding="7,2"
                       Command="{Binding SwitchSectionCommand}" CommandParameter="Codex:Updates" Content="更新" />
               <Button Classes="quiet-btn" Margin="0,0,0,2" Padding="6,2" MinHeight="20"
-                      Click="OnOpenOnlineGuideClick" Content="官网 ↗"
-                      ToolTip.Tip="在浏览器中打开 https://dota2.tydesc.com/" />
+                      Click="OnOpenOnlineGuideClick" Content="在线 ↗"
+                      ToolTip.Tip="在浏览器中打开在线图鉴" />
             </WrapPanel>
           </Panel>
         </Border>
@@ -468,8 +468,8 @@
             <StackPanel Grid.Row="1" Spacing="4">
               <Border Height="1" Background="{DynamicResource Brush.Rule}" Margin="6,4" />
               <Button Classes="rail-nav-btn" Click="OnOpenOnlineGuideClick"
-                      ToolTip.Tip="在浏览器中打开 https://dota2.tydesc.com/">
-                <TextBlock Text="官网完整图鉴 ↗" Foreground="{DynamicResource Brush.Accent}" />
+                      ToolTip.Tip="在浏览器中打开在线图鉴">
+                <TextBlock Text="在线完整图鉴 ↗" Foreground="{DynamicResource Brush.Accent}" />
               </Button>
               <Button Classes="rail-nav-btn" Classes.active="{Binding IsOptionsTab}"
                       Command="{Binding SwitchSectionCommand}" CommandParameter="Options">
@@ -513,7 +513,7 @@
           <CheckBox x:Name="ReportsPostGameCapture" FontSize="13" Margin="0,0,12,0" Content="自动采集赛后"
                     IsChecked="{Binding AutoCollectPostGame, Mode=OneWay}" Command="{Binding TogglePostGameCommand}"
                     ToolTip.Tip="导入 Steam 缓存中已有和新打开的迷乱奇境详报，不下载录像。"/>
-          <CheckBox x:Name="AutoLookupToggle" Margin="0,0,12,0" FontSize="13" Content="对局结束后自动查询 OpenDota"
+          <CheckBox x:Name="AutoLookupToggle" Margin="0,0,12,0" FontSize="13" Content="自动查询 OpenDota 补全战报"
                     IsEnabled="{Binding CanChangeAutoLookup}"
                     ToolTip.ShowOnDisabled="True"
                     ToolTip.Tip="{Binding AutoLookupTooltip}"

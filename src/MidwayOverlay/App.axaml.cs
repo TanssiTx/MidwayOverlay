@@ -31,13 +31,28 @@ public partial class App : Application
     private void StartDesktop(IClassicDesktopStyleApplicationLifetime desktop)
     {
         bool smoke = desktop.Args?.Contains("--smoke-gui", StringComparer.OrdinalIgnoreCase) == true;
+        ServiceEndpoints endpoints;
+        try { endpoints = ServiceEndpoints.Current; }
+        catch (InvalidDataException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            if (smoke) { desktop.Shutdown(2); return; }
+            desktop.MainWindow = new Window
+            {
+                Title = "奇境工具箱 · 服务地址有误", Width = 440, SizeToContent = SizeToContent.Height,
+                Content = new TextBlock { Text = ex.Message + "\n\n请修正或移除该环境变量后重新启动。",
+                    Margin = new Thickness(20), TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+            };
+            return;
+        }
         bool webPreview = false;
         SelectLocalPreview(desktop.Args, ref webPreview);
         string? workspace=smoke ? null : webPreview ? Path.Combine(FileUserPreferencesStore.AppDirectory,"website-preview") : FileUserPreferencesStore.AppDirectory;
-        var data = new EmbeddedFullPackDataProvider(smoke ? null : workspace);
+        string? guideWorkspace = workspace is null ? null : endpoints.GuideWorkspace(workspace);
+        var data = new EmbeddedFullPackDataProvider(guideWorkspace);
         var pack = data.LoadPack();
         var art = pack.UsesLocalArt && pack.AssetManifest is { Count: > 0 } manifest
-            ? new LocalGameArt(Path.Combine(workspace ?? FileUserPreferencesStore.AppDirectory, "GameArt"), pack.SourceBuildId, manifest)
+            ? new LocalGameArt(Path.Combine(guideWorkspace ?? FileUserPreferencesStore.AppDirectory, "GameArt"), pack.SourceBuildId, manifest)
             : null;
         var localIcons = art is null ? null : new LocalIconCatalog(art);
         IIconCatalog icons = (IIconCatalog?)localIcons ?? new SkiaIconCatalog(pack.WebpAssets, pack.SvgAssets);
@@ -99,7 +114,7 @@ public partial class App : Application
         var verifier = capture is null ? null : new ReplayGsiVerifier(workspace!,new MatchSettlementSource(http), () =>
             GsiConfigInstaller.FindSteamRoot() is { } root && GsiConfigInstaller.FindDotaDirectory(root) is { } dota ? Path.Combine(dota,"replays") : null,logbook!,journal);
         var vm = new MainOverlayViewModel(data, icons, windows, feed, prefs, workspace, journal, capture, catalog,
-            webPreview?new Uri("http://127.0.0.1:18732/"):null);
+            webPreview ? new Uri("http://127.0.0.1:18732/") : endpoints.Publications);
         var collector = new PostGameCollector(
             journal,
             PostGameCollector.DefaultDirectory,
@@ -229,6 +244,7 @@ public partial class App : Application
                 vm.Options.ArtBusy = true;
                 vm.Options.ArtStatus = "正在查找 Dota 2 并准备本机图片…";
                 var ct = artLifetime.Token;
+                CancellationToken automatic = default;
                 var progress = new Progress<string>(s => { if (vm.Options.ArtBusy && !ct.IsCancellationRequested) vm.Options.ArtStatus = s; });
                 try
                 {
@@ -245,10 +261,17 @@ public partial class App : Application
 
                     if ((result.Snapshot?.Available ?? 0) < art.Entries.Count)
                     {
-                        vm.Options.ArtStatus = "本机素材不完整，正在从官网按哈希补齐缺失图片…";
-                        var webResult = await art.DownloadMissingFromWebAsync(
-                            updateHttp, LocalGameArt.DefaultRemoteAssetBase, ((IProgress<string>)progress).Report, ct);
-                        ct.ThrowIfCancellationRequested();
+                        automatic = vm.AutomaticGuideToken;
+                        if (webPreview || automatic.IsCancellationRequested)
+                        {
+                            vm.Options.ArtStatus = result.Status + " 已关闭联网补图。";
+                            return;
+                        }
+                        vm.Options.ArtStatus = "本机素材不完整，正在联网补齐缺失图片…";
+                        using var download = CancellationTokenSource.CreateLinkedTokenSource(automatic, ct);
+                        var webResult = await art.DownloadMissingFromWebAsync(updateHttp,
+                            endpoints.Guide, ((IProgress<string>)progress).Report, download.Token);
+                        download.Token.ThrowIfCancellationRequested();
                         if (webResult.Snapshot is not null && (webResult.Snapshot != art.Active || webResult.Downloaded > 0))
                         {
                             art.Activate(webResult.Snapshot);
@@ -260,6 +283,8 @@ public partial class App : Application
                     }
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+                catch (OperationCanceledException) when (automatic.IsCancellationRequested)
+                { vm.Options.ArtStatus = "已停止联网补图，本机图片仍可使用。"; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or HttpRequestException)
                 { vm.OperationNotice = vm.Options.ArtStatus = "素材图片加载失败：" + e.Message + " 可在选项 → 更新重试。"; }
                 finally { vm.Options.ArtBusy = false; }
@@ -271,23 +296,27 @@ public partial class App : Application
         string shortRev = pack.DataRevision.Length >= 8 ? pack.DataRevision[..8] : "builtin";
         vm.Options.GuideDataVersionText = $"Build {pack.SourceBuildId} · {shortRev}（{(data.LoadedFromLocalCache ? "本机同步缓存" : "随包内置")}）";
         vm.Options.ToggleGuideAutoSyncAction = vm.ToggleGuideAutoSync;
-        if (!smoke && !webPreview && workspace is not null)
+        if (!smoke && !webPreview && workspace is not null && guideWorkspace is not null)
         {
-            var guideStore = new GuideDataStore(workspace);
-            var guideSync = new GuideDataSyncService(updateHttp, guideStore);
+            var guideStore = new GuideDataStore(guideWorkspace);
+            var guideSync = new GuideDataSyncService(updateHttp, guideStore, endpoints.Guide);
             async Task CheckGuideSyncAsync(bool manual)
             {
                 if (vm.Options.GuideSyncBusy) return;
+                var ct = manual ? guideSyncLifetime.Token : vm.AutomaticGuideToken;
+                if (ct.IsCancellationRequested) return;
                 vm.Options.GuideSyncBusy = true;
                 if (manual) vm.Options.GuideSyncStatus = "正在检查线上图鉴资料…";
                 try
                 {
-                    var res = await guideSync.CheckAndStageAsync(pack, guideSyncLifetime.Token);
+                    var res = await guideSync.CheckAndStageAsync(pack, ct);
+                    ct.ThrowIfCancellationRequested();
                     vm.Options.GuideSyncStatus = res.Status;
                     if (res.HasPendingRestart && res.PendingBuildId is not null && res.PendingRevision is not null)
                         vm.NotifyPendingGuideUpdate(res.PendingBuildId, res.PendingRevision);
                 }
-                catch (OperationCanceledException) when (guideSyncLifetime.IsCancellationRequested) { }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                { vm.Options.GuideSyncStatus = "已停止后台检查，仍可手动检查资料更新。"; }
                 catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or JsonException or TaskCanceledException)
                 {
                     Trace.TraceWarning($"线上图鉴资料检查失败：{ex.Message}");
@@ -319,6 +348,14 @@ public partial class App : Application
             }
 
             vm.Options.CheckGuideSyncAsync = () => CheckGuideSyncAsync(manual: true);
+            vm.Options.ToggleGuideAutoSyncAction = () =>
+            {
+                vm.ToggleGuideAutoSync();
+                if (!vm.GuideAutoSync) return;
+                if (!vm.HasPendingGuideUpdate) _ = CheckGuideSyncAsync(manual: false);
+                if (art is not null && (art.Active?.Available ?? 0) < art.Entries.Count && vm.Options.LoadArt is { } refresh)
+                    _ = refresh(null);
+            };
             vm.Options.RequestRestartForGuideUpdate = RestartForGuideUpdate;
             vm.RestartForGuideUpdateRequested += RestartForGuideUpdate;
 

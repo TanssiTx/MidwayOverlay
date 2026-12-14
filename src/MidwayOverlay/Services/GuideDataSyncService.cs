@@ -18,7 +18,6 @@ internal sealed partial class GuideDataSyncService
 {
     private const long MaxManifestBytes = 64L * 1024;
     private const long MaxBundleBytes = 16L * 1024 * 1024;
-    internal static readonly Uri DefaultSiteBase = new("https://dota2.tydesc.com/");
 
     private readonly HttpClient _http;
     private readonly GuideDataStore _store;
@@ -29,12 +28,13 @@ internal sealed partial class GuideDataSyncService
     {
         _http = http;
         _store = store;
-        _siteBase = siteBase ?? DefaultSiteBase;
+        _siteBase = siteBase ?? ServiceEndpoints.Current.Guide;
         ValidateSiteBase(_siteBase);
     }
 
     internal async Task<GuideSyncResult> CheckAndStageAsync(OverlayDataPack activePack, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(_siteBase, "data/latest.json"));
         req.Headers.UserAgent.ParseAdd("MidwayOverlay-GuideSync/2.0");
         if (!string.IsNullOrWhiteSpace(_lastEtag))
@@ -51,8 +51,6 @@ internal sealed partial class GuideDataSyncService
         var manifest = JsonSerializer.Deserialize(manifestBytes, OverlayJsonContext.Default.GuideLatestManifest)
             ?? throw new InvalidDataException("资料清单内容为空。");
 
-        if (resp.Headers.ETag is { } etag) _lastEtag = etag.ToString();
-
         if (!Hex24().IsMatch(manifest.DataRevision) || !Hex64().IsMatch(manifest.Sha256) ||
             manifest.Bytes is <= 0 or > MaxBundleBytes || !SafeBundlePath().IsMatch(manifest.BundlePath))
             throw new InvalidDataException("线上资料清单字段无效。");
@@ -65,7 +63,10 @@ internal sealed partial class GuideDataSyncService
         }
 
         if (string.Equals(manifest.DataRevision, activePack.DataRevision, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastEtag = resp.Headers.ETag?.ToString();
             return new(false, $"图鉴资料已是最新（Build {activePack.SourceBuildId}）。");
+        }
 
         using var bundleReq = new HttpRequestMessage(HttpMethod.Get, new Uri(_siteBase, manifest.BundlePath));
         bundleReq.Headers.UserAgent.ParseAdd("MidwayOverlay-GuideSync/2.0");
@@ -93,7 +94,9 @@ internal sealed partial class GuideDataSyncService
             !GuidePackIntegrity.Verify(downloaded))
             throw new InvalidDataException("下载的资料包未通过完整性校验。");
 
+        ct.ThrowIfCancellationRequested();
         _store.StageVerifiedBundle(manifest, gzBytes, downloaded);
+        _lastEtag = resp.Headers.ETag?.ToString();
         return new(
             true,
             $"已下载最新图鉴资料（Build {downloaded.SourceBuildId} · {downloaded.DataRevision[..8]}），重启后生效。",

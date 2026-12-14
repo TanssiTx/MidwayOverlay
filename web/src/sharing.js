@@ -1,7 +1,21 @@
 // Inlined inside app.js so links, cards and the editor use the same catalog and calculations.
-const GUIDE_URL = 'https://dota2.tydesc.com/';
-const REPORT_ORIGIN = 'https://mwmr.tydesc.com';
-const RECEIPTS_KEY = 'midway_report_share_receipts_v1';
+function serviceOrigin(name) {
+  const raw = document.head.querySelector('meta[name="' + name + '"]')?.content || '';
+  if (!/^https?:\/\/[^\s\\/?#@]+\/?$/i.test(raw) || !URL.canParse(raw)) return null;
+  const url = new URL(raw);
+  if (url.port === '0' || (url.protocol !== 'https:' && url.hostname !== '127.0.0.1')) return null;
+  return url.origin;
+}
+const GUIDE_ORIGIN = serviceOrigin('MWMR_GUIDE_URL');
+const REPORT_ORIGIN = serviceOrigin('MWMR_PUBLIC_URL');
+const GUIDE_URL = GUIDE_ORIGIN ? GUIDE_ORIGIN + '/' : '';
+const publicGuide = !!GUIDE_ORIGIN && !!REPORT_ORIGIN && location.origin === GUIDE_ORIGIN;
+function receiptStorageKey(key, origin) {
+  // 沿用默认站点的回执，换到其他服务时不得发送原站的管理凭据。
+  return location.origin === 'https://dota2.tydesc.com' && origin === 'https://mwmr.tydesc.com'
+    ? key : key + ':' + origin;
+}
+const RECEIPTS_KEY = receiptStorageKey('midway_report_share_receipts_v1', REPORT_ORIGIN);
 const SHARE_VERSION = 1;
 const shareDialog = document.getElementById('share-dialog');
 const shareBody = document.getElementById('share-body');
@@ -23,16 +37,17 @@ function receiptHtml(r) {
     '<button type="button" data-live-revoke="'+r.id+'" class="btn btn--quiet">撤回</button></div></div>';
 }
 function liveShareHtml(report) {
-  if (location.origin!==new URL(GUIDE_URL).origin) return '<section class="share-option"><h3>在线完整战报</h3><p class="section-meta">先导出 JSON，再到<a href="'+GUIDE_URL+'#view=report" target="_blank" rel="noopener">图鉴官网</a>导入并发布。离线文件不会自动上传。</p></section>';
+  if (!publicGuide) return '<section class="share-option"><h3>在线完整战报</h3><p class="section-meta">先导出 JSON，再到<a href="'+GUIDE_URL+'#view=report" target="_blank" rel="noopener">在线图鉴</a>导入并发布。离线文件不会自动上传。</p></section>';
   const saved=receipts.filter(r=>r.matchId===report.matchId);
-  return '<section class="share-option" id="share-live"><h3>在线完整战报</h3><p class="section-meta">在香港保存 30 天。持有链接的人可查看所有队员、装备和逐关记录。不会上传比赛号、账号、昵称或原始文件。</p>'+
+  return '<section class="share-option" id="share-live"><h3>在线完整战报</h3><p class="section-meta">战报将在 '+esc(new URL(REPORT_ORIGIN).host)+' 保存 30 天。持有链接的人可查看所有队员、装备和逐关记录。不会上传比赛号、账号、昵称或原始文件。</p>'+
     '<button type="button" class="btn" data-live-publish>发布脱敏战报</button>'+
     saved.map(receiptHtml).join('')+'</section>';
 }
 async function sendLive(path, options) {
+  if (!publicGuide) throw Error('请打开在线图鉴管理战报。');
   const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),15000);
   try {
-    const response=await fetch(REPORT_ORIGIN+path,{...options,credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});
+    const response=await fetch(REPORT_ORIGIN+path,{...options,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:ctrl.signal});
     if(!response.ok){
       let message='';
       if((response.headers.get('content-type')||'').includes('application/json')) {
@@ -326,7 +341,7 @@ shareBody.addEventListener('click', async e => {
         delete body.match_id; delete body.start_time; body.selected_slot=owner.player.slot;
         const json=JSON.stringify(body);
         if(new Blob([json]).size>128*1024) throw Error('战报超过 128 KiB，可改发 JSON 文件。');
-        status.textContent='正在发布到香港战报站…';
+        status.textContent='正在发布到 '+new URL(REPORT_ORIGIN).host+'…';
         const r=await sendLive('/api/reports',{method:'POST',headers:{'Content-Type':'application/json'},body:json});
         if(!r || !/^[A-Za-z0-9_-]{22}$/.test(r.id) || !/^[A-Za-z0-9_-]{43}$/.test(r.revokeToken) || !Number.isFinite(r.expires)) throw Error('服务未返回有效的发布回执。');
         receipts.push({id:r.id,expires:r.expires,revokeToken:r.revokeToken,matchId:owner.report.matchId});

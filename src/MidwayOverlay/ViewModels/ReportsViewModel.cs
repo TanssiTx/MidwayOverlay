@@ -45,6 +45,8 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     private readonly Action<string>? _inspectEquipment;
     private readonly TimeSpan _autoPollInterval;
     private readonly CancellationTokenSource _pollCts = new();
+    private readonly AutomaticRequests _autoLookup = new();
+    internal CancellationToken AutoLookupToken => _autoLookup.Token;
     private readonly object _pollLock = new();
     private readonly Dictionary<ulong, AutoPollEntry> _pollEntries = [];
     private ulong? _autoPollingMatchId;
@@ -147,7 +149,7 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
         : Current?.Run.MatchId is null
         ? "本段记录没有比赛号，无法自动匹配录像。可以另作参考战报导入。"
         : Current is { } current && CaptureStatus(current.Run) is not null ? "可在选项 → 采集查看进度，或导入同场完整录像。"
-        : Current?.Notice is { Length: > 0 } n ? n : "OpenDota 详细活动结算通常会延迟返回。系统将每 15 分钟自动检测有效对局更新，也可以随时点击刷新或导入同场 .dem 录像立即补全。";
+        : Current?.Notice is { Length: > 0 } n ? n : "OpenDota 详细结算可能延迟返回，可手动刷新或导入同场 .dem 录像补全。";
     public string AutoPollStatusText => BuildAutoPollStatusText();
     public bool HasAutoPollStatus => AutoPollStatusText.Length > 0;
     public bool SummaryCardImage => ImageScope == ReportImageScope.SummaryCard;
@@ -186,6 +188,7 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
             ReplayDirectoryPath = @"<Steam库>\steamapps\common\dota 2 beta\game\dota\replays";
             HasDetectedReplayDirectory = false;
         }
+        _autoLookup.SetEnabled(true);
         _journal.Changed += OnJournalChanged;
         Reload();
         if (!HasRun) Panel = ReportPanel.Import;
@@ -229,15 +232,16 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
          (run.Phase is RunPhase.Ended or RunPhase.Interrupted && run.Timeline.Length > 0));
 
     private bool CanAutoPoll(MatchRun run) =>
-        IsEligibleForAutoPoll(run) && (run.Report is not null || (AutoLookupEnabled?.Invoke() ?? true));
+        IsEligibleForAutoPoll(run) && (AutoLookupEnabled?.Invoke() ?? true);
 
     internal Func<bool>? AutoLookupEnabled { get; set; }
     internal Func<ulong, string?>? DirectCaptureStatus { get; set; }
     private string? CaptureStatus(MatchRun run) => run.MatchId is { } id ? DirectCaptureStatus?.Invoke(id) : null;
     internal void CaptureChanged()
     {
-        SyncAutoPollEntries(_journal.Runs.ToArray());
-        NotifyAutoPollChanged();
+        if (_disposed) return;
+        _autoLookup.SetEnabled(AutoLookupEnabled?.Invoke() ?? true);
+        Reload();
         OnPropertyChanged(nameof(PendingNotice));
     }
 
@@ -257,6 +261,7 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
             }
             return "等待 OpenDota 同步活动详情";
         }
+        if (IsEligibleForAutoPoll(cur.Run)) return "等待手动补全结算";
         return cur.Run.Report is not null ? "基础战绩（未确认活动身份）" : "等待补全完整活动结算";
     }
 
@@ -265,8 +270,8 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
         if (Current is not { } cur || !NeedsDetail || cur.Run.MatchId is not { } mid) return "";
         if (CaptureStatus(cur.Run) is { } capture) return capture;
         if (IsCurrentAutoPolling) return "正在向 OpenDota 查询本场最新结算数据…";
-        if (cur.Run.Report is null && !(AutoLookupEnabled?.Invoke() ?? true))
-            return "未开启自动查询 OpenDota，本机仅保留记录；可点击「立即刷新」或导入本地 .dem 录像补全。";
+        if (!(AutoLookupEnabled?.Invoke() ?? true))
+            return "未开启自动查询 OpenDota。可点击「立即刷新」或导入本地 .dem 录像补全。";
         if (!CanAutoPoll(cur.Run))
             return "未确认有效迷乱奇境对局，不启用自动刷新（可手动刷新或导入本地 .dem 录像）。";
         if (_autoPollInterval <= TimeSpan.Zero)
@@ -332,6 +337,8 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 if (_disposed || Busy) continue;
+                var lookupToken = AutoLookupToken;
+                if (lookupToken.IsCancellationRequested) continue;
                 ulong? dueMatchId = PickNextDueMatchId();
                 if (dueMatchId is not { } matchId) continue;
 
@@ -343,7 +350,9 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
                 NotifyAutoPollChanged();
                 try
                 {
-                    var updated = await _journal.RefreshAsync(matchId, ct).ConfigureAwait(false);
+                    lookupToken.ThrowIfCancellationRequested();
+                    var updated = await _journal.RefreshAsync(matchId, lookupToken).ConfigureAwait(false);
+                    lookupToken.ThrowIfCancellationRequested();
                     var now = DateTimeOffset.UtcNow;
                     bool becameDetailed = updated.Report?.Coverage == ReportCoverage.Detailed;
                     lock (_pollLock)
@@ -372,6 +381,11 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
                     break;
+                }
+                catch (OperationCanceledException) when (lookupToken.IsCancellationRequested)
+                {
+                    // 取消本轮请求，但保留定时器以便用户重新开启。
+                    continue;
                 }
                 catch (Exception ex) when (ex is HttpRequestException { StatusCode: HttpStatusCode.NotFound }
                                            or InvalidDataException or NotSupportedException or FormatException)
@@ -781,6 +795,7 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
         _disposed=true;_journal.Changed-=OnJournalChanged;_job?.Cancel();
         if (_autoPollInterval > TimeSpan.Zero) _pollCts.Cancel();
         else _pollCts.Dispose();
+        _autoLookup.Dispose();
         ClearPreview();
     }
 }

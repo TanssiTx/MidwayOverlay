@@ -219,15 +219,22 @@ public sealed class AuditRegressionTests
         Assert.True(vm.Options.CanSave);
     }
 
-    [AvaloniaFact]
-    public async Task ReportsAutoPollRespectsAutoLookupOptOutForUnqueriedLocalRuns()
+    [AvaloniaTheory(Timeout = 60000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReportsAutoPollRespectsOptOutAndManualRefresh(bool imported)
     {
         int calls = 0;
         var journal = new RecordingJournal(() => Interlocked.Increment(ref calls));
         var localRun = new MatchRun
         {
             MatchId = 9124305336,
-            Phase = RunPhase.Ended,
+            Phase = imported ? RunPhase.Reference : RunPhase.Ended,
+            Report = imported ? new MatchReport
+            {
+                MatchId = 9124305336, IsConfirmedMidway = true, Source = ReportSource.SavedJson,
+                Coverage = ReportCoverage.Basic, Players = [new MatchPlayer { Slot=0, HeroId=40 }]
+            } : null,
             Timeline = [new(DateTimeOffset.UtcNow, 100, "end")],
         };
         journal.Seed(localRun);
@@ -243,13 +250,26 @@ public sealed class AuditRegressionTests
         Assert.Contains("未开启自动查询", vm.AutoPollStatusText);
         await Task.Delay(260);
         Assert.Equal(0, Volatile.Read(ref calls));
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal(1, Volatile.Read(ref calls));
+        await Task.Delay(220);
+        Assert.Equal(1, Volatile.Read(ref calls));
 
         autoLookup = true;
         vm.CaptureChanged();
+        var enabledToken = vm.AutoLookupToken;
+        Assert.False(enabledToken.IsCancellationRequested);
         var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
-        while (Volatile.Read(ref calls) == 0 && DateTimeOffset.UtcNow < deadline)
+        while (Volatile.Read(ref calls) == 1 && DateTimeOffset.UtcNow < deadline)
             await Task.Delay(30);
-        Assert.True(Volatile.Read(ref calls) >= 1);
+        Assert.True(Volatile.Read(ref calls) >= 2);
+        autoLookup = false;
+        vm.CaptureChanged();
+        Assert.True(enabledToken.IsCancellationRequested);
+        int stopped = Volatile.Read(ref calls);
+        await Task.Delay(200);
+        Assert.Equal(stopped, Volatile.Read(ref calls));
+        Assert.Contains("未开启自动查询",vm.AutoPollStatusText);
     }
 
     [Fact(Timeout = 60000)]

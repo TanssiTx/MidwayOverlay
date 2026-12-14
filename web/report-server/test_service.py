@@ -11,6 +11,16 @@ from unittest.mock import patch
 import app
 
 class GuideCatalog(unittest.TestCase):
+    def test_service_urls_are_root_origins_only(self):
+        self.assertEqual("https://codex.example.org", app.service_origin("guide","https://CODEX.example.org:443/"))
+        self.assertEqual("http://127.0.0.1:18732", app.service_origin("share","http://127.0.0.1:18732"))
+        for bad in ("", "https://", "http://example.org", "https://user:pass@example.org/",
+                    "https://example.org/path", "https://example.org:70000", "https://example.org/?key=private",
+                    "https://example.org/#bad", "https://example.org/../", "https://example.org:0"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "MWMR_GUIDE_URL") as result:
+                app.service_origin("MWMR_GUIDE_URL",bad)
+            self.assertNotIn("private",str(result.exception))
+
     def test_offline_html_uses_data_only_and_preserves_item_mapping(self):
         guide = {"meta":{"clientBuildId":"1","heroStatsBuildId":"1"},
                  "reportCatalog":{"entries":{"ABC":{"n":"词条","eid":"ev-13"}},"items":{"7":"gear"},"heroes":{}},

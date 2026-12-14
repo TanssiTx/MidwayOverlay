@@ -10,22 +10,19 @@ namespace MidwayOverlay.Services;
 internal sealed class WebsitePublicationService
 {
     private static readonly HttpClient Transport=new(new SocketsHttpHandler { AllowAutoRedirect=false,UseCookies=false }) { Timeout=TimeSpan.FromSeconds(18) };
-    internal static readonly Uri Production=new("https://mwmr.tydesc.com/");
     private readonly Uri _site;
     private readonly HttpClient _http;
     private readonly string? _receipts;
     internal bool IsLocal=>_site.IsLoopback;
-    internal string HostLabel=>IsLocal?"本机预览服务":_site.Host;
+    internal string HostLabel=>IsLocal?"本机预览服务":_site.Authority;
     internal WebsitePublicationService(string? directory,Uri? site=null,HttpClient? http=null)
     {
-        _site=site??Production;
-        bool validScheme=(_site.Scheme=="https" && !string.IsNullOrWhiteSpace(_site.Host)) ||
-                         (_site.Scheme=="http" && _site.Host=="127.0.0.1");
-        if(!validScheme || _site.AbsolutePath!="/" || _site.Query!="" || _site.Fragment!="" || _site.UserInfo!="")
+        _site=site??ServiceEndpoints.Current.Publications;
+        if(!ServiceEndpoints.IsRoot(_site))
             throw new ArgumentException("作品发布服务仅允许 HTTPS 根地址或本机 127.0.0.1 回环服务。");
         _http=http??Transport;
-        string bucket=IsLocal?"local-"+_site.Port:
-            _site==Production?"website":"https-"+_site.Host.ToLowerInvariant()+(_site.IsDefaultPort?"":"-"+_site.Port);
+        string bucket = _site == ServiceEndpoints.DefaultPublications ? "website" :
+            _site.Scheme == "http" ? "local-" + _site.Port : "https-" + Uri.EscapeDataString(_site.Authority);
         _receipts=directory is null? null:Path.Combine(directory,"publication-owners",bucket);
     }
     internal Uri? Link(PublicationReceipt r)=>WebsitePublicationCodec.ValidId(r.Id)?new(_site,"s/"+r.Id):null;

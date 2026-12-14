@@ -1,10 +1,9 @@
 // 桌面方案包、网页工坊与在线阅读器共用同一份公开作品数据契约。
-const pubLocal=['127.0.0.1','localhost'].includes(location.hostname) && !location.pathname.endsWith('/src/template.html');
-const publicGuide=location.origin===new URL(GUIDE_URL).origin;
+const pubLocal=!publicGuide && ['127.0.0.1','localhost'].includes(location.hostname) && /^\/guide\/?$/.test(location.pathname);
 const pubOnline=pubLocal||publicGuide;
 const pubBase=pubLocal?location.origin:REPORT_ORIGIN;
 const pubGuide=pubLocal?location.origin+'/guide':GUIDE_URL;
-const pubReceiptKey='midway_publication_owners_v1';
+const pubReceiptKey=pubLocal?'midway_publication_owners_v1':receiptStorageKey('midway_publication_owners_v1',pubBase);
 let plazaGeneration=0, publicationCatalog=null, plazaOpen=null;
 const publicStates={link:'仅链接',pending:'待审核',listed:'已在广场展示',blocked:'已下架',sending:'待确认回执'};
 function pubCatalog(){
@@ -67,7 +66,7 @@ function writePubReceipt(item){
   localStorage.setItem(pubReceiptKey,JSON.stringify(rows));
 }
 async function pubRequest(path,options={}){
-  if(!pubOnline)throw Error('离线文件不会连接发布服务。请在图鉴官网管理作品。');
+  if(!pubOnline)throw Error('离线文件不会连接发布服务。请打开在线图鉴管理作品。');
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
   try{
     const res=await fetch(pubBase+path,{...options,signal:ctrl.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'});
@@ -103,7 +102,7 @@ function renderPlaza(){
     const seq=++serial;
     if(!append){cursor=null;cards.replaceChildren();}
     more.hidden=true;
-    if(!pubOnline){msg.textContent='离线时可打开本地作品文件。';const a=document.createElement('a');a.href=GUIDE_URL+'#view=plaza';a.textContent='到官网浏览方案广场';msg.append(' ',a);return;}
+    if(!pubOnline){msg.textContent='离线时可打开本地作品文件。';const a=document.createElement('a');a.href=GUIDE_URL+'#view=plaza';a.textContent='在线浏览方案广场';msg.append(' ',a);return;}
     msg.textContent='正在读取广场…';
     const q=new URLSearchParams();if(el('pl-hero').value)q.set('hero',el('pl-hero').value);if(el('pl-relic').value)q.set('souvenir',el('pl-relic').value);if(el('pl-report').checked)q.set('report','1');if(append&&cursor)q.set('cursor',cursor);
     try{
@@ -143,7 +142,7 @@ function publicationForm(draft){
     (hasBuild?'<button type="button" data-pub-clean>提取纯净版</button>':'')+
     (hasReport&&!hasBuild?'<button type="button" data-pub-derive>带上此队员的 Build</button>':'')+
     '<button class="pub-primary" type="submit" '+(pubOnline?'':'disabled')+'>生成分享链接</button></div>'+
-    (!pubOnline?'<p>可在本机预览作品。要分享或投稿，请在<a href="'+GUIDE_URL+'#view=plaza">官网方案广场</a>打开方案文件。</p>':'')+
+    (!pubOnline?'<p>可在本机预览作品。要分享或投稿，请在<a href="'+GUIDE_URL+'#view=plaza">在线方案广场</a>打开方案文件。</p>':'')+
     '<p class="pub-status" id="pub-status" role="status"></p></form><div id="pub-preview" hidden></div>');
   const form=document.getElementById('pub-form'),status=document.getElementById('pub-status'),preview=document.getElementById('pub-preview'),f=form.elements;
   function selected(){
@@ -153,7 +152,8 @@ function publicationForm(draft){
   }
   function note(){
     const scope=f.scope.value;
-    document.getElementById('pub-note').textContent=(scope!=='report'?draft.build.goals.length+' 项方案目标。':'')+
+    document.getElementById('pub-note').textContent=(pubOnline?'发布至 '+new URL(pubBase).host+'。':'')+
+      (scope!=='report'?draft.build.goals.length+' 项方案目标。':'')+
       (scope!=='build'?draft.report.players.length+' 名队员的结算将随作品分享。':'不含战报。')+'不上传比赛号、账号或录像。'+
       (f.plaza.checked?'审核前仅链接可读，审核后出现在广场。':'任何持链接者可读，不在广场展示。')+'无固定到期日，可撤回。';
     form.querySelector('[type=submit]').textContent=f.plaza.checked?'提交到广场':'生成分享链接';

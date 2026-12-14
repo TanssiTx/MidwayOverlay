@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>迷乱奇境图鉴</title>
+</head>
+<body>
+  <p><a href="src/template.html">打开迷乱奇境图鉴</a></p>
+  <script>
+    // 配装与战报摘要只在片段中传递，不发送给静态文件服务器。
+    location.replace('src/template.html' + location.hash);
+  </script>
+</body>
+</html>

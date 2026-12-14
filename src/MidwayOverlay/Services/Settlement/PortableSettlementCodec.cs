@@ -11,7 +11,7 @@ namespace MidwayOverlay.Services;
 /// </summary>
 public static partial class PortableSettlementCodec
 {
-    public const string GuideUrl = "https://dota2.tydesc.com/";
+    public static string GuideUrl => ServiceEndpoints.Current.Guide.AbsoluteUri;
     public const string FormatName = "midway-settlement-v1";
     public const int ShareVersion = 1;
     private const int MaxShareCodeLength = 8192;

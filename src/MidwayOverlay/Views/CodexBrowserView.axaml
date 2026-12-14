@@ -97,8 +97,8 @@
         <Button Classes="filter-pill" Classes.active="{Binding IsUpdatesTab}" Margin="0,0,5,4" Content="{Binding UpdatesTabLabel}"
                 Command="{Binding SwitchTabCommand}" CommandParameter="Updates" />
       </WrapPanel>
-      <Button Grid.Column="1" VerticalAlignment="Top" Classes="quiet-btn" Content="官网完整图鉴 ↗"
-              ToolTip.Tip="在浏览器中打开 https://dota2.tydesc.com/" Click="OpenOnlineGuide" />
+      <Button Grid.Column="1" VerticalAlignment="Top" Classes="quiet-btn" Content="在线完整图鉴 ↗"
+              ToolTip.Tip="在浏览器中打开在线图鉴" Click="OpenOnlineGuide" />
     </Grid>
 
     <!-- ==================== 1. 英雄总览（31 英雄） ==================== -->

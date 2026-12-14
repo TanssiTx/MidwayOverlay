@@ -105,13 +105,19 @@ public sealed class MatchJournal : IMatchRecorder
         }
     }
 
-    public Task ObserveAsync(GameLiveSnapshot snapshot, BuildPlan? referencePlan, bool lookupAfterMatch) => Run(async () =>
+    public Task ObserveAsync(GameLiveSnapshot snapshot, BuildPlan? referencePlan, bool lookupAfterMatch) =>
+        ObserveAsync(snapshot, referencePlan, lookupAfterMatch, default);
+
+    public Task ObserveAsync(GameLiveSnapshot snapshot, BuildPlan? referencePlan, bool lookupAfterMatch,
+        CancellationToken lookupCancellation) => Run(async () =>
     {
-        var fetch = await Write(() => Record(snapshot, referencePlan, lookupAfterMatch)).ConfigureAwait(false);
+        // 关闭自动查询不应中断本机实况的写入。
+        var fetch = await Write(() => Record(snapshot, referencePlan, lookupAfterMatch && !lookupCancellation.IsCancellationRequested)).ConfigureAwait(false);
         foreach (var id in fetch)
         {
-            try { await FetchAndMergeAsync(id, _stop.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { break; }
+            if (lookupCancellation.IsCancellationRequested) break;
+            try { await FetchAndMergeAsync(id, lookupCancellation).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested || lookupCancellation.IsCancellationRequested) { break; }
             catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or JsonException or TimeoutException or NotSupportedException)
             {
                 await Write(() =>
@@ -278,6 +284,7 @@ public sealed class MatchJournal : IMatchRecorder
     private async Task<MatchRun> FetchAndMergeAsync(ulong matchId, CancellationToken cancellationToken)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stop.Token);
+        cancel.Token.ThrowIfCancellationRequested();
         var report = await _source.FetchAsync(matchId, cancel.Token).ConfigureAwait(false);
         if (report.MatchId != matchId) throw new InvalidDataException("返回的结算属于另一场比赛。");
         return await Write(() => { cancel.Token.ThrowIfCancellationRequested(); return Merge(report, fromRefresh: true); }).ConfigureAwait(false);

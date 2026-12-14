@@ -19,31 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Scope & Non-Affiliation Notice / 授权范围与非官方声明
-
-1. The MIT License above applies solely to the original source code, scripts,
-   styles, and documentation authored for MidwayOverlay and the Midway web
-   codex / publication service in this repository.
-   上述 MIT 许可证仅适用于本仓库中为 MidwayOverlay 桌面工具箱及迷乱奇境图鉴/作品
-   服务编写的原创源码、脚本、样式与文档。
-
-2. The original code of MidwayOverlay.Gc is MIT-licensed. SteamKit2, which
-   the helper uses, remains under LGPL-2.1-only. Other third-party libraries,
-   runtimes and fonts retain their respective licenses. See THIRD-PARTY-NOTICES.md.
-   MidwayOverlay.Gc 的原创代码采用 MIT 许可证。它依赖的 SteamKit2 沿用
-   LGPL-2.1-only；其余第三方库、运行时和字体沿用各自的许可证。
-   详见 THIRD-PARTY-NOTICES.md。
-
-3. Dota 2, The Midway of Madness and all related game materials, including
-   names, trademarks, descriptions, lore, statistics, rules, artwork, icons,
-   audio, and game content in catalogs and match data, belong to Valve
-   Corporation. Third-party rights remain with their respective owners.
-   No game content is licensed under the MIT License above. This unofficial
-   community project is neither affiliated with nor endorsed by Valve.
-   Dota 2、迷乱奇境及所有相关游戏资料，包括名称、商标、技能说明、背景故事、
-   数值、规则、美术、图标、音效，以及图鉴和战报中的游戏内容，均归 Valve
-   Corporation 所有。涉及第三方权利的部分归相应权利人所有。上述游戏内容
-   不适用本项目的 MIT 许可证。本项目为非官方社区工具，未经 Valve 背书。

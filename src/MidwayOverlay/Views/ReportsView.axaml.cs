@@ -125,7 +125,7 @@ public partial class ReportsView : UserControl
     private async void CopyOpenDotaTemplate(object? sender, RoutedEventArgs args) => await CopyTextAsync(ViewModel.OpenDotaUrlTemplate, "OpenDota JSON 地址模板已复制。");
     private void OpenReportGuide(object? sender, RoutedEventArgs args)
     {
-        const string url = PortableSettlementCodec.GuideUrl + "#view=report";
+        string url = PortableSettlementCodec.GuideUrl + "#view=report";
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (Win32Exception) { ViewModel.SetFeedback("无法打开浏览器，请手动访问 " + url, true); }
     }

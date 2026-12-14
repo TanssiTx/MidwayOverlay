@@ -18,5 +18,8 @@ public interface IMatchRecorder : IMatchJournal, IAsyncDisposable
 {
     string StartupNotice { get; }
     Task ObserveAsync(GameLiveSnapshot snapshot, BuildPlan? referencePlan, bool lookupAfterMatch);
+    Task ObserveAsync(GameLiveSnapshot snapshot, BuildPlan? referencePlan, bool lookupAfterMatch,
+        CancellationToken lookupCancellation) =>
+        ObserveAsync(snapshot, referencePlan, lookupAfterMatch && !lookupCancellation.IsCancellationRequested);
     Task ReferenceChangedAsync(BuildPlan? referencePlan);
 }

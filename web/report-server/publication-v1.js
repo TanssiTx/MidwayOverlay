@@ -72,7 +72,7 @@ function mountPublication(host, file, catalog, opts={}) {
   if(node){
     const d=JSON.parse(node.textContent),pk=d.file.publicationId;
     const local=['localhost','127.0.0.1'].includes(location.hostname);
-    const guide=local?location.origin+'/guide':(d.guide||'https://dota2.tydesc.com/');
+    const guide=d.guide||(local?location.origin+'/guide':'https://dota2.tydesc.com/');
     document.getElementById('back-plaza').href=guide+'#view=plaza';
     document.title=d.file.publication.title+' · 迷乱奇境';
     mountPublication(document.getElementById('publication-reader'),d.file,d,{guide,flag:async()=>{
