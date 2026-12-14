@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels" x:Name="HomeRoot"
+             x:Class="MidwayOverlay.Views.BuildHomeReferenceView" x:DataType="vm:BuildWorkspaceViewModel">
+  <StackPanel Spacing="4">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+      <Button x:Name="OpenBuildButton" IsVisible="{Binding HasReference}" Classes="quiet-btn" Content="Build" Command="{Binding OpenWorkspaceCommand}"
+              AutomationProperties.Name="打开 Build 方案" ToolTip.Tip="管理本地 Build 方案"/>
+      <Button Grid.Column="1" IsVisible="{Binding !HasReference}" Classes="quiet-btn"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Build 方案 · 选择本局参考  ›" Command="{Binding OpenWorkspaceCommand}"/>
+      <Button Grid.Column="1" IsVisible="{Binding HasReference}" Classes="quiet-btn active" HorizontalAlignment="Stretch"
+              HorizontalContentAlignment="Stretch" Command="{Binding ToggleExpandedCommand}" ToolTip.Tip="{Binding HomeSummary}">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5">
+          <TextBlock Text="参考" FontSize="11" Classes="muted" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="1" Text="{Binding HomeCaption}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          <PathIcon Grid.Column="2" Data="{StaticResource Icon.ChevronDown}" Width="10" Height="10" VerticalAlignment="Center" />
+        </Grid>
+      </Button>
+    </Grid>
+    <TextBlock IsVisible="{Binding ShowHomeSummary}" Text="{Binding HomeSummary}" FontSize="12.5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Accent}"/>
+    <Border IsVisible="{Binding ShowExpanded}" Background="{DynamicResource Brush.DtBoxBg}" BorderBrush="{DynamicResource Brush.DtBorder}"
+            BorderThickness="1" CornerRadius="{DynamicResource Radius.Chip}" Padding="8,6">
+      <ScrollViewer MaxHeight="164" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+            <TextBlock Text="{Binding ReferenceVersion}" Classes="muted" VerticalAlignment="Center" FontSize="12.5"/>
+            <Button Grid.Column="1" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="{Binding ShelfSummary}" Command="{Binding OpenShelfCommand}" ToolTip.Tip="录入本轮商店货架商品"/>
+            <Button Grid.Column="2" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="结束参考" Command="{Binding EndReferenceCommand}"/>
+          </Grid>
+          <TextBlock IsVisible="{Binding HeroMismatch}" Text="{Binding HomeSummary}" TextWrapping="Wrap" FontSize="12.5"
+                     Foreground="{DynamicResource Brush.Accent}"/>
+          <ItemsControl ItemsSource="{Binding Progress}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:BuildProgressRow">
+                <Grid ColumnDefinitions="22,*,Auto,Auto" Margin="0,2" ColumnSpacing="4">
+                  <TextBlock Classes="mono muted" Text="{Binding Number}" FontSize="12"/>
+                  <StackPanel Grid.Column="1" Spacing="1">
+                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="13"/>
+                    <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" FontSize="12"/>
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="quiet-btn" Padding="5,1" MinHeight="22" IsVisible="{Binding CanUndo}" Content="−1" AutomationProperties.Name="撤回一个手动确认"
+                          Command="{Binding #HomeRoot.((vm:BuildWorkspaceViewModel)DataContext).UndoOneCommand}" CommandParameter="{Binding}"/>
+                  <Button Grid.Column="3" Classes="quiet-btn" Padding="6,1" MinHeight="22" IsVisible="{Binding CanConfirm}" Content="确认 +1"
+                          Command="{Binding #HomeRoot.((vm:BuildWorkspaceViewModel)DataContext).ConfirmOneCommand}" CommandParameter="{Binding}"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </StackPanel>
+</UserControl>

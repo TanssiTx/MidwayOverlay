@@ -1,0 +1,907 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels"
+             xmlns:models="using:MidwayOverlay.Models"
+             x:Class="MidwayOverlay.Views.EncountersView"
+             x:Name="EncountersRoot"
+             x:DataType="vm:EncountersViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="EnemyAbilityCardTemplate" x:DataType="vm:EnemyAbilityDisplay">
+      <Border Classes="dt-box" Padding="8,6" Margin="0,0,0,5">
+        <StackPanel Spacing="4">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+            <Border Grid.Column="0" IsVisible="{Binding HasIcon}" Width="30" Height="30" CornerRadius="3" ClipToBounds="True"
+                    BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.Paper}">
+              <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding DamageLabel}" FontSize="11" Foreground="{StaticResource Brush.Danger}" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" IsVisible="{Binding HasCooldown}" Text="{Binding CooldownText}" Classes="mono" FontSize="11"
+                       Foreground="{StaticResource Brush.DtMana}" VerticalAlignment="Top" />
+          </Grid>
+          <TextBlock IsVisible="{Binding HasDescription}" Text="{Binding Description}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
+          <ItemsControl IsVisible="{Binding HasParams}" ItemsSource="{Binding Params}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="models:EnemyAbilityParamEntry">
+                <Border Classes="badge-tag" Classes.dc="{Binding Scales}" Margin="0,0,4,4" Padding="6,2">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="{Binding Label}" FontSize="11" Classes="muted" />
+                    <TextBlock Text="{Binding Value}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="IntermissionNpcTemplate" x:DataType="vm:IntermissionNpcDisplay">
+      <Border Classes="section-card" Margin="0,0,0,6" Padding="9,7">
+        <StackPanel Spacing="5">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <Border Grid.Column="0" IsVisible="{Binding HasIcon}" Width="34" Height="34" CornerRadius="4" ClipToBounds="True"
+                    BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}">
+              <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,6,0" />
+                <Border Classes="badge-tag gold" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding CategoryLabel}" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" />
+                </Border>
+              </WrapPanel>
+              <TextBlock IsVisible="{Binding HasMeta}" Text="{Binding MetaLine}" FontSize="11" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Options}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="models:NpcOptionEntry">
+                <Border Classes="dt-box" Padding="7,5" Margin="0,0,0,4">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock IsVisible="{Binding HasNote}" Text="{Binding Note}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid RowDefinitions="Auto,*">
+    <!-- 顶部跨视图统一速切栏（16关速览 / 普通关 / 首领 / 奖励关 / 关底后台） -->
+    <Border Grid.Row="0" Background="{DynamicResource Brush.Paper2}" BorderBrush="{DynamicResource Brush.Rule}"
+            BorderThickness="0,0,0,1" Padding="10,6">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <WrapPanel Grid.Column="0" Orientation="Horizontal">
+          <Button Classes="filter-pill" Classes.active="{Binding IsRouteMode}" Margin="0,0,4,2" Padding="7,3"
+                  Command="{Binding SetModeCommand}" CommandParameter="Route" Content="16关速览" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsStagesMode}" Margin="0,0,4,2" Padding="7,3"
+                  Command="{Binding SetModeCommand}" CommandParameter="Stages" Content="{Binding StagesTabLabel}" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsBossesMode}" Margin="0,0,4,2" Padding="7,3"
+                  Command="{Binding SetModeCommand}" CommandParameter="Bosses" Content="{Binding BossesTabLabel}" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsBonusMode}" Margin="0,0,4,2" Padding="7,3"
+                  Command="{Binding SetModeCommand}" CommandParameter="Bonus" Content="{Binding BonusTabLabel}" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsIntermissionMode}" Margin="0,0,4,2" Padding="7,3"
+                  Command="{Binding SetModeCommand}" CommandParameter="Intermission" Content="关底后台" />
+        </WrapPanel>
+        <Button Grid.Column="1" IsVisible="{Binding IsWideLayout}" Classes="quiet-btn" Padding="7,2" MinHeight="24" VerticalAlignment="Top"
+                Content="← 英雄百科" Command="{Binding OpenCodexHeroesCommand}" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1">
+    <!-- ==================== 0. 16 关流程速览 + 挑战难度客观配置联动 ==================== -->
+    <Grid IsVisible="{Binding IsRouteMode}" RowDefinitions="Auto,*" Margin="10,8,10,8" RowSpacing="7">
+      <!-- 难度 1～6+ 客观配置联动卡 -->
+      <Border Grid.Row="0" Classes="dota-tooltip" Padding="9,7">
+        <StackPanel Spacing="5">
+          <WrapPanel Orientation="Horizontal">
+            <TextBlock Text="挑战难度配置：" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" Margin="0,0,6,3" />
+            <ItemsControl ItemsSource="{Binding AscensionChips}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AscensionFilterChip">
+                  <Button Classes="filter-pill" Classes.active="{Binding IsSelected}" Margin="0,0,4,3" Padding="6,2" MinHeight="22"
+                          Content="{Binding Label}"
+                          Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).SelectAscensionCommand}"
+                          CommandParameter="{Binding Level}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </WrapPanel>
+          <TextBlock Text="{Binding AscensionRuleText}" FontSize="12" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding AscensionMetricsSummary}" Classes="mono muted" FontSize="11.5" TextWrapping="Wrap" />
+          <ItemsControl IsVisible="{Binding HasAscensionMilestones}" ItemsSource="{Binding AscensionMilestones}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Border Classes="badge-tag gold" Margin="0,0,5,3">
+                  <TextBlock Text="{Binding}" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" />
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- 三幕流程卡片（宽屏三列并排 / 窄屏单列紧凑流） -->
+      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="RouteActsItems" ItemsSource="{Binding RouteActColumns}" Margin="0,0,2,6">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid x:Name="RouteActsPanel" Columns="1" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RouteActColumnDisplay">
+              <StackPanel Spacing="5" Margin="0,0,6,8">
+                <Border Background="{DynamicResource Brush.DtHeadBg}" BorderBrush="{DynamicResource Brush.DtBorder}"
+                        BorderThickness="1" CornerRadius="{DynamicResource Radius.Chip}" Padding="8,5">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="11" Classes="muted" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding Rounds}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RouteRoundCardDisplay">
+                      <Border Classes="section-card" Margin="0,0,0,5" Padding="8,6">
+                        <StackPanel Spacing="4">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal">
+                              <Border Classes="badge-tag gold" Margin="0,0,5,1">
+                                <TextBlock Text="{Binding RoundTitle}" Classes="mono" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" />
+                              </Border>
+                              <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" VerticalAlignment="Center" />
+                            </WrapPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding RewardText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtGold}" VerticalAlignment="Center" />
+                          </Grid>
+
+                          <WrapPanel Orientation="Horizontal">
+                            <Border IsVisible="{Binding IsNoShrine}" Classes="badge-tag" Margin="0,0,4,2">
+                              <TextBlock Text="{Binding ShrineTag}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource Brush.Danger}" />
+                            </Border>
+                            <Border IsVisible="{Binding !IsNoShrine}" Classes="badge-tag success" Margin="0,0,4,2">
+                              <TextBlock Text="{Binding ShrineTag}" FontSize="10" Foreground="{StaticResource Brush.Success}" />
+                            </Border>
+                            <TextBlock IsVisible="{Binding HasShopSummary}" Text="{Binding ShopSummaryText}" FontSize="11" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" />
+                          </WrapPanel>
+
+                          <TextBlock IsVisible="{Binding HasScheduledNpcs}" Text="{Binding ScheduledNpcsText}" FontSize="11" Foreground="{StaticResource Brush.DcInk}" TextWrapping="Wrap" />
+
+                          <ItemsControl ItemsSource="{Binding Encounters}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:RouteEncounterChip">
+                                <Button Classes="quiet-btn" Margin="0,2,4,1" Padding="6,2" MinHeight="22"
+                                        Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).JumpFromRouteChipCommand}"
+                                        CommandParameter="{Binding}">
+                                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontSize="11.5" Foreground="{StaticResource Brush.Ink}" />
+                                    <TextBlock IsVisible="{Binding HasBadge}" Text="{Binding BadgeText}" FontSize="10" Classes="muted" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                </Button>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- ==================== 1. 普通关卡 ==================== -->
+    <Grid IsVisible="{Binding IsStagesMode}" RowDefinitions="Auto,*" Margin="10,8,10,8" RowSpacing="6">
+      <StackPanel Grid.Row="0" Spacing="5">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <Grid Grid.Column="0">
+            <TextBox Classes="search-input" Watermark="搜普通关、怪物、技能或地图…" Text="{Binding StageQuery, Mode=TwoWay}" />
+            <PathIcon Data="{StaticResource Icon.Search}" Width="13" Height="13" Foreground="{StaticResource Brush.Muted}"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False" />
+            <Button IsVisible="{Binding HasStageQuery}" Classes="quiet-btn" BorderThickness="0" Padding="4" MinHeight="20"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Command="{Binding ClearStageQueryCommand}">
+              <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" />
+            </Button>
+          </Grid>
+          <Button Grid.Column="1" Classes="quiet-btn" Content="机制简报 ↓" Click="ScrollToStageMechanics" />
+        </Grid>
+
+        <!-- 按关次一屏速筛条 -->
+        <ScrollViewer x:Name="StageRoundScroll" Classes="slim-hscroll">
+          <ItemsControl ItemsSource="{Binding StageRoundChips}" Margin="0,0,0,2">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StageRoundFilterChip">
+                <Button Classes="filter-pill" Classes.active="{Binding IsSelected}" Padding="7,2" MinHeight="22"
+                        Content="{Binding Label}"
+                        Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).SelectStageRoundCommand}"
+                        CommandParameter="{Binding Round}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="filter-pill" Classes.active="{Binding IsStageActAll}" Margin="0,0,4,4" Content="全部幕" Command="{Binding SetStageActCommand}" CommandParameter="all" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsStageAct1}" Margin="0,0,4,4" Content="第 1 幕" Command="{Binding SetStageActCommand}" CommandParameter="1" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsStageAct2}" Margin="0,0,4,4" Content="第 2 幕" Command="{Binding SetStageActCommand}" CommandParameter="2" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsStageAct3}" Margin="0,0,8,4" Content="第 3 幕" Command="{Binding SetStageActCommand}" CommandParameter="3" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsFactionAll}" Margin="0,0,4,4" Content="全部阵营" Command="{Binding SetStageFactionCommand}" CommandParameter="all" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsFactionClown}" Margin="0,0,4,4" Content="小丑" Command="{Binding SetStageFactionCommand}" CommandParameter="小丑" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsFactionFrog}" Margin="0,0,4,4" Content="青蛙" Command="{Binding SetStageFactionCommand}" CommandParameter="青蛙" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsFactionCosmic}" Margin="0,0,4,4" Content="宇宙" Command="{Binding SetStageFactionCommand}" CommandParameter="宇宙" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsFactionHoldout}" Margin="0,0,8,4" Content="坚守" Command="{Binding SetStageFactionCommand}" CommandParameter="坚守" />
+          <Button Classes="quiet-btn" Classes.active="{Binding ShowArchivedStages}" Margin="0,0,6,4" Content="{Binding ArchivedStagesLabel}" Command="{Binding ToggleArchivedStagesCommand}" />
+        </WrapPanel>
+        <TextBlock Text="{Binding StageSummaryText}" FontSize="11.5" Classes="muted" />
+      </StackPanel>
+
+      <ScrollViewer x:Name="StagesScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="10" Margin="0,0,2,8">
+          <ItemsControl ItemsSource="{Binding StageGroups}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StageRoundGroupDisplay">
+                <StackPanel Spacing="5" Margin="0,0,0,6">
+                  <Border Background="{DynamicResource Brush.DtHeadBg}" BorderBrush="{DynamicResource Brush.DtBorder}"
+                          BorderThickness="1" CornerRadius="{DynamicResource Radius.Chip}" Padding="8,5">
+                    <StackPanel Spacing="2">
+                      <WrapPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding RoundName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0" />
+                        <Border Classes="badge-tag" VerticalAlignment="Center" Margin="0,0,4,0">
+                          <TextBlock Text="{Binding ActLabel}" FontSize="10.5" Foreground="{StaticResource Brush.Ink2}" />
+                        </Border>
+                        <Border IsVisible="{Binding Archived}" Classes="badge-tag" VerticalAlignment="Center">
+                          <TextBlock Text="未入当前轮换" FontSize="10.5" Foreground="{StaticResource Brush.Danger}" />
+                        </Border>
+                      </WrapPanel>
+                      <TextBlock Text="{Binding MetricsLine}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+
+                  <ItemsControl ItemsSource="{Binding Stages}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:StageCardDisplay">
+                        <Border Classes="section-card" Margin="0,0,0,6" Padding="9,7">
+                          <StackPanel Spacing="6">
+                            <WrapPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,6,0" />
+                              <Border Classes="badge-tag dc" Margin="0,0,4,0"><TextBlock Text="{Binding Faction}" FontSize="10.5" Foreground="{StaticResource Brush.DcInk}" /></Border>
+                              <Border IsVisible="{Binding HasRequiredAscension}" Classes="badge-tag gold" Margin="0,0,4,0"><TextBlock Text="{Binding RequiredAscensionLabel}" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" /></Border>
+                              <TextBlock Text="{Binding DurationText}" FontSize="11.5" Classes="muted" VerticalAlignment="Center" Margin="2,0,6,0" />
+                              <TextBlock IsVisible="{Binding HasWaveSummary}" Text="{Binding WaveSummary}" FontSize="11.5" Classes="muted" VerticalAlignment="Center" />
+                            </WrapPanel>
+
+                            <Border IsVisible="{Binding HasMechanics}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="2,0,0,0" Padding="7,4">
+                              <TextBlock Text="{Binding Mechanics}" FontSize="12" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+                            </Border>
+
+                            <TextBlock IsVisible="{Binding HasHoldout}" Text="{Binding HoldoutSummary}" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
+
+                            <StackPanel IsVisible="{Binding HasMaps}" Spacing="4">
+                              <TextBlock Text="可能刷新的场地地图（点击放大）" FontSize="11.5" Classes="muted" />
+                              <ItemsControl ItemsSource="{Binding Maps}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:MapChipViewModel">
+                                    <Button Classes="quiet-btn" Margin="0,0,5,5" Padding="5,4"
+                                            Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).InspectMapCommand}" CommandParameter="{Binding}">
+                                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <Border IsVisible="{Binding HasThumbnail}" Width="34" Height="34" CornerRadius="3" ClipToBounds="True" BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
+                                          <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                          <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{StaticResource Brush.Ink}" />
+                                          <TextBlock Text="{Binding ModeLabel}" FontSize="10.5" Classes="muted" />
+                                        </StackPanel>
+                                      </StackPanel>
+                                    </Button>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+
+                            <StackPanel IsVisible="{Binding HasUnits}" Spacing="4">
+                              <TextBlock Text="{Binding UnitsHeading}" FontSize="11.5" Classes="muted" />
+                              <ItemsControl ItemsSource="{Binding Units}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:StageUnitChip">
+                                    <Button Classes="quiet-btn" Margin="0,0,4,4" Padding="6,3" MinHeight="24"
+                                            Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).InspectUnitCommand}" CommandParameter="{Binding Key}">
+                                      <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{StaticResource Brush.Ink}" />
+                                        <TextBlock Text="{Binding Role}" FontSize="10.5" Classes="muted" />
+                                      </StackPanel>
+                                    </Button>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- 页尾关卡机制简报 -->
+          <StackPanel x:Name="StageMechanicsSection" Spacing="6">
+            <TextBlock Text="关卡机制简报（肉山、药水箱、咯咯鸡、星级与邪异精英）" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+            <ItemsControl ItemsSource="{Binding StageMechanicsCards}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StageMechanicsCardDisplay">
+                  <Border Classes="dota-tooltip" Padding="9,8" Margin="0,0,0,6">
+                    <StackPanel Spacing="5">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Border Grid.Column="0" IsVisible="{Binding HasIcon}" Width="28" Height="28" CornerRadius="3" ClipToBounds="True">
+                          <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" VerticalAlignment="Center" />
+                        <Border Grid.Column="2" Classes="badge-tag gold" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Badge}" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" />
+                        </Border>
+                      </Grid>
+                      <ItemsControl ItemsSource="{Binding Pills}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Border Classes="badge-tag" Margin="0,0,4,4"><TextBlock Text="{Binding}" FontSize="11" Foreground="{StaticResource Brush.Ink2}" /></Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <ItemsControl ItemsSource="{Binding Bullets}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,3">
+                              <Ellipse Grid.Column="0" Width="4" Height="4" Fill="{DynamicResource Brush.Accent}" Margin="2,6,7,0" VerticalAlignment="Top" />
+                              <TextBlock Grid.Column="1" Text="{Binding}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- ==================== 2. 首领关卡 ==================== -->
+    <Grid IsVisible="{Binding IsBossesMode}" RowDefinitions="Auto,Auto,*" Margin="10,8,10,8" RowSpacing="6">
+      <StackPanel Grid.Row="0" Spacing="5">
+        <Grid>
+          <TextBox Classes="search-input" Watermark="搜首领名、技能或隐藏路线…" Text="{Binding BossQuery, Mode=TwoWay}" />
+          <PathIcon Data="{StaticResource Icon.Search}" Width="13" Height="13" Foreground="{StaticResource Brush.Muted}"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False" />
+          <Button IsVisible="{Binding HasBossQuery}" Classes="quiet-btn" BorderThickness="0" Padding="4" MinHeight="20"
+                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Command="{Binding ClearBossQueryCommand}">
+            <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" />
+          </Button>
+        </Grid>
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="filter-pill" Classes.active="{Binding IsBossActAll}" Margin="0,0,4,4" Content="全部首领" Command="{Binding SetBossActCommand}" CommandParameter="all" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsBossAct1}" Margin="0,0,4,4" Content="第 1 幕" Command="{Binding SetBossActCommand}" CommandParameter="1" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsBossAct2}" Margin="0,0,4,4" Content="第 2 幕" Command="{Binding SetBossActCommand}" CommandParameter="2" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsBossAct3}" Margin="0,0,6,4" Content="终场/安可/隐藏" Command="{Binding SetBossActCommand}" CommandParameter="3" />
+          <Button Classes="quiet-btn" Classes.active="{Binding ShowArchivedBosses}" Margin="0,0,4,4" Content="{Binding ArchivedBossesLabel}" Command="{Binding ToggleArchivedBossesCommand}" />
+        </WrapPanel>
+      </StackPanel>
+
+      <!-- 首领快选条 -->
+      <ScrollViewer Grid.Row="1" Classes="slim-hscroll">
+        <ItemsControl ItemsSource="{Binding FilteredBosses}" Margin="0,0,0,2">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="5" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:RichBossCardViewModel">
+              <Button Classes="filter-pill" Classes.active="{Binding IsSelected}" Padding="7,5"
+                      Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).SelectBossCommand}" CommandParameter="{Binding}">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{Binding BossName}" FontSize="12" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding RoundName}" FontSize="10" Classes="muted" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- 选中首领完整档案 -->
+      <ScrollViewer Grid.Row="2" IsVisible="{Binding HasSelectedBoss}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Border Classes="dota-tooltip" DataContext="{Binding SelectedBoss}" x:DataType="vm:RichBossCardViewModel">
+          <StackPanel Spacing="8" Margin="10,9">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+              <Border Grid.Column="0" Width="62" Height="44" CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
+                <Image Source="{Binding Portrait}" Stretch="UniformToFill" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <WrapPanel Orientation="Horizontal">
+                  <Border Classes="badge-tag gold" Margin="0,0,5,0"><TextBlock Text="{Binding RoundName}" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" /></Border>
+                  <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,5,0" />
+                  <TextBlock Text="{Binding BossName}" FontSize="12" Classes="muted" VerticalAlignment="Center" />
+                </WrapPanel>
+                <WrapPanel Orientation="Horizontal">
+                  <Border Classes="badge-tag dc" Margin="0,0,4,2"><TextBlock Text="{Binding UnlockNote}" FontSize="10.5" Foreground="{StaticResource Brush.DcInk}" /></Border>
+                  <Border IsVisible="{Binding HasCogs}" Classes="badge-tag gold" Margin="0,0,4,2"><TextBlock Text="{Binding CogsText}" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" /></Border>
+                  <Border IsVisible="{Binding HasTwinBoss}" Classes="badge-tag" Margin="0,0,4,2"><TextBlock Text="{Binding TwinBossText}" FontSize="10.5" Foreground="{StaticResource Brush.Danger}" /></Border>
+                  <Border IsVisible="{Binding HasEliteBoss}" Classes="badge-tag dc" Margin="0,0,4,2"><TextBlock Text="{Binding EliteBossText}" FontSize="10.5" Foreground="{StaticResource Brush.DcInk}" /></Border>
+                  <Border IsVisible="{Binding CcImmune}" Classes="badge-tag" Margin="0,0,4,2"><TextBlock Text="免疫常规控制" FontSize="10.5" Foreground="{StaticResource Brush.Danger}" /></Border>
+                </WrapPanel>
+              </StackPanel>
+              <Button Grid.Column="2" IsVisible="{Binding HasMap}" Classes="quiet-btn" Padding="4" VerticalAlignment="Top"
+                      Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).InspectMapCommand}" CommandParameter="{Binding Map}"
+                      ToolTip.Tip="点击放大首领场地地图">
+                <Border Width="42" Height="42" CornerRadius="3" ClipToBounds="True">
+                  <Image Source="{Binding Map.Thumbnail}" Stretch="UniformToFill" />
+                </Border>
+              </Button>
+            </Grid>
+
+            <!-- 六维属性栏 -->
+            <UniformGrid Columns="3">
+              <Border Classes="dt-box" Margin="2" Padding="7,5"><StackPanel><TextBlock Text="基础生命" FontSize="10.5" Classes="muted" /><TextBlock Text="{Binding HpText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" /></StackPanel></Border>
+              <Border Classes="dt-box" Margin="2" Padding="7,5"><StackPanel><TextBlock Text="基础攻击" FontSize="10.5" Classes="muted" /><TextBlock Text="{Binding AttackText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" /></StackPanel></Border>
+              <Border Classes="dt-box" Margin="2" Padding="7,5"><StackPanel><TextBlock Text="护甲 / 魔抗" FontSize="10.5" Classes="muted" /><TextBlock Text="{Binding DefenseText}" Classes="mono" FontSize="12" FontWeight="SemiBold" /></StackPanel></Border>
+              <Border Classes="dt-box" Margin="2" Padding="7,5"><StackPanel><TextBlock Text="移动速度" FontSize="10.5" Classes="muted" /><TextBlock Text="{Binding MoveText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" /></StackPanel></Border>
+              <Border Classes="dt-box" Margin="2" Padding="7,5"><StackPanel><TextBlock Text="战斗限时" FontSize="10.5" Classes="muted" /><TextBlock Text="{Binding DurationText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" /></StackPanel></Border>
+              <Border Classes="dt-box" Margin="2" Padding="7,5"><StackPanel><TextBlock Text="金钱 / 经验池" FontSize="10.5" Classes="muted" /><TextBlock Text="{Binding RewardPoolText}" Classes="mono" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap" /></StackPanel></Border>
+            </UniformGrid>
+
+            <!-- 隐藏关进入路线（法师之巅等） -->
+            <Border IsVisible="{Binding HasEntryRoute}" Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Chip}" Padding="9,7">
+              <StackPanel Spacing="5">
+                <TextBlock Text="隐藏关进入条件" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                <ItemsControl ItemsSource="{Binding EntryRoute.Steps}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:BossEntryRouteStep">
+                      <StackPanel Spacing="2" Margin="0,0,0,4">
+                        <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Text}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding EntryRoute.Note}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+
+            <!-- 首领机制 -->
+            <StackPanel IsVisible="{Binding HasMechanics}" Spacing="4">
+              <TextBlock Text="首领机制要点" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+              <ItemsControl ItemsSource="{Binding Mechanics}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,3">
+                      <Ellipse Grid.Column="0" Width="4" Height="4" Fill="{StaticResource Brush.Danger}" Margin="2,6,7,0" VerticalAlignment="Top" />
+                      <TextBlock Grid.Column="1" Text="{Binding}" FontSize="12.5" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- 首领技能卡片（含一/二形态差异） -->
+            <StackPanel Spacing="5">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Text="{Binding SharedSkillsHeader}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="{Binding ToggleSkillsLabel}"
+                        Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).ToggleBossSkillsCommand}" CommandParameter="{Binding}" />
+              </Grid>
+              <StackPanel IsVisible="{Binding SkillsExpanded}" Spacing="5">
+                <StackPanel IsVisible="{Binding HasPhaseSplit}" Spacing="4">
+                  <TextBlock Text="{Binding PhaseHeader}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.DcInk}" />
+                  <ItemsControl ItemsSource="{Binding PhaseChangedSkills}" ItemTemplate="{StaticResource EnemyAbilityCardTemplate}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding PhaseSharedSkills}" ItemTemplate="{StaticResource EnemyAbilityCardTemplate}" />
+              </StackPanel>
+            </StackPanel>
+
+            <!-- 变形复制技能分组 -->
+            <StackPanel IsVisible="{Binding HasMorphGroups}" Spacing="4">
+              <TextBlock Text="可变形复制的英雄技能（按伤害类型分组）" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+              <ItemsControl ItemsSource="{Binding MorphGroups}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:BossMorphGroup">
+                    <Border Classes="dt-box" Padding="7,5" Margin="0,0,0,4">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding DamageType}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Danger}" />
+                        <ItemsControl ItemsSource="{Binding AbilityNames}">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="x:String">
+                              <Border Classes="badge-tag" Margin="0,0,4,4"><TextBlock Text="{Binding}" FontSize="11" /></Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- 伴随小怪跳转 -->
+            <StackPanel IsVisible="{Binding HasMinions}" Spacing="4">
+              <TextBlock Text="伴随小怪与召唤单位（点击查看属性与技能）" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+              <ItemsControl ItemsSource="{Binding Minions}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:BossMinionRef">
+                    <Button Classes="quiet-btn" Margin="0,0,4,4" Padding="6,3" MinHeight="24"
+                            Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).InspectUnitCommand}" CommandParameter="{Binding UnitKey}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{Binding UnitName}" FontSize="12" />
+                        <TextBlock IsVisible="{Binding Count}" Text="{Binding Count, StringFormat='×{0}'}" Classes="mono" FontSize="11" Foreground="{DynamicResource Brush.Accent}" />
+                        <TextBlock IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Text="{Binding Note}" FontSize="11" Classes="muted" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- ==================== 3. 奖励关口诀 ==================== -->
+    <Grid IsVisible="{Binding IsBonusMode}" RowDefinitions="Auto,Auto,*" Margin="10,8,10,8" RowSpacing="6">
+      <WrapPanel Grid.Row="0" Orientation="Horizontal">
+        <Button Classes="filter-pill" Classes.active="{Binding IsBonusActAll}" Margin="0,0,4,4" Content="全部奖励关" Command="{Binding SetBonusActCommand}" CommandParameter="all" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsBonusAct1}" Margin="0,0,4,4" Content="杂耍 1（第 5 关）" Command="{Binding SetBonusActCommand}" CommandParameter="1" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsBonusAct2}" Margin="0,0,6,4" Content="杂耍 2（第 10 关）" Command="{Binding SetBonusActCommand}" CommandParameter="2" />
+        <Button Classes="quiet-btn" Classes.active="{Binding ShowArchivedBonus}" Margin="0,0,4,4" Content="{Binding ArchivedBonusLabel}" Command="{Binding ToggleArchivedBonusCommand}" />
+      </WrapPanel>
+
+      <ItemsControl Grid.Row="1" ItemsSource="{Binding FilteredBonuses}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:RichBonusCardViewModel">
+            <Button Classes="filter-pill" Classes.active="{Binding IsSelected}" Margin="2" Padding="6,5"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).SelectBonusCommand}" CommandParameter="{Binding}">
+              <StackPanel Spacing="1" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding ActBadge}" FontSize="10" Classes="muted" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <ScrollViewer Grid.Row="2" IsVisible="{Binding HasSelectedBonus}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Border Classes="dota-tooltip" DataContext="{Binding SelectedBonus}" x:DataType="vm:RichBonusCardViewModel">
+          <StackPanel>
+            <Border Classes="dt-header">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <StackPanel Grid.Column="0" Spacing="3">
+                  <WrapPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding Name}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,6,0" />
+                    <Border Classes="badge-tag gold" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding FirstPlaceGoldText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtGold}" />
+                    </Border>
+                  </WrapPanel>
+                  <TextBlock Text="{Binding DurationText}" Classes="mono muted" FontSize="11.5" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <Button IsVisible="{Binding HasMap}" Classes="quiet-btn" Padding="4" ToolTip.Tip="放大赛道地图"
+                          Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).InspectMapCommand}" CommandParameter="{Binding Map}">
+                    <Border Width="28" Height="28" CornerRadius="2" ClipToBounds="True">
+                      <Image Source="{Binding Map.Thumbnail}" Stretch="UniformToFill" />
+                    </Border>
+                  </Button>
+                  <Button IsVisible="{Binding !Archived}" Classes="primary-btn" Classes.pinned="{Binding IsPinned}"
+                          Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).TogglePinBonusCommand}" CommandParameter="{Binding}">
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                      <PathIcon Data="{StaticResource Icon.Pin}" Width="11" Height="11" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding PinLabel}" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <StackPanel Margin="10,9" Spacing="9">
+              <Border Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="3,0,0,0" CornerRadius="0,4,4,0" Padding="9,6">
+                <TextBlock Text="{Binding Objective}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+              </Border>
+              <ItemsControl ItemsSource="{Binding Metrics}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:MetricPair">
+                    <Border Classes="dt-box" Margin="2" Padding="8,6">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Label}" FontSize="11" Classes="muted" />
+                        <TextBlock Text="{Binding Value}" Classes="mono" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Spacing="4">
+                <TextBlock Text="关键打法与结算机制" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                <ItemsControl ItemsSource="{Binding Rules}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,3">
+                        <Ellipse Grid.Column="0" Width="4" Height="4" Fill="{DynamicResource Brush.Accent}" Margin="2,6,7,0" VerticalAlignment="Top" />
+                        <TextBlock Grid.Column="1" Text="{Binding}" FontSize="12.5" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="本关专属技能" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                <ItemsControl ItemsSource="{Binding Skills}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BonusSkillDisplayViewModel">
+                      <Border Classes="dt-box" Padding="8,6" Margin="0,0,0,5">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                          <Border Grid.Column="0" Width="32" Height="32" CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
+                            <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" />
+                              <TextBlock Text="{Binding CooldownText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtMana}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Description}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- ==================== 4. 关底事件（四场景） ==================== -->
+    <Grid IsVisible="{Binding IsIntermissionMode}" RowDefinitions="Auto,Auto,*" Margin="10,8,10,8" RowSpacing="6">
+      <Grid Grid.Row="0">
+        <TextBox Classes="search-input" Watermark="搜索后台商人、VIP、蛋叔、奇遇强化或规则…" Text="{Binding IntermissionQuery, Mode=TwoWay}" />
+        <PathIcon Data="{StaticResource Icon.Search}" Width="13" Height="13" Foreground="{StaticResource Brush.Muted}"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0" IsHitTestVisible="False" />
+        <Button IsVisible="{Binding HasIntermissionQuery}" Classes="quiet-btn" BorderThickness="0" Padding="4" MinHeight="20"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Command="{Binding ClearIntermissionQueryCommand}">
+          <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" />
+        </Button>
+      </Grid>
+
+      <WrapPanel Grid.Row="1" Orientation="Horizontal">
+        <Button Classes="filter-pill" Classes.active="{Binding IsInterTabFlow}" Margin="0,0,4,4" Content="撤到后台·结算与常驻" Command="{Binding SetIntermissionTabCommand}" CommandParameter="flow" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsInterTabVips}" Margin="0,0,4,4" Content="战斗中·VIP与奇遇" Command="{Binding SetIntermissionTabCommand}" CommandParameter="vips" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsInterTabNpcs}" Margin="0,0,4,4" Content="后台偶遇 NPC" Command="{Binding SetIntermissionTabCommand}" CommandParameter="npcs" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsInterTabSchedule}" Margin="0,0,4,4" Content="16 关行程索引" Command="{Binding SetIntermissionTabCommand}" CommandParameter="schedule" />
+      </WrapPanel>
+
+      <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="10" Margin="0,0,2,8">
+          <!-- 场景 A：撤到后台：结算与常驻设施 -->
+          <StackPanel IsVisible="{Binding ShowInterFlow}" Spacing="8">
+            <TextBlock Text="{Binding AirlockTimerSummary}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="每局必遇常驻 NPC" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+            <ItemsControl ItemsSource="{Binding FixedAirlockNpcs}" ItemTemplate="{StaticResource IntermissionNpcTemplate}" />
+            <TextBlock Text="关底结算、宝箱圣坛与商店定价规则" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+            <ItemsControl ItemsSource="{Binding RewardRuleCards}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:RewardRuleCardEntry">
+                  <Border Classes="dota-tooltip" Padding="9,8" Margin="0,0,0,6">
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" />
+                      <ItemsControl ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="models:MetricPair">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
+                              <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
+                              <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <Border IsVisible="{Binding Callout, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                              Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="2,0,0,0" Padding="7,4">
+                        <TextBlock Text="{Binding Callout}" FontSize="11.5" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+                      </Border>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- 场景 B：战斗中可选目标、7 位 VIP 与奇遇校准对照 -->
+          <StackPanel IsVisible="{Binding ShowInterVips}" Spacing="8">
+            <Border Background="{DynamicResource Brush.AccentSoft}" BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="2,0,0,0" Padding="8,6">
+              <TextBlock Text="{Binding OptionalObjectiveBanner}" FontSize="12" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+            </Border>
+            <TextBlock Text="6 种营救任务玩法" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+            <ItemsControl ItemsSource="{Binding OptionalObjectiveTypes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:OptionalObjectiveTypeDisplay">
+                  <Border Classes="section-card" Margin="0,0,0,5" Padding="8,6">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                      <Border Grid.Column="0" IsVisible="{Binding HasIcon}" Width="30" Height="30" CornerRadius="3" ClipToBounds="True">
+                        <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                      </Border>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <WrapPanel Orientation="Horizontal">
+                          <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,6,0" />
+                          <Border Classes="badge-tag"><TextBlock Text="{Binding LinearTag}" FontSize="10.5" Classes="muted" /></Border>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="7 位营救 VIP 奖励一览" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+            <ItemsControl ItemsSource="{Binding VipNpcs}" ItemTemplate="{StaticResource IntermissionNpcTemplate}" />
+            <TextBlock Text="奇遇强化收益与代价校准对照（20 条）" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+            <ItemsControl ItemsSource="{Binding FilteredEventDeals}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:NpcDealViewModel">
+                  <Border Classes="section-card" Padding="8,6" Margin="0,0,0,5">
+                    <StackPanel Spacing="3">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" Width="20" Height="20" />
+                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding Benefit}" FontSize="12" Foreground="{StaticResource Brush.Success}" TextWrapping="Wrap" />
+                      <TextBlock IsVisible="{Binding HasPenalty}" Text="{Binding Penalty}" FontSize="12" Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- 场景 C：后台偶遇 NPC（三层 + 蛋叔专卡） -->
+          <StackPanel IsVisible="{Binding ShowInterNpcs}" Spacing="8">
+            <TextBlock Text="第一层：每局「4 选 2」随机池" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.DcInk}" />
+            <ItemsControl ItemsSource="{Binding PoolAirlockNpcs}" ItemTemplate="{StaticResource IntermissionNpcTemplate}" />
+            <TextBlock Text="第二层：中后期固定必出（第 9～13 关后 100%）" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Success}" />
+            <ItemsControl ItemsSource="{Binding GuaranteedAirlockNpcs}" ItemTemplate="{StaticResource IntermissionNpcTemplate}" />
+            <StackPanel IsVisible="{Binding HasEggKeeper}" Spacing="5">
+              <TextBlock Text="第三层：蛋叔的条件押注任务" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+              <Border Classes="dota-tooltip" Padding="9,8" DataContext="{Binding EggKeeperNpc}" x:DataType="vm:IntermissionNpcDisplay">
+                <StackPanel Spacing="6">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Width="34" Height="34" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding MetaLine}" FontSize="11" Classes="muted" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </StackPanel>
+                  <Border Classes="dt-box" Padding="7,5"><TextBlock Text="第 1 步 接取易碎的蛋：占 1 格物品栏，受治疗 -25%，持有者阵亡则蛋立刻破碎。" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" /></Border>
+                  <Border Classes="dt-box" Padding="7,5"><TextBlock Text="第 2 步 活过终章交蛋：保命击败下一个终章首领后蛋叔重返后台，交蛋为全队每人发放高额赏金。" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" /></Border>
+                  <Border Classes="dt-box" Padding="7,5"><TextBlock Text="第 3 步 翻倍或零蛋（第 1 关接蛋专属）：过第 1 幕终章后可继续押注带过第 2 幕终章，成功全队翻倍赏金并解锁成就，碎蛋颗粒无收。" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" /></Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- 场景 D：16 关行程与设施索引表 -->
+          <StackPanel IsVisible="{Binding ShowInterSchedule}" Spacing="8">
+            <ItemsControl ItemsSource="{Binding ScheduleActGroups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ScheduleActGroupDisplay">
+                  <StackPanel Spacing="5" Margin="0,0,0,6">
+                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ScheduleRowDisplay">
+                          <Border Classes="section-card" Padding="8,6" Margin="0,0,0,5">
+                            <StackPanel Spacing="4">
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{Binding RoundTitle}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                                  <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding RewardText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.DtGold}" />
+                              </Grid>
+                              <TextBlock Text="{Binding FacilityText, StringFormat='设施：{0}'}" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
+                              <WrapPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding ShopCapText, StringFormat='商店上限：{0}   '}" FontSize="11" Classes="muted" />
+                                <TextBlock Text="{Binding ScheduledNpcsText, StringFormat='排期 NPC：{0}'}" FontSize="11" Classes="muted" />
+                              </WrapPanel>
+                              <ItemsControl ItemsSource="{Binding Encounters}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="models:ScheduleEncounterLink">
+                                    <Button Classes="quiet-btn" Margin="0,2,4,2" Padding="6,2" MinHeight="22" Content="{Binding Name}"
+                                            Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).JumpFromScheduleCommand}" CommandParameter="{Binding}" />
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- ==================== 5. 地图放大与怪物详情浮层 ==================== -->
+    <Grid IsVisible="{Binding HasModalOpen}" Background="#B0000000" ZIndex="50">
+      <!-- 怪物详情浮层 -->
+      <Border IsVisible="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).HasInspectedUnit}" Classes="dota-tooltip" Margin="14" Padding="12" MaxWidth="560" MaxHeight="560"
+              VerticalAlignment="Center" HorizontalAlignment="Stretch"
+              DataContext="{Binding InspectedUnit}" x:DataType="vm:EnemyUnitDisplay">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Margin="0,0,6,0" />
+                <Border IsVisible="{Binding HasRole}" Classes="badge-tag" VerticalAlignment="Center" Margin="0,0,4,0"><TextBlock Text="{Binding Role}" FontSize="11" /></Border>
+                <Border IsVisible="{Binding CcImmune}" Classes="badge-tag" VerticalAlignment="Center"><TextBlock Text="免疫常规控制" FontSize="11" Foreground="{StaticResource Brush.Danger}" /></Border>
+              </WrapPanel>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="quiet-btn" Content="关闭" Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).CloseModalCommand}" />
+          </Grid>
+          <UniformGrid Grid.Row="1" Columns="4">
+            <Border Classes="dt-box" Margin="2" Padding="6,4"><StackPanel><TextBlock Text="生命" FontSize="10" Classes="muted" /><TextBlock Text="{Binding HpText}" Classes="mono" FontSize="12" FontWeight="SemiBold" /></StackPanel></Border>
+            <Border Classes="dt-box" Margin="2" Padding="6,4"><StackPanel><TextBlock Text="攻击" FontSize="10" Classes="muted" /><TextBlock Text="{Binding AttackText}" Classes="mono" FontSize="12" FontWeight="SemiBold" /></StackPanel></Border>
+            <Border Classes="dt-box" Margin="2" Padding="6,4"><StackPanel><TextBlock Text="防御" FontSize="10" Classes="muted" /><TextBlock Text="{Binding DefenseText}" Classes="mono" FontSize="11" FontWeight="SemiBold" /></StackPanel></Border>
+            <Border Classes="dt-box" Margin="2" Padding="6,4"><StackPanel><TextBlock Text="移速" FontSize="10" Classes="muted" /><TextBlock Text="{Binding MoveText}" Classes="mono" FontSize="12" FontWeight="SemiBold" /></StackPanel></Border>
+          </UniformGrid>
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="5">
+              <TextBlock IsVisible="{Binding !HasAbilities}" Text="该单位无额外主动技能。" FontSize="12.5" Classes="muted" />
+              <ItemsControl IsVisible="{Binding HasAbilities}" ItemsSource="{Binding Abilities}" ItemTemplate="{StaticResource EnemyAbilityCardTemplate}" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- 地图放大浮层 -->
+      <Border IsVisible="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).HasInspectedMap}" Classes="dota-tooltip" Margin="14" Padding="12" MaxWidth="420"
+              VerticalAlignment="Center" HorizontalAlignment="Center"
+              DataContext="{Binding InspectedMap}" x:DataType="vm:MapChipViewModel">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="{Binding FullTitle}" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding ModeLabel}" FontSize="11.5" Classes="muted" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="quiet-btn" Content="关闭" Command="{Binding #EncountersRoot.((vm:EncountersViewModel)DataContext).CloseModalCommand}" />
+          </Grid>
+          <Border Width="300" Height="300" CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" HorizontalAlignment="Center">
+            <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

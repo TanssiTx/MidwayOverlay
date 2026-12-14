@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Test report and publication service
+        run: python -X utf8 -m unittest discover -s web/report-server
+
+      - name: Build Release with the pinned guide data
+        run: dotnet build MidwayOverlay.slnx -c Release -warnaserror -p:DownloadGuide=true
+
+      - name: Run MidwayOverlay UI and backend tests
+        run: dotnet test tests/MidwayOverlay.UI.Tests/MidwayOverlay.UI.Tests.csproj -c Release --no-build --blame-hang-timeout 60s

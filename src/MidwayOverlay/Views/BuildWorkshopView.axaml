@@ -1,0 +1,893 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels"
+             xmlns:svc="using:MidwayOverlay.Services"
+             x:Name="WorkshopRoot"
+             x:Class="MidwayOverlay.Views.BuildWorkshopView"
+             x:DataType="vm:BuildWorkshopViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.ws-card">
+      <Setter Property="Background" Value="{DynamicResource Brush.Paper2}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}" />
+      <Setter Property="Padding" Value="9,8" />
+    </Style>
+    <Style Selector="Border.ws-slot">
+      <Setter Property="Background" Value="{DynamicResource Brush.DtBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="6,5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.ws-slot.active">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.DtHeadBg}" />
+    </Style>
+    <Style Selector="Border.ws-socket">
+      <Setter Property="Background" Value="{DynamicResource Brush.DtBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="Border.ws-socket.targeted">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.DtHeadBg}" />
+    </Style>
+    <Style Selector="Button.tier-pill">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{StaticResource Brush.Ink2}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.tier-pill.active">
+      <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.ws-boost">
+      <Setter Property="Foreground" Value="{StaticResource Brush.DtGold}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <!-- ==================== 主工坊区 ==================== -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6"
+          IsVisible="{Binding ShowEditor}">
+      <!-- 顶部工具栏 -->
+      <WrapPanel Orientation="Horizontal">
+        <Button Classes="quiet-btn" Margin="0,0,5,4" Content="← 方案库" Click="OnBackClick" />
+        <Button x:Name="WorkshopShareButton" Classes="quiet-btn active" Margin="0,0,5,4" Content="分享 Build" Command="{Binding OpenShareCommand}" />
+        <Button x:Name="WorkshopImportButton" Classes="quiet-btn" Margin="0,0,5,4" Content="导入分享" Command="{Binding OpenImportCommand}" />
+        <Button Classes="quiet-btn" Margin="0,0,5,4" Content="示例" ToolTip.Tip="载入森海飞霞的代达罗斯之殇配装" Command="{Binding LoadShowcaseCommand}" />
+        <Button Classes="quiet-btn" Margin="0,0,5,4" Content="清空" Command="{Binding ClearWorkshopCommand}" />
+      </WrapPanel>
+
+      <!-- 保存名称条 -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
+        <TextBox Watermark="输入方案名称（留空则自动命名）…" MaxLength="64" FontSize="12.5" MinHeight="28" Padding="8,4"
+                 Text="{Binding PlanName, Mode=TwoWay}" />
+        <Button Grid.Column="1" Classes="primary-btn" Padding="9,4" MinHeight="28" FontSize="12" Content="存为方案"
+                Command="{Binding SaveWorkshopPlanCommand}" />
+        <Button Grid.Column="2" Classes="quiet-btn active" Padding="8,4" MinHeight="28" FontSize="12" Content="存并参考"
+                ToolTip.Tip="保存到本地并立即设为本局参考方案" Command="{Binding SaveAndUseWorkshopPlanCommand}" />
+      </Grid>
+
+      <!-- 响应主体：宽屏左右双栏（左主工作区 / 右词条与装备库），窄屏单栏配子页签 -->
+      <Grid Grid.Row="2" IsVisible="{Binding !IsWideLayout}" ColumnDefinitions="*,*,*" ColumnSpacing="4">
+        <Button Classes="quiet-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes.active="{Binding IsCompactSockets}" Content="配装"
+                Command="{Binding SetCompactPaneCommand}" CommandParameter="sockets"/>
+        <Button Grid.Column="1" Classes="quiet-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes.active="{Binding IsCompactTooltip}" Content="数据总览"
+                Command="{Binding SetCompactPaneCommand}" CommandParameter="tooltip"/>
+        <Button Grid.Column="2" x:Name="WorkshopLibraryTab" Classes="quiet-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Classes.active="{Binding IsCompactLibrary}" Content="装备与强化库"
+                Command="{Binding SetCompactPaneCommand}" CommandParameter="library"/>
+      </Grid>
+      <Grid Grid.Row="3" x:Name="WorkshopBodyGrid" ColumnDefinitions="*" ColumnSpacing="10">
+        <!-- 左/主区滚动体 -->
+        <ScrollViewer IsVisible="{Binding ShowMainSection}" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8">
+            <!-- 1. 英雄状态 HUD（同步 Web hero-hud + 28 项属性明细表） -->
+            <Border Classes="ws-card">
+              <StackPanel Spacing="7">
+                <!-- 英雄选择 + 等级 -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <Border Width="54" Height="32" CornerRadius="4" ClipToBounds="True"
+                          BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}">
+                    <Image Source="{Binding HeroPortrait}" Stretch="UniformToFill" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <ComboBox ItemsSource="{Binding WorkshopHeroes}" SelectedItem="{Binding SelectedHero, Mode=TwoWay}"
+                              FontSize="12.5" MinHeight="26" Padding="7,2" />
+                    <TextBlock Text="{Binding HeroMetaText}" Classes="muted" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Border Grid.Column="2" Classes="badge-tag gold" VerticalAlignment="Center" Padding="7,4">
+                    <TextBlock Text="{Binding LevelBadgeText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{StaticResource Brush.DtGold}" />
+                  </Border>
+                </Grid>
+
+                <!-- 等级滑动条 -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                  <Button Classes="quiet-btn" Padding="7,1" MinHeight="22" Content="−" Command="{Binding StepLevelCommand}" CommandParameter="-1" />
+                  <Slider Grid.Column="1" Minimum="1" Maximum="30" IsSnapToTickEnabled="True" TickFrequency="1"
+                          Value="{Binding HeroLevel, Mode=TwoWay}" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" Classes="quiet-btn" Padding="7,1" MinHeight="22" Content="+" Command="{Binding StepLevelCommand}" CommandParameter="1" />
+                </Grid>
+
+                <!-- 生命与魔法条 -->
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                  <Border Background="#12271e" BorderBrush="#23573d" BorderThickness="1" CornerRadius="4" Padding="7,4">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <TextBlock Text="生命" FontSize="11.5" Foreground="#88dca8" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding HpText}" Classes="mono" FontSize="13.5" FontWeight="SemiBold"
+                                 HorizontalAlignment="Center" Foreground="#e4fff0" />
+                      <TextBlock Grid.Column="2" Text="{Binding HpRegenText}" Classes="mono" FontSize="11" Foreground="#7ad19b" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <Border Grid.Column="1" Background="#122133" BorderBrush="#25486e" BorderThickness="1" CornerRadius="4" Padding="7,4">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <TextBlock Text="魔法" FontSize="11.5" Foreground="#80bfff" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding MpText}" Classes="mono" FontSize="13.5" FontWeight="SemiBold"
+                                 HorizontalAlignment="Center" Foreground="#e6f3ff" />
+                      <TextBlock Grid.Column="2" Text="{Binding MpRegenText}" Classes="mono" FontSize="11" Foreground="#78b7f5" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </Grid>
+
+                <!-- 三维属性 + 四项战斗概览 -->
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                  <Border Background="{DynamicResource Brush.DtBg}" BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1" CornerRadius="4" Padding="6,4">
+                    <StackPanel HorizontalAlignment="Center" Spacing="1">
+                      <TextBlock Text="力量" FontSize="11" Foreground="#e07466" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding StrText}" Classes="mono" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding StrGainText}" Classes="muted mono" FontSize="10.5" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="1" Background="{DynamicResource Brush.DtBg}" BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1" CornerRadius="4" Padding="6,4">
+                    <StackPanel HorizontalAlignment="Center" Spacing="1">
+                      <TextBlock Text="敏捷" FontSize="11" Foreground="#6ed48f" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding AgiText}" Classes="mono" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding AgiGainText}" Classes="muted mono" FontSize="10.5" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="2" Background="{DynamicResource Brush.DtBg}" BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1" CornerRadius="4" Padding="6,4">
+                    <StackPanel HorizontalAlignment="Center" Spacing="1">
+                      <TextBlock Text="智力" FontSize="11" Foreground="#69b5ff" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding IntText}" Classes="mono" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding IntGainText}" Classes="muted mono" FontSize="10.5" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="5">
+                  <Border Background="{DynamicResource Brush.DtBg}" CornerRadius="4" Padding="5,4">
+                    <StackPanel HorizontalAlignment="Center">
+                      <TextBlock Text="攻击力" Classes="muted" FontSize="10.5" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding AttackText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="1" Background="{DynamicResource Brush.DtBg}" CornerRadius="4" Padding="5,4">
+                    <StackPanel HorizontalAlignment="Center">
+                      <TextBlock Text="护甲" Classes="muted" FontSize="10.5" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding ArmorText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="2" Background="{DynamicResource Brush.DtBg}" CornerRadius="4" Padding="5,4">
+                    <StackPanel HorizontalAlignment="Center">
+                      <TextBlock Text="攻速" Classes="muted" FontSize="10.5" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding SpeedText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="3" Background="{DynamicResource Brush.DtBg}" CornerRadius="4" Padding="5,4">
+                    <StackPanel HorizontalAlignment="Center">
+                      <TextBlock Text="移速" Classes="muted" FontSize="10.5" HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding MoveText}" Classes="mono" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 展开装备加成或按组查看战斗属性。 -->
+                <WrapPanel Orientation="Horizontal">
+                  <Button Classes="quiet-btn" Classes.active="{Binding IsGearLedgerOpen}" Margin="0,0,5,2" Padding="8,3" MinHeight="24" FontSize="11.5"
+                          Content="装备加成明细" Command="{Binding ToggleGearLedgerCommand}" />
+                  <Button x:Name="ToggleStatSheetButton" Classes="quiet-btn" Classes.active="{Binding IsStatSheetOpen}" Margin="0,0,5,2" Padding="8,3" MinHeight="24" FontSize="11.5"
+                          Content="战斗属性明细" Command="{Binding ToggleStatSheetCommand}" />
+                  <TextBlock Text="{Binding AttackCadenceText}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" Margin="4,0,0,0" />
+                </WrapPanel>
+
+                <!-- 装备加成明细（折叠） -->
+                <Border IsVisible="{Binding IsGearLedgerOpen}" Classes="dt-box" Padding="8,7">
+                  <StackPanel Spacing="5">
+                    <TextBlock IsVisible="{Binding !HasGearLedger}" Classes="muted" FontSize="12" Text="当前无常驻装备加成。" />
+                    <ItemsControl ItemsSource="{Binding GearLedgerRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkshopGearLedgerRow">
+                          <StackPanel Margin="0,0,0,5" Spacing="2">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="1" Text="{Binding SumText}" Classes="mono gold" FontSize="12" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Sources}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="svc:HeroStatSourceDisplay">
+                                  <TextBlock Text="{Binding Text}" FontSize="11" Classes="muted" TextWrapping="Wrap" Margin="6,0,0,0" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <!-- 28 项战斗属性裸装/穿装对比表（折叠） -->
+                <Border IsVisible="{Binding IsStatSheetOpen}" Classes="dt-box" Padding="8,7">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
+                               Text="穿装值含装备固定属性、物品属性强化及持有者常驻光环/被动；同等级对比，点击每项可看换算公式与来源。" />
+                    <ItemsControl ItemsSource="{Binding StatSheetGroups}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:HeroSheetGroupResult">
+                          <StackPanel Spacing="3" Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="*,64,56,64" Margin="0,0,0,2">
+                              <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                              <TextBlock Grid.Column="1" Text="裸装" Classes="muted" FontSize="11" HorizontalAlignment="Right" />
+                              <TextBlock Grid.Column="2" Text="差值" Classes="muted" FontSize="11" HorizontalAlignment="Right" />
+                              <TextBlock Grid.Column="3" Text="穿装" Classes="muted" FontSize="11" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding Rows}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="svc:HeroSheetRowResult">
+                                  <Expander Margin="0,1" Padding="4,2" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Rule}">
+                                    <Expander.Header>
+                                      <Grid ColumnDefinitions="*,62,56,62">
+                                        <TextBlock Text="{Binding Label}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding BaseText}" Classes="muted mono" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding DiffText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtGold}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding TotalText}" Classes="mono" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                      </Grid>
+                                    </Expander.Header>
+                                    <StackPanel Spacing="3" Margin="2,4,2,4">
+                                      <TextBlock Text="{Binding Explanation}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                                      <ItemsControl ItemsSource="{Binding Sources}">
+                                        <ItemsControl.ItemTemplate>
+                                          <DataTemplate x:DataType="svc:HeroStatSourceDisplay">
+                                            <TextBlock Text="{Binding Text}" FontSize="11" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
+                                          </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                      </ItemsControl>
+                                    </StackPanel>
+                                  </Expander>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel IsVisible="{Binding HasOtherEffects}" Spacing="3">
+                      <TextBlock Text="其他装备效果（不计入常驻数值）" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}" />
+                      <ItemsControl ItemsSource="{Binding OtherEffects}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="svc:GearOtherEffect">
+                            <TextBlock FontSize="11" Classes="muted" TextWrapping="Wrap" Margin="0,1">
+                              <Run Text="槽" /><Run Text="{Binding Slot}" /><Run Text=" · " /><Run Text="{Binding ItemName}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding Title}" /><Run Text="：" /><Run Text="{Binding Body}" />
+                            </TextBlock>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Border>
+
+            <!-- 2. 六格装备栏 -->
+            <Border Classes="ws-card">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="六格装备栏" FontSize="13" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="1" Text="{Binding EquippedCountText}" Classes="mono muted" FontSize="12" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding SlotTiles}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WorkshopSlotTile">
+                      <Border Classes="ws-slot" Classes.active="{Binding IsActive}" Margin="2">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                  Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SelectSlotCommand}"
+                                  CommandParameter="{Binding Index}">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                              <Border Width="34" Height="25" CornerRadius="3" ClipToBounds="True" Background="{DynamicResource Brush.Paper2}"
+                                      BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
+                                <Panel>
+                                  <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="UniformToFill" />
+                                  <TextBlock IsVisible="{Binding IsEmpty}" Text="{Binding NumberLabel}" Classes="muted mono" FontSize="11"
+                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Panel>
+                              </Border>
+                              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding ItemName}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                <ItemsControl IsVisible="{Binding !IsEmpty}" ItemsSource="{Binding Pips}">
+                                  <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                                  </ItemsControl.ItemsPanel>
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:WorkshopPipDisplay">
+                                      <Border Width="7" Height="4" CornerRadius="1.5" Background="{Binding Brush}" />
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </StackPanel>
+                            </Grid>
+                          </Button>
+                          <Button Grid.Column="1" IsVisible="{Binding !IsEmpty}" Classes="quiet-btn" Padding="4,0" MinHeight="18" FontSize="11"
+                                  BorderThickness="0" Content="×" ToolTip.Tip="移除此槽装备" VerticalAlignment="Top"
+                                  Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).RemoveSlotCommand}"
+                                  CommandParameter="{Binding Index}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <!-- 3. 当前槽位镶孔编辑器 -->
+            <Border Classes="ws-card" IsVisible="{Binding ShowSocketsSection}">
+              <StackPanel Spacing="7">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                  <Border IsVisible="{Binding HasActiveItem}" Width="38" Height="28" CornerRadius="3" ClipToBounds="True"
+                          BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}">
+                    <Image Source="{Binding ActiveItemIcon}" Stretch="UniformToFill" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="{Binding ActiveSlotHeading}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock IsVisible="{Binding HasActiveBoostSummary}" Text="{Binding ActiveBoostSummary}" Classes="ws-boost" FontSize="11.5" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="quiet-btn" Padding="7,3" MinHeight="24" FontSize="11.5" Content="选装备"
+                          Command="{Binding SetLibraryModeCommand}" CommandParameter="equip" Click="OnJumpToLibraryClick" />
+                </Grid>
+
+                <!-- 孔数选择 1..6 -->
+                <WrapPanel IsVisible="{Binding HasActiveItem}" Orientation="Horizontal">
+                  <TextBlock Text="镶孔数：" Classes="muted" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
+                  <ItemsControl ItemsSource="{Binding SocketCountChips}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:WorkshopCountChip">
+                        <Button Classes="tier-pill" Classes.active="{Binding IsActive}" Content="{Binding Label}"
+                                Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketCountCommand}"
+                                CommandParameter="{Binding Count}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </WrapPanel>
+
+                <!-- 缩孔撤销提示 -->
+                <Border IsVisible="{Binding HasShrinkUndo}" Classes="dt-box" Padding="8,5">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBlock Text="{Binding ShrinkUndoText}" FontSize="11.5" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <Button Grid.Column="1" Classes="quiet-btn active" Padding="7,2" MinHeight="22" FontSize="11.5" Content="撤销缩减"
+                            Command="{Binding UndoSocketShrinkCommand}" />
+                  </Grid>
+                </Border>
+
+                <!-- 空槽引导 -->
+                <Border IsVisible="{Binding !HasActiveItem}" Classes="dt-box" Padding="10,12">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="muted" FontSize="12.5" TextWrapping="Wrap" Text="当前槽位为空。在装备库中选择任意商店装备或古董即可装入并配置强化词条。" />
+                    <Button Classes="primary-btn" HorizontalAlignment="Left" Content="打开装备库选择装备"
+                            Command="{Binding SetLibraryModeCommand}" CommandParameter="equip" Click="OnJumpToLibraryClick" />
+                  </StackPanel>
+                </Border>
+
+                <!-- 镶孔列表 -->
+                <ItemsControl IsVisible="{Binding HasActiveItem}" ItemsSource="{Binding ActiveSockets}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WorkshopSocketRow">
+                      <Border Classes="ws-socket" Classes.targeted="{Binding IsTargeted}" Margin="0,0,0,5">
+                        <Panel>
+                          <!-- 空孔 -->
+                          <Button IsVisible="{Binding IsEmpty}" Background="Transparent" BorderThickness="0" Padding="2,4"
+                                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                  Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).TargetSocketCommand}"
+                                  CommandParameter="{Binding Index}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Text="{Binding NumberLabel}" Classes="mono muted" FontSize="11.5" />
+                              <TextBlock Text="{Binding Title}" Classes="muted" FontSize="12" />
+                            </StackPanel>
+                          </Button>
+
+                          <!-- 已装词条 -->
+                          <Grid IsVisible="{Binding !IsEmpty}" ColumnDefinitions="4,*" ColumnSpacing="8">
+                            <Border CornerRadius="2" Background="{Binding AccentBrush}" />
+                            <StackPanel Grid.Column="1" Spacing="4">
+                              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                <Border IsVisible="{Binding HasIcon}" Width="26" Height="26" CornerRadius="3" ClipToBounds="True"
+                                        BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
+                                  <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                  <WrapPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding NumberLabel}" Classes="mono muted" FontSize="11" Margin="0,0,5,0" />
+                                    <TextBlock IsVisible="{Binding HasTarget}" Text="{Binding TargetLabel}" Classes="muted" FontSize="11.5" Margin="0,0,4,0" />
+                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                  </WrapPanel>
+                                  <WrapPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding PreviewText}" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" Margin="0,0,6,0" />
+                                    <TextBlock IsVisible="{Binding HasBoostBadge}" Text="{Binding BoostBadge}" Classes="ws-boost" FontSize="11" />
+                                  </WrapPanel>
+                                </StackPanel>
+                                <Border Grid.Column="2" Background="{DynamicResource Brush.Paper2}" BorderBrush="{Binding AccentBrush}"
+                                        BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Top">
+                                  <TextBlock Text="{Binding RarityLabel}" FontSize="10.5" Foreground="{Binding AccentBrush}" />
+                                </Border>
+                              </Grid>
+
+                              <!-- 品质切换 + 排序/复制/卸下 -->
+                              <WrapPanel Orientation="Horizontal">
+                                <StackPanel IsVisible="{Binding !IsEldritch}" Orientation="Horizontal" Spacing="3" Margin="0,0,8,2">
+                                  <Button Classes="tier-pill" Classes.active="{Binding IsT1}" IsEnabled="{Binding AllowT1}" Content="普通"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketTierCommand}" CommandParameter="{Binding CmdT1}" />
+                                  <Button Classes="tier-pill" Classes.active="{Binding IsT2}" IsEnabled="{Binding AllowT2}" Content="罕见"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketTierCommand}" CommandParameter="{Binding CmdT2}" />
+                                  <Button Classes="tier-pill" Classes.active="{Binding IsT3}" IsEnabled="{Binding AllowT3}" Content="稀有"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketTierCommand}" CommandParameter="{Binding CmdT3}" />
+                                  <Button Classes="tier-pill" Classes.active="{Binding IsT4}" IsEnabled="{Binding AllowT4}" Content="传说"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketTierCommand}" CommandParameter="{Binding CmdT4}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,0,2">
+                                  <Button Classes="tier-pill" IsEnabled="{Binding CanMoveUp}" Content="↑" ToolTip.Tip="上移（影响相邻增幅）"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).MoveSocketUpCommand}" CommandParameter="{Binding Index}" />
+                                  <Button Classes="tier-pill" IsEnabled="{Binding CanMoveDown}" Content="↓" ToolTip.Tip="下移（影响相邻增幅）"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).MoveSocketDownCommand}" CommandParameter="{Binding Index}" />
+                                  <Button Classes="tier-pill" IsEnabled="{Binding CanCopy}" Content="复制"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).CopySocketCommand}" CommandParameter="{Binding Index}" />
+                                  <Button Classes="tier-pill" Content="卸下"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).ClearSocketCommand}" CommandParameter="{Binding Index}" />
+                                </StackPanel>
+                              </WrapPanel>
+                            </StackPanel>
+                          </Grid>
+                        </Panel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <!-- 4. 实时装备面板 / 六格总览 -->
+            <Border Classes="ws-card" IsVisible="{Binding ShowTooltipSection}">
+              <StackPanel Spacing="7">
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                  <Button Classes="quiet-btn" Classes.active="{Binding !ShowTotalsPane}" FontSize="12" Content="当前装备实时面板"
+                          Command="{Binding ToggleTotalsPaneCommand}" CommandParameter="tooltip" />
+                  <Button Grid.Column="1" Classes="quiet-btn" Classes.active="{Binding ShowTotalsPane}" FontSize="12" Content="六格强化总览"
+                          Command="{Binding ToggleTotalsPaneCommand}" CommandParameter="totals" />
+                </Grid>
+
+                <!-- 实时 Dota Tooltip -->
+                <StackPanel IsVisible="{Binding !ShowTotalsPane}" Spacing="6">
+                  <TextBlock IsVisible="{Binding !HasActiveItem}" Classes="muted" FontSize="12" Text="选中已装备的槽位即可实时预览属性与技能增幅后的数值。" />
+                  <StackPanel IsVisible="{Binding HasActiveItem}" Spacing="5">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding ActiveSlotHeading}" FontSize="13" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="1" Text="{Binding ActiveItemCostText}" Classes="gold" FontSize="12.5" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding LiveStats}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:LiveStatDisplay">
+                          <WrapPanel Orientation="Horizontal" Margin="0,1">
+                            <TextBlock Text="{Binding ValueText}" Classes="mono" Classes.ws-boost="{Binding IsBoosted}" FontSize="12.5" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding Label}" FontSize="12.5" Margin="0,0,6,0" />
+                            <TextBlock IsVisible="{Binding IsBoosted}" Text="{Binding BaseHint}" Classes="muted mono" FontSize="11" VerticalAlignment="Center" />
+                          </WrapPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ItemsControl ItemsSource="{Binding LiveAbilities}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:LiveAbilityDisplay">
+                          <Border Classes="dt-box" Padding="8,6" Margin="0,2">
+                            <StackPanel Spacing="3">
+                              <TextBlock Text="{Binding Heading}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                              <TextBlock Text="{Binding Body}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Brush.Ink2}" />
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+
+                <!-- 六格强化总览 -->
+                <StackPanel IsVisible="{Binding ShowTotalsPane}" Spacing="7">
+                  <Border IsVisible="{Binding HasCdrSummary}" Classes="dt-box" Padding="8,5">
+                    <TextBlock Text="{Binding EquipmentCdrSummary}" Classes="ws-boost" FontSize="12" />
+                  </Border>
+                  <TextBlock IsVisible="{Binding !HasAnyOverview}" Classes="muted" FontSize="12" Text="当前 6 格内尚未装入任何强化词条。" />
+
+                  <!-- 英雄技能强化 -->
+                  <StackPanel IsVisible="{Binding HasSkillGroups}" Spacing="5">
+                    <TextBlock Text="英雄技能强化总览" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                    <ItemsControl ItemsSource="{Binding SkillGroups}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkshopOverviewGroupVm">
+                          <Border Classes="dt-box" Padding="8,6" Margin="0,0,0,4">
+                            <StackPanel Spacing="4">
+                              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Width="22" Height="22" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                              </Grid>
+                              <ItemsControl IsVisible="{Binding HasTotals}" ItemsSource="{Binding Totals}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="svc:BuildOverviewTotal">
+                                    <Border Classes="badge-tag gold" Margin="0,0,4,3" Padding="6,2">
+                                      <TextBlock FontSize="11"><Run Text="{Binding Label}" /><Run Text=" " /><Run Text="{Binding Value}" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" /></TextBlock>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <ItemsControl IsVisible="{Binding HasCarriers}" ItemsSource="{Binding Carriers}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="vm:WorkshopOverviewCarrierVm">
+                                    <Button Classes="tier-pill" Margin="0,0,4,2" Content="{Binding Label}"
+                                            Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SelectSlotCommand}"
+                                            CommandParameter="{Binding SlotIndex}" />
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+
+                  <!-- 纪念品强化 -->
+                  <StackPanel IsVisible="{Binding HasSouvenirGroups}" Spacing="5">
+                    <TextBlock Text="纪念品强化总览" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                    <ItemsControl ItemsSource="{Binding SouvenirGroups}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkshopOverviewGroupVm">
+                          <Border Classes="dt-box" Padding="8,6" Margin="0,0,0,4">
+                            <StackPanel Spacing="4">
+                              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Width="22" Height="22" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                              </Grid>
+                              <ItemsControl IsVisible="{Binding HasTotals}" ItemsSource="{Binding Totals}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="svc:BuildOverviewTotal">
+                                    <Border Classes="badge-tag gold" Margin="0,0,4,3" Padding="6,2">
+                                      <TextBlock FontSize="11"><Run Text="{Binding Label}" /><Run Text=" " /><Run Text="{Binding Value}" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" /></TextBlock>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+
+                  <!-- 装备与奇遇强化 -->
+                  <StackPanel IsVisible="{Binding HasOtherGroups}" Spacing="5">
+                    <TextBlock Text="装备与奇遇强化" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                    <ItemsControl ItemsSource="{Binding OtherGroups}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkshopOverviewGroupVm">
+                          <Border Classes="dt-box" Padding="8,6" Margin="0,0,0,4">
+                            <StackPanel Spacing="4">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="{Binding CountLabel}" Classes="muted" FontSize="11.5" />
+                              </Grid>
+                              <ItemsControl IsVisible="{Binding HasTotals}" ItemsSource="{Binding Totals}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="svc:BuildOverviewTotal">
+                                    <Border Classes="badge-tag gold" Margin="0,0,4,3" Padding="6,2">
+                                      <TextBlock FontSize="11"><Run Text="{Binding Label}" /><Run Text=" " /><Run Text="{Binding Value}" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" /></TextBlock>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+
+                  <!-- 邪异列表 -->
+                  <StackPanel IsVisible="{Binding HasEldritchRows}" Spacing="4">
+                    <TextBlock Text="邪异词条" FontSize="12.5" FontWeight="SemiBold" Foreground="#d17bff" />
+                    <ItemsControl ItemsSource="{Binding EldritchRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:BuildEldritchSummary">
+                          <Border Classes="dt-box" Padding="7,5" Margin="0,0,0,3">
+                            <TextBlock FontSize="11.5" TextWrapping="Wrap">
+                              <Run Text="{Binding Name}" FontWeight="SemiBold" Foreground="#d17bff" />
+                              <Run Text=" · " />
+                              <Run Text="{Binding Summary}" />
+                              <Run Text="（" /><Run Text="{Binding CarrierName}" /><Run Text="）" />
+                            </TextBlock>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- 右侧/底部：词条调色板 + 装备选择器 -->
+        <Border x:Name="LibraryHost" Classes="ws-card" IsVisible="{Binding ShowLibrarySection}">
+          <Grid RowDefinitions="Auto,Auto,*" RowSpacing="7">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+              <Button Classes="quiet-btn" Classes.active="{Binding IsAffixLibrary}" FontSize="12" Content="强化词条库"
+                      Command="{Binding SetLibraryModeCommand}" CommandParameter="affix" />
+              <Button Grid.Column="1" Classes="quiet-btn" Classes.active="{Binding IsEquipLibrary}" FontSize="12" Content="装备选择器"
+                      Command="{Binding SetLibraryModeCommand}" CommandParameter="equip" />
+            </Grid>
+
+            <!-- 强化词条筛选区 -->
+            <StackPanel Grid.Row="1" IsVisible="{Binding IsAffixLibrary}" Spacing="5">
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="tier-pill" Classes.active="{Binding IsTabItemSocket}" Margin="0,0,4,3" Content="物品(5)"
+                        Command="{Binding SetAffixTabCommand}" CommandParameter="item_socket" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsTabHeroSkill}" Margin="0,0,4,3" Content="技能"
+                        Command="{Binding SetAffixTabCommand}" CommandParameter="hero_skill" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsTabSouvenir}" Margin="0,0,4,3" Content="纪念品"
+                        Command="{Binding SetAffixTabCommand}" CommandParameter="souvenir_affix" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsTabEvent}" Margin="0,0,4,3" Content="奇遇"
+                        Command="{Binding SetAffixTabCommand}" CommandParameter="event" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsTabEldritch}" Margin="0,0,4,3" Content="邪异"
+                        Command="{Binding SetAffixTabCommand}" CommandParameter="eldritch" />
+              </WrapPanel>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                  <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier1}" Content="普" Command="{Binding SetPaletteTierCommand}" CommandParameter="1" />
+                  <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier2}" Content="罕" Command="{Binding SetPaletteTierCommand}" CommandParameter="2" />
+                  <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier3}" Content="稀" Command="{Binding SetPaletteTierCommand}" CommandParameter="3" />
+                  <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier4}" Content="传" Command="{Binding SetPaletteTierCommand}" CommandParameter="4" />
+                </StackPanel>
+                <TextBox Grid.Column="1" Classes="search-input" FontSize="12" MinHeight="26" Padding="8,3"
+                         Watermark="搜词条/技能/拼音…" Text="{Binding PaletteQuery, Mode=TwoWay}" />
+              </Grid>
+            </StackPanel>
+
+            <!-- 装备筛选区 -->
+            <StackPanel Grid.Row="1" IsVisible="{Binding IsEquipLibrary}" Spacing="5">
+              <WrapPanel Orientation="Horizontal">
+                <Button Classes="tier-pill" Classes.active="{Binding IsEquipHeroShop}" Margin="0,0,4,3" Content="英雄商店"
+                        Command="{Binding SetEquipTabCommand}" CommandParameter="hero_shop" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsEquipHeroAntique}" Margin="0,0,4,3" Content="英雄古董"
+                        Command="{Binding SetEquipTabCommand}" CommandParameter="hero_antique" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsEquipLto}" Margin="0,0,4,3" Content="8折特惠"
+                        Command="{Binding SetEquipTabCommand}" CommandParameter="lto" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsEquipAllShop}" Margin="0,0,4,3" Content="全商店"
+                        Command="{Binding SetEquipTabCommand}" CommandParameter="all_shop" />
+                <Button Classes="tier-pill" Classes.active="{Binding IsEquipAllAntique}" Margin="0,0,4,3" Content="全古董"
+                        Command="{Binding SetEquipTabCommand}" CommandParameter="all_antique" />
+              </WrapPanel>
+              <TextBox Classes="search-input" FontSize="12" MinHeight="26" Padding="8,3"
+                       Watermark="搜装备名称或拼音…" Text="{Binding EquipQuery, Mode=TwoWay}" />
+            </StackPanel>
+
+            <!-- 词条列表 -->
+            <ScrollViewer Grid.Row="2" IsVisible="{Binding IsAffixLibrary}" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="4">
+                <TextBlock IsVisible="{Binding NoPaletteItems}" Classes="muted" FontSize="12" Margin="4" Text="没有匹配的词条。" />
+                <ItemsControl ItemsSource="{Binding PaletteItems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WorkshopAffixChoice">
+                      <Border Background="{DynamicResource Brush.DtBg}" BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1"
+                              CornerRadius="4" Padding="7,5" Margin="0,0,0,4">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                          <Border IsVisible="{Binding HasIcon}" Width="26" Height="26" CornerRadius="3" ClipToBounds="True" VerticalAlignment="Center">
+                            <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                          </Border>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                            <WrapPanel Orientation="Horizontal">
+                              <TextBlock IsVisible="{Binding HasTarget}" Text="{Binding TargetLabel}" Classes="muted" FontSize="11" Margin="0,0,4,0" />
+                              <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                              <TextBlock IsVisible="{Binding HasTag}" Text="{Binding TagText}" Classes="ws-boost" FontSize="10.5" Margin="5,0,0,0" />
+                            </WrapPanel>
+                            <TextBlock Text="{Binding PreviewText}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <Button Grid.Column="2" Classes="quiet-btn active" Padding="7,3" MinHeight="24" FontSize="11.5" Content="+ 装入" VerticalAlignment="Center"
+                                  Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SocketAffixCommand}"
+                                  CommandParameter="{Binding Id}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button IsVisible="{Binding HasMorePaletteItems}" Classes="quiet-btn" HorizontalAlignment="Stretch" Content="显示更多词条"
+                        Command="{Binding ShowMorePaletteCommand}" />
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- 装备列表 -->
+            <ScrollViewer Grid.Row="2" IsVisible="{Binding IsEquipLibrary}" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="4">
+                <TextBlock IsVisible="{Binding NoEquipItems}" Classes="muted" FontSize="12" Margin="4" Text="没有匹配的装备。" />
+                <ItemsControl ItemsSource="{Binding EquipItems}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WorkshopEquipChoice">
+                      <Border Background="{DynamicResource Brush.DtBg}" BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1"
+                              CornerRadius="4" Padding="7,5" Margin="0,0,0,4">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                          <Border IsVisible="{Binding HasIcon}" Width="34" Height="25" CornerRadius="3" ClipToBounds="True" VerticalAlignment="Center">
+                            <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                          </Border>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                            <WrapPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,6,0" />
+                              <TextBlock Text="{Binding CostText}" Classes="gold" FontSize="11.5" />
+                            </WrapPanel>
+                            <TextBlock IsVisible="{Binding HasStatPreview}" Text="{Binding StatPreview}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Classes="quiet-btn active" Padding="6,3" MinHeight="24" FontSize="11" Content="装备"
+                                    Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).EquipItemCommand}" CommandParameter="{Binding Key}" />
+                            <Button Classes="quiet-btn" Padding="6,3" MinHeight="24" FontSize="11" Content="替换"
+                                    Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).ReplaceActiveItemCommand}" CommandParameter="{Binding Key}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button IsVisible="{Binding HasMoreEquipItems}" Classes="quiet-btn" HorizontalAlignment="Stretch" Content="显示更多装备"
+                        Command="{Binding ShowMoreEquipCommand}" />
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- ==================== 分享 Build 面板 ==================== -->
+    <Border IsVisible="{Binding IsShareOpen}" Classes="dota-tooltip" Padding="12">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <Border Width="52" Height="30" CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
+            <Image Source="{Binding SharePortrait}" Stretch="UniformToFill" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding ShareTitle}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ShareSubtitle}" Classes="muted" FontSize="12" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="quiet-btn" Content="关闭" Command="{Binding CloseShareCommand}" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="10">
+            <!-- 可编辑方案链接 -->
+            <Button Classes="primary-btn" HorizontalAlignment="Left" Content="发布到网站" Click="OnPublishWebsite"/>
+            <StackPanel IsVisible="{Binding HasSourceReport}" Spacing="5">
+              <Button Classes="primary-btn" HorizontalAlignment="Left" Content="分享方案和战报" Click="OnSavePackage"/>
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="文件保留当前配装和来源战报。网站匿名作品不含比赛号；下方配装链接和图片不附战报。"/>
+            </StackPanel>
+            <Border Classes="dt-box" Padding="9,8">
+              <StackPanel Spacing="6">
+                <TextBlock Text="分享配装链接" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                           Text="队友可在网页图鉴或工具箱预览英雄、等级、装备和镶孔。链接不包含本局参考的购买目标。" />
+                <TextBox IsReadOnly="True" FontSize="11.5" Text="{Binding ShareLink}" />
+                <WrapPanel Orientation="Horizontal">
+                  <Button Classes="primary-btn" Margin="0,0,6,2" Content="复制分享链接" Click="OnCopyBuildLinkClick" />
+                  <Button Classes="quiet-btn" Margin="0,0,6,2" Content="仅复制分享码" Click="OnCopyBuildCodeClick" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- 分享长图 -->
+            <Border Classes="dt-box" Padding="9,8">
+              <StackPanel Spacing="7">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="Build 分享长图" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <CheckBox Grid.Column="1" Content="导出 WebP（体积小）" FontSize="11.5" IsChecked="{Binding ShareUseWebp, Mode=TwoWay}" />
+                </Grid>
+                <WrapPanel Orientation="Horizontal">
+                  <Button Classes="primary-btn" Margin="0,0,6,3" Content="复制长图" Click="OnCopyBuildImageClick" />
+                  <Button Classes="quiet-btn" Margin="0,0,6,3" Content="保存长图" Click="OnSaveBuildImageClick" />
+                  <StackPanel IsVisible="{Binding HasMultipleSharePages}" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="quiet-btn" Padding="6,2" MinHeight="24" Content="上一页" Command="{Binding PrevSharePageCommand}" />
+                    <TextBlock Text="{Binding SharePageCaption}" Classes="muted" FontSize="11.5" VerticalAlignment="Center" />
+                    <Button Classes="quiet-btn" Padding="6,2" MinHeight="24" Content="下一页" Command="{Binding NextSharePageCommand}" />
+                  </StackPanel>
+                </WrapPanel>
+                <Border Background="#09101a" BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1" CornerRadius="5" Padding="4">
+                  <Image Source="{Binding SharePreviewBitmap}" Stretch="Uniform" MaxHeight="340" />
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
+        <TextBlock Grid.Row="2" IsVisible="{Binding HasShareStatus}" Text="{Binding ShareStatus}" FontSize="12" Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
+      </Grid>
+    </Border>
+
+    <!-- ==================== 导入 Build 分享面板 ==================== -->
+    <Border IsVisible="{Binding IsImportOpen}" Classes="dota-tooltip" Padding="12">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="导入 Build 分享链接或分享码" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="quiet-btn" Content="关闭" Command="{Binding CloseImportCommand}" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                       Text="粘贴网页图鉴或工具箱生成的配装链接、分享码。预览不会更改当前配装。" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBox x:Name="ImportBuildTextBox" Watermark="粘贴链接或分享码…"
+                       Text="{Binding ImportInputText, Mode=TwoWay}" />
+              <Button Grid.Column="1" Classes="primary-btn" Content="解析预览" Command="{Binding ParseImportCommand}" />
+            </Grid>
+            <TextBlock IsVisible="{Binding HasImportError}" Text="{Binding ImportError}" Foreground="{StaticResource Brush.Danger}" FontSize="12" TextWrapping="Wrap" />
+
+            <!-- 解析预览卡 -->
+            <Border IsVisible="{Binding HasImportPreview}" Classes="dt-box" Padding="10,9">
+              <StackPanel Spacing="7">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <Border Width="52" Height="30" CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
+                    <Image Source="{Binding ImportPreviewPortrait}" Stretch="UniformToFill" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ImportPreviewTitle}" FontSize="14" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding ImportPreviewSubtitle}" Classes="muted" FontSize="12" />
+                  </StackPanel>
+                </Grid>
+                <Border IsVisible="{Binding HasImportRevisionNotice}" Background="#292012" BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1" CornerRadius="4" Padding="7,5">
+                  <TextBlock Text="{Binding ImportRevisionNotice}" FontSize="11.5" Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
+                </Border>
+                <ItemsControl ItemsSource="{Binding ImportPreviewSlots}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" Margin="0,1" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <WrapPanel Orientation="Horizontal">
+                  <Button Classes="primary-btn" Margin="0,0,6,2" Content="载入到 6 格工坊" Command="{Binding ApplyImportedToWorkshopCommand}" />
+                  <Button Classes="quiet-btn active" Content="直接存入我的方案" Command="{Binding SaveImportedToLibraryCommand}" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+  </Panel>
+</UserControl>

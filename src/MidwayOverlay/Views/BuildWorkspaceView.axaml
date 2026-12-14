@@ -1,0 +1,373 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels" xmlns:views="using:MidwayOverlay.Views" x:Name="BuildRoot"
+             x:Class="MidwayOverlay.Views.BuildWorkspaceView" x:DataType="vm:BuildWorkspaceViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="TextBlock.subhead"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="14"/></Style>
+    <Style Selector="TextBlock.body"><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TextBox"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="30"/><Setter Property="Padding" Value="8,5"/></Style>
+    <Style Selector="ComboBox"><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="30"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="MaxDropDownHeight" Value="210"/></Style>
+    <Style Selector="Border.build-card"><Setter Property="Background" Value="{DynamicResource Brush.Paper2}"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}"/><Setter Property="Padding" Value="10,9"/></Style>
+    <Style Selector="Border.build-card.active"><Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/><Setter Property="Background" Value="{DynamicResource Brush.DtHeadBg}"/></Style>
+    <Style Selector="TextBlock.feedback"><Setter Property="Foreground" Value="{StaticResource Brush.Ink2}"/></Style>
+    <Style Selector="TextBlock.feedback.error"><Setter Property="Foreground" Value="{StaticResource Brush.Danger}"/></Style>
+  </UserControl.Styles>
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="{x:Type vm:BuildWorkshopViewModel}" x:DataType="vm:BuildWorkshopViewModel">
+      <views:BuildWorkshopView BackRequested="OnWorkshopBack"/>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Grid Margin="12,8,12,6" RowDefinitions="*,Auto">
+    <Panel>
+      <ContentControl Content="{Binding ActiveWorkshop}" IsVisible="{Binding IsWorkshop}"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+      <!-- 方案库保留手动目标和货架核对入口。 -->
+      <Grid IsVisible="{Binding IsLibrary}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="6">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Classes="heading" Text="Build 方案"/>
+          </StackPanel>
+          <Button Grid.Column="1" x:Name="OpenBuildWorkshop" Classes="primary-btn" Content="六格工坊" Command="{Binding OpenWorkshopCommand}"/>
+          <WrapPanel Grid.Row="1" Grid.ColumnSpan="2">
+            <Button x:Name="NewBuild" Classes="quiet-btn" Margin="0,0,5,0" Content="新建目标方案" Command="{Binding NewPlanCommand}"/>
+            <Button x:Name="ImportBuildLink" Classes="quiet-btn" Margin="0,0,5,0" Content="导入分享码" Command="{Binding OpenWorkshopImportCommand}"/>
+            <Button Classes="quiet-btn" Margin="0,0,5,0" Content="导入方案包" Click="ImportPackage"/>
+            <Button Classes="quiet-btn" Margin="0,0,5,0" Content="我的发布" Click="ManageWebsite"/>
+            <Button Classes="quiet-btn" Content="核对货架" Command="{Binding OpenShelfCommand}"/>
+          </WrapPanel>
+        </Grid>
+
+        <!-- 搜索与按英雄筛选（借鉴构筑筛选思路，保持本地样式） -->
+        <StackPanel Grid.Row="1" IsVisible="{Binding HasFilterControls}" Spacing="6">
+          <TextBox Classes="search-input" Padding="10,5" Watermark="按方案名或英雄筛选…" Text="{Binding LibraryQuery, Mode=TwoWay}" />
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding HeroFilters}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4"/></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:BuildHeroFilterChip">
+                  <Button Classes="filter-pill" Classes.active="{Binding IsSelected}"
+                          Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).FilterLibraryHeroCommand}"
+                          CommandParameter="{Binding Key}">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                      <Border IsVisible="{Binding HasPortrait}" Width="20" Height="13" CornerRadius="2" ClipToBounds="True">
+                        <Image Source="{Binding Portrait}" Stretch="UniformToFill" />
+                      </Border>
+                      <TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="7">
+            <Border IsVisible="{Binding NoPlans}" Classes="dota-tooltip" Padding="16,18">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="subhead" FontSize="15" Text="还没有自定义方案"/>
+                <TextBlock Classes="muted body" Text="到六格工坊搭配装备和强化，或新建目标方案，在局内核对购买进度。战报中的队员配装也可以导入这里。"/>
+              </StackPanel>
+            </Border>
+            <Border IsVisible="{Binding NoVisiblePlans}" Classes="dt-box" Padding="14">
+              <TextBlock Classes="muted body" Text="当前筛选条件下没有匹配的方案。"/>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding VisiblePlans}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SavedBuildRow">
+                  <Border Classes="build-card" Classes.active="{Binding IsReference}" Margin="0,0,0,7">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                        <Border Grid.Column="0" Width="46" Height="28" CornerRadius="3" ClipToBounds="True"
+                                BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}">
+                          <Panel>
+                            <Image IsVisible="{Binding HasPortrait}" Source="{Binding HeroPortrait}" Stretch="UniformToFill" />
+                            <PathIcon IsVisible="{Binding !HasPortrait}" Data="{StaticResource Icon.BuildGrid}" Width="15" Height="15" Foreground="{DynamicResource Brush.Accent}" />
+                          </Panel>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                          <TextBlock Text="{Binding Name}" Classes="subhead" FontSize="14.5" TextWrapping="Wrap"/>
+                          <TextBlock Text="{Binding Caption}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <Border Grid.Column="2" IsVisible="{Binding IsReference}" Classes="badge-tag gold" VerticalAlignment="Top">
+                          <TextBlock Text="本局参考中" FontSize="11" Foreground="{StaticResource Brush.DtGold}" />
+                        </Border>
+                      </Grid>
+
+                      <!-- 目标装备/纪念品图标预览条（最多 6 件） -->
+                      <ItemsControl IsVisible="{Binding HasPreviewIcons}" ItemsSource="{Binding Icons}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:BuildPreviewIcon">
+                            <Border Width="36" Height="26" CornerRadius="3" ClipToBounds="True" Margin="0,0,4,2"
+                                    BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1"
+                                    Background="{DynamicResource Brush.DtBg}" ToolTip.Tip="{Binding Name}">
+                              <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+
+                      <WrapPanel>
+                        <Button Classes="quiet-btn" Classes.active="{Binding IsReference}" Margin="0,0,5,2" Content="{Binding ReferenceAction}" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).ToggleReferenceCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" Margin="0,0,5,2" Content="工坊" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).OpenPlanInWorkshopCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" IsVisible="{Binding !HasReport}" Margin="0,0,5,2" Content="分享配装" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).SharePlanCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" Margin="0,0,5,2" Content="{Binding PackageAction}" Click="ExportPackage"/>
+                        <Button Classes="quiet-btn" Margin="0,0,5,2" Content="发布到网站" Click="PublishWebsite"/>
+                        <Button Classes="quiet-btn" IsVisible="{Binding HasReport}" Margin="0,0,5,2" Content="复盘战报" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).ReviewSourceCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" IsVisible="{Binding HasReport}" Margin="0,0,5,2" Content="提取纯净版" ToolTip.Tip="另存副本：不附战报，移除邪异及含代价的奇遇词条。" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).ExtractCleanCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" Margin="0,0,5,2" Content="编辑" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).EditPlanCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" Margin="0,0,5,2" Content="存副本" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).DuplicatePlanCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" Content="删除" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).RequestDeleteCommand}" CommandParameter="{Binding}"/>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" IsVisible="{Binding NeedsDeleteConfirmation}" Classes="dota-tooltip" Padding="10">
+          <StackPanel Spacing="7">
+            <TextBlock Text="{Binding DeletePrompt}" Classes="body"/>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="quiet-btn" Content="保留" Command="{Binding CancelDeleteCommand}"/>
+              <Button Classes="primary-btn" Content="确认删除" Command="{Binding ConfirmDeleteCommand}"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- ==================== 2. 方案编辑器 ==================== -->
+      <Grid IsVisible="{Binding IsEditor}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="heading" Text="{Binding EditHeading}"/>
+          <Button Grid.Column="1" Classes="quiet-btn" Content="在六格工坊编辑" Command="{Binding OpenDraftInWorkshopCommand}"/>
+        </Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" Grid.Row="1">
+          <StackPanel Spacing="8" MaxWidth="760">
+            <Border Classes="dota-tooltip" Padding="10">
+              <Grid ColumnDefinitions="*,128" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="4">
+                <TextBlock Classes="muted" FontSize="12.5" Text="方案名称"/>
+                <TextBlock Grid.Column="1" Classes="muted" FontSize="12.5" Text="适用英雄"/>
+                <TextBox Grid.Row="1" x:Name="BuildName" MaxLength="64" Watermark="例如：剧毒 · 毒蛇挂坠" AutomationProperties.Name="方案名称" Text="{Binding DraftName,Mode=TwoWay}"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="BuildHero" AutomationProperties.Name="适用英雄" ItemsSource="{Binding Heroes}" SelectedItem="{Binding DraftHero,Mode=TwoWay}"/>
+              </Grid>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+              <TextBlock Classes="subhead" Text="目标优先级列表" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" x:Name="AddBuildGoal" Classes="quiet-btn active" Content="+ 添加目标" Command="{Binding AddGoalCommand}"/>
+            </Grid>
+
+            <Border IsVisible="{Binding EmptyDraft}" Classes="dt-box" Padding="12">
+              <TextBlock Classes="muted body" Text="先选一个成装、纪念品、强化或魔晶 / 神杖目标。"/>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding DraftRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:BuildGoalRow">
+                  <Border Classes="build-card" Margin="0,0,0,6" Padding="9,7">
+                    <Grid ColumnDefinitions="22,Auto,*" ColumnSpacing="7">
+                      <TextBlock Grid.Column="0" Text="{Binding Number}" Classes="gold" FontSize="13" VerticalAlignment="Center"/>
+                      <Border Grid.Column="1" IsVisible="{Binding HasIcon}" Width="34" Height="25" CornerRadius="3" ClipToBounds="True"
+                              BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}" VerticalAlignment="Top">
+                        <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                      </Border>
+                      <StackPanel Grid.Column="2" Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                          <Border IsVisible="{Binding HasKindTag}" Classes="badge-tag" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding KindTag}" FontSize="10.5" Foreground="{StaticResource Brush.Ink2}" />
+                          </Border>
+                          <TextBlock Classes="subhead" FontSize="13.5" Text="{Binding Title}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Caption}" TextWrapping="Wrap"/>
+                        <WrapPanel>
+                          <Button Margin="0,0,4,1" Padding="6,2" MinHeight="22" Classes="quiet-btn" Content="编辑" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).EditGoalCommand}" CommandParameter="{Binding}"/>
+                          <Button Margin="0,0,4,1" Padding="6,2" MinHeight="22" Classes="quiet-btn" Content="上移" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).MoveEarlierCommand}" CommandParameter="{Binding}"/>
+                          <Button Margin="0,0,4,1" Padding="6,2" MinHeight="22" Classes="quiet-btn" Content="下移" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).MoveLaterCommand}" CommandParameter="{Binding}"/>
+                          <Button Padding="6,2" MinHeight="22" Classes="quiet-btn" Content="移除" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).RemoveGoalCommand}" CommandParameter="{Binding}"/>
+                        </WrapPanel>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <Button x:Name="SaveBuild" Classes="primary-btn" Content="保存方案" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding SavePlanCommand}"/>
+          <Button Grid.Column="1" Classes="quiet-btn" Content="放弃修改" Command="{Binding BackToLibraryCommand}"/>
+        </Grid>
+      </Grid>
+
+      <!-- ==================== 3. 目标配置页 ==================== -->
+      <Grid IsVisible="{Binding IsGoal}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <TextBlock Classes="heading" Text="{Binding TargetHeading}"/>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" MaxWidth="640">
+            <Border Classes="dota-tooltip" Padding="10">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="muted body" Text="目标类型"/>
+                <ComboBox x:Name="BuildGoalKind" AutomationProperties.Name="目标类型" ItemsSource="{Binding GoalKinds}" SelectedItem="{Binding GoalKindLabel,Mode=TwoWay}"/>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="subhead" Text="目标与替代项" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" x:Name="PickBuildTarget" Classes="quiet-btn active" Content="+ 选择" Command="{Binding PickCommand}" CommandParameter="goal"/>
+                </Grid>
+                <TextBlock IsVisible="{Binding !HasGoalChoice}" Classes="muted body" Text="多个选项任选其一即可满足目标。"/>
+                <ItemsControl ItemsSource="{Binding ChosenKeys}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BuildChoice">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" Margin="0,2">
+                        <TextBlock Text="{Binding Name}" Classes="body" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="移除" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).RemoveChoiceCommand}" CommandParameter="{Binding}"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding ShowQuantity}">
+                  <StackPanel Spacing="3">
+                    <TextBlock Classes="muted body" Text="目标数量"/>
+                    <TextBox x:Name="BuildQuantity" AutomationProperties.Name="目标数量" Text="{Binding QuantityText,Mode=TwoWay}"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3" IsVisible="{Binding IsAffixGoal}">
+                    <TextBlock Classes="muted body" Text="最低强化等级"/>
+                    <TextBox AutomationProperties.Name="最低强化等级" Text="{Binding MinLevelText,Mode=TwoWay}"/>
+                  </StackPanel>
+                </Grid>
+                <StackPanel IsVisible="{Binding IsAffixGoal}" Spacing="4">
+                  <TextBlock Classes="muted body" Text="装在哪件物品上"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                    <Button Classes="quiet-btn" HorizontalAlignment="Stretch" Content="{Binding CarrierLabel}" Command="{Binding PickCommand}" CommandParameter="carrier"/>
+                    <Button Grid.Column="1" IsVisible="{Binding HasCarrier}" Classes="quiet-btn" Content="不限" Command="{Binding AnyCarrierCommand}"/>
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <Button x:Name="CommitBuildGoal" Classes="primary-btn" Content="确认目标" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CommitGoalCommand}"/>
+          <Button Grid.Column="1" Classes="quiet-btn" Content="取消" Command="{Binding CancelGoalCommand}"/>
+        </Grid>
+      </Grid>
+
+      <!-- ==================== 4. 核对货架（工具箱次级辅助） ==================== -->
+      <Grid IsVisible="{Binding IsShelf}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <StackPanel><TextBlock Classes="heading" Text="核对货架"/><TextBlock Classes="muted body" Text="{Binding ShelfStatus}"/></StackPanel>
+          <Button Grid.Column="1" x:Name="AddShelfOffer" Classes="primary-btn" Content="录入商品" Command="{Binding NewOfferCommand}"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="6">
+            <Border IsVisible="{Binding NoOffers}" Classes="dt-box" Padding="12,14"><TextBlock Classes="muted body" Text="选取游戏商店里看到的商品及其强化，核对当前参考方案。"/></Border>
+            <ItemsControl ItemsSource="{Binding ShelfRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ShelfRow">
+                  <Border Classes="build-card" Margin="0,0,0,5">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="subhead" Text="{Binding Name}" TextWrapping="Wrap"/>
+                      <TextBlock Classes="muted body" Text="{Binding Availability}"/>
+                      <TextBlock IsVisible="{Binding HasContents}" Classes="body" Text="{Binding Contents}"/>
+                      <TextBlock IsVisible="{Binding HasAdvice}" Classes="body" Foreground="{DynamicResource Brush.Accent}" Text="{Binding Advice}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Button Classes="quiet-btn" Content="{Binding SoldLabel}" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).ToggleSoldCommand}" CommandParameter="{Binding}"/>
+                        <Button Classes="quiet-btn" Content="移除" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).RemoveOfferCommand}" CommandParameter="{Binding}"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2">
+          <Button Classes="quiet-btn" Margin="0,0,5,3" IsVisible="{Binding HasOffers}" Content="确认仍是本轮" Command="{Binding ConfirmShelfCommand}"/>
+          <Button Classes="quiet-btn" Margin="0,0,5,3" IsVisible="{Binding HasOffers}" Content="刷新并清空" Command="{Binding ResetShelfCommand}"/>
+          <Button Classes="quiet-btn" Content="返回方案" Command="{Binding BackToLibraryCommand}"/>
+        </WrapPanel>
+      </Grid>
+
+      <!-- ==================== 5. 录入商品 ==================== -->
+      <Grid IsVisible="{Binding IsOffer}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <TextBlock Classes="heading" Text="录入看到的商品"/>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="8" MaxWidth="640">
+            <Button Classes="quiet-btn active" x:Name="PickShelfItem" HorizontalAlignment="Stretch" Content="{Binding OfferItemLabel}" Command="{Binding PickCommand}" CommandParameter="offer"/>
+            <Grid ColumnDefinitions="90,*" ColumnSpacing="6"><TextBlock Classes="muted body" Text="实际价格" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" AutomationProperties.Name="实际价格" Watermark="不确定可留空" Text="{Binding OfferPrice,Mode=TwoWay}"/>
+            </Grid>
+            <StackPanel IsVisible="{Binding CanAddOfferAffix}" Spacing="4">
+              <TextBlock Classes="subhead" Text="商品附带的强化"/>
+              <Button x:Name="PickAttachedAffix" Classes="quiet-btn" Content="{Binding OfferAffixLabel}" HorizontalAlignment="Stretch" Command="{Binding PickCommand}" CommandParameter="offeraffix"/>
+            </StackPanel>
+            <Grid IsVisible="{Binding ShowOfferLevel}" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+              <TextBox AutomationProperties.Name="看到的强化等级" Watermark="强化等级，不确定可留空" Text="{Binding OfferLevel,Mode=TwoWay}"/>
+              <Button Grid.Column="1" IsVisible="{Binding CanAddOfferAffix}" Classes="quiet-btn" Content="加入此件" Command="{Binding AddOfferAffixCommand}"/>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding OfferAffixRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:OfferAffixRow">
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                    <TextBlock Classes="body" Text="{Binding Label}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Classes="quiet-btn" Content="移除" Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).RemoveOfferAffixCommand}" CommandParameter="{Binding}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <Button x:Name="CommitShelfOffer" Classes="primary-btn" Content="确认本轮看到了这件商品" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CommitOfferCommand}"/>
+          <Button Grid.Column="1" Classes="quiet-btn" Content="取消" Command="{Binding CancelOfferCommand}"/>
+        </Grid>
+      </Grid>
+
+      <!-- ==================== 6. 带图标检索选择器 ==================== -->
+      <Grid IsVisible="{Binding IsPicker}" RowDefinitions="Auto,Auto,*" RowSpacing="7">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="heading" Text="{Binding PickerTitle}"/>
+          <Button Grid.Column="1" Classes="quiet-btn" Content="返回" Command="{Binding ClosePickerCommand}"/>
+        </Grid>
+        <TextBox Grid.Row="1" x:Name="BuildPickerSearch" Classes="search-input" Padding="10,5" AutomationProperties.Name="查找目标或商品" Watermark="按名称、装备拼音或技能查找…" Text="{Binding Search,Mode=TwoWay}"/>
+        <Grid Grid.Row="2">
+          <TextBlock IsVisible="{Binding NoPickResults}" Text="没有匹配项，请更换搜索词。" Classes="muted body" Margin="2,8"/>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+              <ItemsControl ItemsSource="{Binding PickResults}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BuildChoice">
+                    <Button Classes="quiet-btn" Margin="0,0,0,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,5"
+                            Command="{Binding #BuildRoot.((vm:BuildWorkspaceViewModel)DataContext).AcceptChoiceCommand}" CommandParameter="{Binding}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Border Grid.Column="0" IsVisible="{Binding HasIcon}" Width="30" Height="22" CornerRadius="2" ClipToBounds="True"
+                                BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}" VerticalAlignment="Center">
+                          <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                          <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="13.5" Foreground="{StaticResource Brush.Ink}"/>
+                          <TextBlock IsVisible="{Binding HasDetail}" Text="{Binding Detail}" TextWrapping="Wrap" Classes="muted" FontSize="11.5"/>
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button IsVisible="{Binding HasMoreChoices}" Classes="quiet-btn" Content="显示更多" HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center" Command="{Binding ShowMoreChoicesCommand}"/>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+    </Panel>
+    <TextBlock Grid.Row="1" Classes="feedback body" Classes.error="{Binding IsError}" IsVisible="{Binding HasFeedback}" Margin="0,6,0,0" Text="{Binding Feedback}"/>
+  </Grid>
+</UserControl>

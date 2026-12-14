@@ -1,0 +1,465 @@
+using System.Collections.ObjectModel;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MidwayOverlay.Contracts;
+using MidwayOverlay.Models;
+using MidwayOverlay.Services;
+
+namespace MidwayOverlay.ViewModels;
+
+public sealed partial class AugmentSkillFilterChip : ObservableObject
+{
+    public string SkillName { get; }
+    public string Label { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public AugmentSkillFilterChip(string skillName, string label, bool isSelected)
+    {
+        SkillName = skillName;
+        Label = label;
+        _isSelected = isSelected;
+    }
+}
+
+public sealed partial class AugmentCardViewModel : ObservableObject
+{
+    public required WebAffixEntry Entry { get; init; }
+    public IImage? Icon { get; init; }
+    public bool HasIcon => Icon is not null;
+    public string Id => Entry.Id;
+    public string Name => Entry.Name;
+    public string Category => Entry.Category;
+    public string CategoryLabel { get; init; } = "";
+    public string HeroName => Entry.Hero ?? "";
+    public string TargetName => Entry.Target ?? "";
+    public string TargetLabel { get; init; } = "";
+    public bool HasTargetLabel => TargetLabel.Length > 0;
+    public string BasePool { get; init; } = ""; // "scepter" | "shard" | "eldritch" | ""
+    public string Description => Entry.Description;
+    public bool HasDescription => Description.Length > 0;
+    public string? RefSouvenirId => Entry.RefSouvenirId;
+    public bool HasRefSouvenir => !string.IsNullOrWhiteSpace(RefSouvenirId);
+    public string? SouvenirExclusiveHero { get; init; }
+    public required IReadOnlySet<string> SouvenirMainHeroes { get; init; }
+    public required IReadOnlySet<string> SouvenirFlexHeroes { get; init; }
+    public required CodexPropertyRow[] Properties { get; init; }
+    public bool HasProperties => Properties.Length > 0;
+    public string SearchKey { get; init; } = "";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentHeroRole))]
+    private string _currentHeroRole = "";
+    public bool HasCurrentHeroRole => CurrentHeroRole.Length > 0;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPoolBadge), nameof(IsPoolUnlocked))]
+    private string _poolBadge = "";
+    public bool HasPoolBadge => PoolBadge.Length > 0;
+    public bool IsPoolUnlocked => PoolBadge.Contains("已解锁", StringComparison.Ordinal);
+}
+
+public sealed partial class AugmentsViewModel : ObservableObject
+{
+    private readonly AugmentCardViewModel[] _allAugments;
+    private readonly Action<string>? _jumpToSouvenir;
+    private readonly Action<string>? _jumpSearchToShop;
+    private readonly Action<string>? _jumpSearchToSouvenirs;
+    private Func<string, int>? _countShopMatches;
+    private Func<string, int>? _countSouvenirMatches;
+
+    private HeroPoolProfile? _activeHero;
+    private bool? _hasScepter;
+    private bool? _hasShard;
+
+    [ObservableProperty] private string _query = "";
+    [ObservableProperty] private string _scope = "All"; // HeroAvailable | HeroSkill | SouvenirAffix | ItemSocket | EventEldritch | All
+    [ObservableProperty] private string _selectedSkillFilter = "";
+    [ObservableProperty] private string _summaryText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasHero), nameof(HeroScopeLabel))] private string? _activeHeroName;
+    [ObservableProperty] private int _crossShopMatches;
+    [ObservableProperty] private int _crossSouvenirMatches;
+
+    public ObservableCollection<AugmentCardViewModel> FilteredAugments { get; } = [];
+    public ObservableCollection<AugmentSkillFilterChip> SkillFilterChips { get; } = [];
+
+    public int TotalCount => _allAugments.Length;
+    public bool HasHero => !string.IsNullOrWhiteSpace(ActiveHeroName);
+    public bool HasQuery => !string.IsNullOrWhiteSpace(Query);
+    public bool IsFilteredEmpty => FilteredAugments.Count == 0;
+    public bool ShowSkillFilterBar => HasHero && SkillFilterChips.Count > 1 && Scope is "HeroAvailable" or "HeroSkill";
+    public string HeroScopeLabel => HasHero ? $"{ActiveHeroName}可用" : "当前英雄";
+
+    public bool IsScopeHeroAvailable => Scope == "HeroAvailable";
+    public bool IsScopeHeroSkill => Scope == "HeroSkill";
+    public bool IsScopeSouvenirAffix => Scope == "SouvenirAffix";
+    public bool IsScopeItemSocket => Scope == "ItemSocket";
+    public bool IsScopeEventEldritch => Scope == "EventEldritch";
+    public bool IsScopeAll => Scope == "All";
+
+    public bool HasCrossShopMatches => HasQuery && CrossShopMatches > 0;
+    public bool HasCrossSouvenirMatches => HasQuery && CrossSouvenirMatches > 0;
+    public bool HasAnyCrossMatches => HasCrossShopMatches || HasCrossSouvenirMatches;
+    public string CrossShopLabel => $"装备命中 {CrossShopMatches} 项 ›";
+    public string CrossSouvenirLabel => $"纪念品命中 {CrossSouvenirMatches} 项 ›";
+
+    public AugmentsViewModel(
+        OverlayDataPack pack,
+        ActivityCatalog catalog,
+        IIconCatalog icons,
+        Action<string>? jumpToSouvenir = null,
+        Action<string>? jumpSearchToShop = null,
+        Action<string>? jumpSearchToSouvenirs = null)
+    {
+        _jumpToSouvenir = jumpToSouvenir;
+        _jumpSearchToShop = jumpSearchToShop;
+        _jumpSearchToSouvenirs = jumpSearchToSouvenirs;
+
+        var souvenirById = (pack.Souvenirs ?? []).ToDictionary(s => s.Id, StringComparer.Ordinal);
+        HashSet<string> emptySet = new(StringComparer.Ordinal);
+
+        _allAugments = (pack.WebAffixes ?? []).Select(af =>
+        {
+            string basePool = ResolvePool(af, catalog);
+            SouvenirGuideEntry? sv = !string.IsNullOrWhiteSpace(af.RefSouvenirId)
+                ? souvenirById.GetValueOrDefault(af.RefSouvenirId)
+                : null;
+
+            IReadOnlySet<string> mainSet = sv is { MainHeroes.Count: > 0 }
+                ? new HashSet<string>(sv.MainHeroes, StringComparer.Ordinal)
+                : emptySet;
+            IReadOnlySet<string> flexSet = sv is { FlexHeroes.Count: > 0 }
+                ? new HashSet<string>(sv.FlexHeroes, StringComparer.Ordinal)
+                : emptySet;
+
+            string catLabel = af.Category switch
+            {
+                "hero_skill" => "技能强化",
+                "souvenir_affix" => "纪念品词条",
+                "item_socket" => "物品与镶孔",
+                "event" => "奇遇强化",
+                "eldritch" => "邪异强化",
+                _ => "强化词条",
+            };
+
+            string targetLabel = af.Category switch
+            {
+                "hero_skill" when !string.IsNullOrWhiteSpace(af.Hero) && !string.IsNullOrWhiteSpace(af.Target) => $"{af.Hero} · {af.Target}",
+                "hero_skill" => af.Target ?? af.Hero ?? "",
+                "souvenir_affix" when !string.IsNullOrWhiteSpace(af.Target) => $"纪念品 · {af.Target}",
+                "eldritch" when af.RequiredAscension is int asc and > 0 => $"难度 {asc + 1}（宫廷小丑）及以上生效",
+                "event" => "战斗中奇遇 / 后台交易",
+                "item_socket" => "通用物品镶孔",
+                _ => af.Target ?? "",
+            };
+
+            var props = af.Attrs.Where(r => r.Count >= 2).Select(r =>
+            {
+                bool has4 = r.Count >= 5;
+                return new CodexPropertyRow(
+                    r[0],
+                    r[1],
+                    r.Count > 2 ? r[2] : "—",
+                    r.Count > 3 ? r[3] : "—",
+                    r.Count > 4 ? r[4] : "—",
+                    has4);
+            }).ToArray();
+
+            string extraPoolSearch = basePool switch
+            {
+                "scepter" => "神杖池 a杖 scepter",
+                "shard" => "魔晶池 魔晶 shard",
+                "eldritch" => "邪异 eldritch",
+                _ => "",
+            };
+
+            string searchKey = string.Join(' ', new[]
+            {
+                af.SearchKey,
+                af.Name,
+                af.Hero ?? "",
+                af.Target ?? "",
+                catLabel,
+                targetLabel,
+                extraPoolSearch,
+                sv?.Name ?? "",
+            }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+            var card = new AugmentCardViewModel
+            {
+                Entry = af,
+                Icon = icons.GetIcon(af.IconKey),
+                CategoryLabel = catLabel,
+                TargetLabel = targetLabel,
+                BasePool = basePool,
+                SouvenirExclusiveHero = sv?.Hero,
+                SouvenirMainHeroes = mainSet,
+                SouvenirFlexHeroes = flexSet,
+                Properties = props,
+                SearchKey = searchKey,
+            };
+            card.PoolBadge = FormatPoolBadge(basePool, null, null);
+            return card;
+        }).ToArray();
+
+        ApplyFilter();
+    }
+
+    public void ConfigureCrossSearch(Func<string, int> countShopMatches, Func<string, int> countSouvenirMatches)
+    {
+        _countShopMatches = countShopMatches;
+        _countSouvenirMatches = countSouvenirMatches;
+    }
+
+    public void SyncSelectedHero(HeroPoolProfile? hero, GameLiveSnapshot snapshot)
+    {
+        bool heroChanged = !string.Equals(_activeHero?.Name, hero?.Name, StringComparison.Ordinal);
+        bool? scepter = BuildAdvisor.UpgradeState(BuildAdvisor.Scepter, snapshot);
+        bool? shard = BuildAdvisor.UpgradeState(BuildAdvisor.Shard, snapshot);
+        bool upgradeChanged = _hasScepter != scepter || _hasShard != shard;
+
+        _activeHero = hero;
+        _hasScepter = scepter;
+        _hasShard = shard;
+
+        if (upgradeChanged || heroChanged)
+        {
+            foreach (var item in _allAugments)
+                item.PoolBadge = FormatPoolBadge(item.BasePool, _hasScepter, _hasShard);
+        }
+
+        if (!heroChanged) return;
+
+        ActiveHeroName = hero?.Name;
+        SelectedSkillFilter = "";
+        if (HasHero)
+        {
+            if (Scope == "All")
+                Scope = "HeroAvailable";
+        }
+        else if (Scope == "HeroAvailable")
+        {
+            Scope = "All";
+        }
+
+        RebuildSkillFilterChips();
+        NotifyScopeProperties();
+        ApplyFilter();
+    }
+
+    public int CountMatches(string query)
+    {
+        string[] tokens = Tokenize(query);
+        if (tokens.Length == 0) return 0;
+        return _allAugments.Count(a => tokens.All(t => a.SearchKey.Contains(t, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    public void ApplyExternalQuery(string query)
+    {
+        if (HasHero) Scope = "All";
+        SelectedSkillFilter = "";
+        NotifyScopeProperties();
+        Query = query;
+    }
+
+    partial void OnQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasQuery));
+        ApplyFilter();
+        RefreshCrossMatches();
+    }
+
+    partial void OnScopeChanged(string value)
+    {
+        if (value is not ("HeroAvailable" or "HeroSkill"))
+            SelectedSkillFilter = "";
+        NotifyScopeProperties();
+        ApplyFilter();
+    }
+
+    partial void OnSelectedSkillFilterChanged(string value)
+    {
+        foreach (var chip in SkillFilterChips)
+            chip.IsSelected = string.Equals(chip.SkillName, value, StringComparison.Ordinal);
+        ApplyFilter();
+    }
+
+    private void NotifyScopeProperties()
+    {
+        OnPropertyChanged(nameof(IsScopeHeroAvailable));
+        OnPropertyChanged(nameof(IsScopeHeroSkill));
+        OnPropertyChanged(nameof(IsScopeSouvenirAffix));
+        OnPropertyChanged(nameof(IsScopeItemSocket));
+        OnPropertyChanged(nameof(IsScopeEventEldritch));
+        OnPropertyChanged(nameof(IsScopeAll));
+        OnPropertyChanged(nameof(ShowSkillFilterBar));
+    }
+
+    [RelayCommand] private void SetScope(string? scope) => Scope = string.IsNullOrWhiteSpace(scope) ? "All" : scope;
+    [RelayCommand] private void ClearQuery() => Query = "";
+    [RelayCommand] private void SelectSkillFilter(string? skillName) => SelectedSkillFilter = skillName ?? "";
+    [RelayCommand] private void JumpToSouvenir(string? souvenirId)
+    {
+        if (!string.IsNullOrWhiteSpace(souvenirId))
+            _jumpToSouvenir?.Invoke(souvenirId);
+    }
+    [RelayCommand] private void JumpSearchToShop()
+    {
+        if (HasQuery) _jumpSearchToShop?.Invoke(Query);
+    }
+    [RelayCommand] private void JumpSearchToSouvenirs()
+    {
+        if (HasQuery) _jumpSearchToSouvenirs?.Invoke(Query);
+    }
+
+    private void RefreshCrossMatches()
+    {
+        CrossShopMatches = HasQuery ? (_countShopMatches?.Invoke(Query) ?? 0) : 0;
+        CrossSouvenirMatches = HasQuery ? (_countSouvenirMatches?.Invoke(Query) ?? 0) : 0;
+        OnPropertyChanged(nameof(HasCrossShopMatches));
+        OnPropertyChanged(nameof(HasCrossSouvenirMatches));
+        OnPropertyChanged(nameof(HasAnyCrossMatches));
+        OnPropertyChanged(nameof(CrossShopLabel));
+        OnPropertyChanged(nameof(CrossSouvenirLabel));
+    }
+
+    private void RebuildSkillFilterChips()
+    {
+        SkillFilterChips.Clear();
+        if (string.IsNullOrWhiteSpace(ActiveHeroName))
+        {
+            OnPropertyChanged(nameof(ShowSkillFilterBar));
+            return;
+        }
+
+        var skillGroups = _allAugments
+            .Where(a => a.Category == "hero_skill" && string.Equals(a.HeroName, ActiveHeroName, StringComparison.Ordinal))
+            .GroupBy(a => a.TargetName, StringComparer.Ordinal)
+            .Where(g => !string.IsNullOrWhiteSpace(g.Key))
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .ToArray();
+
+        if (skillGroups.Length > 0)
+        {
+            SkillFilterChips.Add(new AugmentSkillFilterChip("", $"全部技能 ({skillGroups.Sum(g => g.Count())})", true));
+            foreach (var g in skillGroups)
+                SkillFilterChips.Add(new AugmentSkillFilterChip(g.Key, $"{g.Key} ({g.Count()})", false));
+        }
+
+        OnPropertyChanged(nameof(ShowSkillFilterBar));
+    }
+
+    private void ApplyFilter()
+    {
+        string? hero = ActiveHeroName;
+        string[] tokens = Tokenize(Query);
+
+        List<(AugmentCardViewModel Item, int Rank)> matched = [];
+        foreach (var item in _allAugments)
+        {
+            string heroRole = "";
+            int heroRank = 9;
+            if (!string.IsNullOrWhiteSpace(hero))
+            {
+                if (item.Category == "hero_skill" && string.Equals(item.HeroName, hero, StringComparison.Ordinal))
+                {
+                    heroRole = "本英雄技能";
+                    heroRank = 0;
+                }
+                else if (item.Category == "souvenir_affix")
+                {
+                    if (string.Equals(item.SouvenirExclusiveHero, hero, StringComparison.Ordinal))
+                    {
+                        heroRole = "专属纪念品";
+                        heroRank = 1;
+                    }
+                    else if (item.SouvenirMainHeroes.Contains(hero))
+                    {
+                        heroRole = "核心纪念品";
+                        heroRank = 2;
+                    }
+                    else if (item.SouvenirFlexHeroes.Contains(hero))
+                    {
+                        heroRole = "弹性纪念品";
+                        heroRank = 3;
+                    }
+                }
+                else if (item.Category == "item_socket")
+                {
+                    heroRole = "通用镶孔";
+                    heroRank = 4;
+                }
+                else if (item.Category is "event" or "eldritch")
+                {
+                    heroRank = 5;
+                }
+            }
+            item.CurrentHeroRole = heroRole;
+
+            bool scopeOk = Scope switch
+            {
+                "HeroAvailable" => !string.IsNullOrWhiteSpace(hero)
+                    ? heroRank <= 5
+                    : true,
+                "HeroSkill" => item.Category == "hero_skill" &&
+                               (string.IsNullOrWhiteSpace(hero) || string.Equals(item.HeroName, hero, StringComparison.Ordinal)),
+                "SouvenirAffix" => item.Category == "souvenir_affix" &&
+                                   (string.IsNullOrWhiteSpace(hero) || heroRank is 1 or 2 or 3),
+                "ItemSocket" => item.Category == "item_socket",
+                "EventEldritch" => item.Category is "event" or "eldritch",
+                _ => true,
+            };
+            if (!scopeOk) continue;
+
+            if (!string.IsNullOrWhiteSpace(SelectedSkillFilter) &&
+                !(item.Category == "hero_skill" && string.Equals(item.TargetName, SelectedSkillFilter, StringComparison.Ordinal)))
+                continue;
+
+            if (tokens.Length > 0 && !tokens.All(t => item.SearchKey.Contains(t, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            matched.Add((item, heroRank));
+        }
+
+        matched.Sort((a, b) =>
+        {
+            int cmp = a.Rank.CompareTo(b.Rank);
+            if (cmp != 0) return cmp;
+            cmp = string.CompareOrdinal(a.Item.TargetName, b.Item.TargetName);
+            return cmp != 0 ? cmp : string.CompareOrdinal(a.Item.Name, b.Item.Name);
+        });
+
+        FilteredAugments.Clear();
+        foreach (var entry in matched)
+            FilteredAugments.Add(entry.Item);
+
+        string scopeTitle = HasHero && Scope is "HeroAvailable" or "HeroSkill" or "SouvenirAffix"
+            ? ActiveHeroName!
+            : "全站强化";
+        SummaryText = $"{scopeTitle} · {FilteredAugments.Count} / {_allAugments.Length} 条";
+        OnPropertyChanged(nameof(IsFilteredEmpty));
+    }
+
+    private static string ResolvePool(WebAffixEntry af, ActivityCatalog catalog)
+    {
+        if (af.Category == "eldritch") return "eldritch";
+        foreach (string key in af.ActivityKeys ?? [])
+        {
+            var pool = catalog.Find(key)?.Pool?.ToLowerInvariant();
+            if (pool is "scepter" or "shard" or "eldritch")
+                return pool;
+        }
+        return "";
+    }
+
+    private static string FormatPoolBadge(string basePool, bool? hasScepter, bool? hasShard) => basePool switch
+    {
+        "scepter" => hasScepter == true ? "神杖池 · 已解锁 ✓" : hasScepter == false ? "神杖池 · 需神杖" : "神杖池",
+        "shard" => hasShard == true ? "魔晶池 · 已解锁 ✓" : hasShard == false ? "魔晶池 · 需魔晶" : "魔晶池",
+        "eldritch" => "邪异",
+        _ => "",
+    };
+
+    private static string[] Tokenize(string? query) =>
+        string.IsNullOrWhiteSpace(query) ? [] : query.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}

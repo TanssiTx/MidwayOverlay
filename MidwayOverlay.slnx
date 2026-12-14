@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MidwayOverlay/MidwayOverlay.csproj" />
+    <Project Path="src/MidwayOverlay.Gc/MidwayOverlay.Gc.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MidwayOverlay.UI.Tests/MidwayOverlay.UI.Tests.csproj" />
+    <Project Path="tests/MidwayOverlay.Win32Smoke/MidwayOverlay.Win32Smoke.csproj" />
+  </Folder>
+</Solution>

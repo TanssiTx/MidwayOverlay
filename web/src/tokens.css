@@ -1,0 +1,143 @@
+:root {
+  color-scheme: dark;
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  --text-xs: 0.75rem;
+  --text-body-sm: 0.84375rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem;
+  --text-display: 1.728rem;
+  --text-section: 1.2rem;
+  --text-title: 1rem;
+  --text-lead: 1rem;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --dur-long: 340ms;
+
+  --container: 1440px;
+  --gutter: clamp(16px, 1.25vw, 32px);
+  --gap-columns: clamp(14px, 1.1vw, 24px);
+  --topbar-height: 60px;
+  --sidebar-width: clamp(194px, 14.5vw, 256px);
+
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* Ribbon two-in-the-morning dark colourway */
+  --color-paper: oklch(13.2% 0.022 258);
+  --color-paper-2: oklch(16.4% 0.022 258);
+  --color-paper-3: oklch(20.4% 0.022 258);
+  --color-paper-4: oklch(24.4% 0.024 258);
+  --color-ink: oklch(93.5% 0.012 85);
+  --color-ink-2: oklch(83% 0.014 85);
+  --color-muted: oklch(72% 0.02 255);
+  --color-rule: oklch(27% 0.022 258);
+  --color-rule-2: oklch(22% 0.02 258);
+
+  --color-accent: oklch(82% 0.095 68);
+  --color-accent-hover: oklch(86% 0.095 68);
+  --color-accent-soft: oklch(23% 0.042 68);
+  --color-accent-ink: oklch(20% 0.03 62);
+  --color-focus: oklch(84% 0.14 68);
+  --color-available: oklch(72% 0.105 292);
+  --color-available-soft: oklch(23% 0.048 292);
+  --color-dc-ink: oklch(86% 0.095 296);
+  --color-dc-bg: oklch(21% 0.048 294);
+  --color-dc-border: oklch(48% 0.115 294);
+
+  --color-error: oklch(76% 0.095 24);
+  --color-error-soft: oklch(22% 0.04 24);
+  --color-success: oklch(78% 0.068 155);
+  --color-success-soft: oklch(21% 0.032 155);
+  --color-mark-bg: oklch(34% 0.078 68);
+  --color-mark-ink: oklch(96% 0.018 75);
+  --color-backdrop: oklch(7% 0.02 258 / 0.72);
+
+  /* Dota 2 in-game tooltip & rarity card tokens (WCAG AA 6:1+) */
+  --dt-bg: oklch(14.4% 0.019 242);
+  --dt-head-bg: oklch(18.8% 0.021 238);
+  --dt-box-bg: oklch(17.8% 0.022 234);
+  --dt-box-head: oklch(21.2% 0.025 232);
+  --dt-note-bg: oklch(19.4% 0.024 228);
+  --dt-border: oklch(29% 0.022 238);
+  --dt-gold: oklch(83% 0.125 84);
+  --dt-mana: oklch(78% 0.105 228);
+  --dt-str: oklch(74% 0.125 28);
+  --dt-agi: oklch(80% 0.115 148);
+  --dt-int: oklch(81% 0.095 218);
+  --hud-metal: #263033;
+  --hud-rim: #59605a;
+  --hud-inset: #111819;
+  --hud-title: #f5edda;
+  --hud-mute: #bac3bd;
+  --hud-health: #395f30;
+  --hud-health-deep: #213c20;
+  --hud-mana: #29567c;
+  --hud-mana-deep: #19344f;
+  --hud-level: #e8c27b;
+  --hud-sheet: #13191b;
+  --hud-rule: #344044;
+  --hud-gain: #92df89;
+  --hud-loss: #ff9a8b;
+
+  --rar-common-bar: oklch(40% 0.016 250);
+  --rar-common-ink: oklch(95% 0.008 250);
+  --rar-common-tint: oklch(20% 0.016 250);
+  --rar-uncommon-bar: oklch(45% 0.11 152);
+  --rar-uncommon-ink: oklch(96% 0.012 152);
+  --rar-uncommon-tint: oklch(20% 0.036 152);
+  --rar-rare-bar: oklch(44% 0.14 322);
+  --rar-rare-ink: oklch(96% 0.015 322);
+  --rar-rare-tint: oklch(21% 0.048 322);
+  --rar-legendary-bar: oklch(74% 0.125 82);
+  --rar-legendary-ink: oklch(16% 0.03 75);
+  --rar-legendary-tint: oklch(24% 0.045 80);
+  --rar-eldritch-bar: oklch(41% 0.135 22);
+  --rar-eldritch-ink: oklch(96% 0.015 22);
+  --rar-eldritch-tint: oklch(21% 0.046 22);
+  --rar-ancient-bar: oklch(47% 0.125 38);
+  --rar-divine-bar: oklch(50% 0.11 215);
+  --rar-immortal-bar: oklch(76% 0.12 72);
+
+  --metal-hi: oklch(44% 0.012 255);
+  --metal-lo: oklch(25% 0.014 255);
+  --edge-light: inset 0 1px 0 oklch(94% 0.012 255 / 0.07);
+  --shadow-part: 0 1px 0 oklch(6% 0.018 258 / 0.5), 0 8px 16px -6px oklch(5% 0.018 258 / 0.55);
+  --shadow-panel: 0 1px 0 oklch(6% 0.018 258 / 0.45), 0 24px 48px -16px oklch(4% 0.02 258 / 0.72);
+
+  --font-display: "Instrument Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Figtree", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --radius-card: 14px;
+  --radius-part: 6px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --shadow-card: none;
+  --tracking-display: -0.025em;
+  --display-weight: 500;
+}

@@ -1,0 +1,185 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MidwayOverlay.ViewModels"
+        x:Class="MidwayOverlay.Views.PinnedHudWindow"
+        x:Name="HudRoot"
+        x:DataType="vm:PinnedHudViewModel"
+        Title="迷乱奇境 · 悬浮挂件"
+        Width="292"
+        MinWidth="220" MinHeight="80"
+        SizeToContent="Height"
+        SystemDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        CanResize="False">
+  <Window.Styles>
+    <Style Selector="Border.hud-shell.drop-target">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+      <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}"/>
+    </Style>
+  </Window.Styles>
+  <Grid>
+  <LayoutTransformControl x:Name="ContentScale">
+  <Border x:Name="HudShell" Classes="hud-shell" Classes.unlocked="{Binding ShowInteractiveControls}" Margin="4">
+    <Grid RowDefinitions="Auto,*">
+      <!-- 顶部状态与拖拽条 -->
+      <Border x:Name="HudDragHeader"
+              Background="{DynamicResource Brush.DtHeadBg}"
+              BorderBrush="{DynamicResource Brush.DtBorder}"
+              BorderThickness="0,0,0,1"
+              CornerRadius="5,5,0,0"
+              Padding="8,5">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="3">
+          <PathIcon Grid.Column="0" Data="{StaticResource Icon.HexEmblem}" Width="12" Height="12" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0" />
+          <TextBlock Grid.Column="1" Text="{Binding LockStatusText}" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" VerticalAlignment="Center" />
+          <Button Grid.Column="2"
+                  IsVisible="{Binding ShowInteractiveControls}"
+                  Classes="quiet-btn"
+                  Padding="5,1"
+                  MinHeight="18"
+                  Command="{Binding ToggleClickThroughCommand}"
+                  Content="锁定" />
+          <Button x:Name="CloseHudGroupButton" Grid.Column="3" IsVisible="{Binding ShowInteractiveControls}"
+                  Classes="quiet-btn" Padding="5,1" MinHeight="20" ToolTip.Tip="关闭挂件，取消钉住本组全部内容"
+                  AutomationProperties.Name="关闭挂件并取消本组钉住" Command="{Binding CloseGroupCommand}">
+            <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10"/>
+          </Button>
+        </Grid>
+      </Border>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="8,7" Spacing="7">
+        <TextBlock x:Name="DragHint" IsVisible="{Binding ShowInteractiveControls}" Classes="muted" FontSize="11.5" TextWrapping="Wrap"
+                   Text="拖动条目到空白处拆分，或拖到其他挂件合并。"/>
+        <ItemsControl IsVisible="{Binding HasPinnedRecipes}" ItemsSource="{Binding PinnedRecipes}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PinnedRecipeItemViewModel">
+              <Border Classes="hud-entry" PointerPressed="OnEntryPressed" Background="{DynamicResource Brush.DtBoxBg}"
+                      BorderBrush="{DynamicResource Brush.DtBorder}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource Radius.Chip}"
+                      Padding="7,6"
+                      Margin="0,0,0,5">
+                <StackPanel Spacing="5">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <Border Grid.Column="0" Width="34" Height="24" CornerRadius="2" ClipToBounds="True" Margin="0,0,7,0">
+                      <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" />
+                      <TextBlock IsVisible="{Binding !#HudRoot.ViewModel.Compact}" Text="{Binding SourceBadge}" FontSize="10.5" Classes="muted" />
+                    </StackPanel>
+                    <Panel Grid.Column="2" VerticalAlignment="Center" Margin="6,0,0,0">
+                      <TextBlock IsVisible="{Binding !IsPositiveStatus}" Text="{Binding StatusText}" Classes="gold" FontSize="12" />
+                      <TextBlock IsVisible="{Binding IsPositiveStatus}" Text="{Binding StatusText}" Classes="mono" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Success}" />
+                    </Panel>
+                    <Button Grid.Column="3"
+                            IsVisible="{Binding #HudRoot.ViewModel.ShowInteractiveControls}"
+                            Classes="quiet-btn"
+                            BorderThickness="0"
+                            Padding="4,1"
+                            MinHeight="18"
+                            Margin="4,0,0,0"
+                            Command="{Binding #HudRoot.ViewModel.UnpinRecipeCommand}"
+                            CommandParameter="{Binding Key}">
+                      <PathIcon Data="{StaticResource Icon.Close}" Width="9" Height="9" />
+                    </Button>
+                  </Grid>
+
+                  <Border IsVisible="{Binding HasShopAlert}"
+                          Background="{StaticResource Brush.DtGoldSoft}"
+                          BorderBrush="{StaticResource Brush.DtGoldBorder}"
+                          BorderThickness="1"
+                          CornerRadius="3"
+                          Padding="6,3">
+                    <TextBlock Text="{Binding ShopAlertText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
+                  </Border>
+
+                  <ItemsControl ItemsSource="{Binding Components}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:RecipeComponentViewModel">
+                        <Border Background="{DynamicResource Brush.Paper2}"
+                                BorderBrush="{DynamicResource Brush.DtBorder}"
+                                BorderThickness="1"
+                                CornerRadius="3"
+                                Padding="4,2"
+                                Margin="0,0,4,3">
+                          <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                            <Border IsVisible="{Binding !IsScroll}" Width="14" Height="11" CornerRadius="1" ClipToBounds="True">
+                              <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                            </Border>
+                            <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{StaticResource Brush.Ink2}" />
+                            <TextBlock IsVisible="{Binding !#HudRoot.ViewModel.Compact}" Text="{Binding CostText}" Classes="mono" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" />
+                            <Border IsVisible="{Binding ShowShelfHighlight}" Background="{StaticResource Brush.DtGoldSoft}" BorderBrush="{StaticResource Brush.DtGoldBorder}" BorderThickness="1" CornerRadius="2" Padding="3,0">
+                              <TextBlock Text="在售" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                            </Border>
+                            <PathIcon IsVisible="{Binding IsOwned}" Data="{StaticResource Icon.Check}" Width="9" Height="9" Foreground="{StaticResource Brush.Success}" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- 钉住的奖励关口诀条 -->
+        <Border Classes="hud-entry" PointerPressed="OnEntryPressed" IsVisible="{Binding #HudRoot.ViewModel.HasPinnedBonus}"
+                Background="{DynamicResource Brush.AccentSoft}"
+                BorderBrush="{DynamicResource Brush.Accent}"
+                BorderThickness="2.5,1,1,1"
+                CornerRadius="{DynamicResource Radius.Chip}"
+                Padding="8,6"
+                DataContext="{Binding #HudRoot.ViewModel.PinnedBonus}"
+                x:DataType="vm:PinnedBonusTipViewModel">
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                <TextBlock Text="{Binding RoundBadge}" FontSize="11" Classes="muted" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      IsVisible="{Binding #HudRoot.ViewModel.ShowInteractiveControls}"
+                      Classes="quiet-btn"
+                      BorderThickness="0"
+                      Padding="4,1"
+                      MinHeight="18"
+                      Command="{Binding #HudRoot.ViewModel.UnpinBonusCommand}">
+                <PathIcon Data="{StaticResource Icon.Close}" Width="9" Height="9" />
+              </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding ShortBullets}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Text="{Binding StringFormat='• {0}'}" FontSize="11.5" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" Margin="0,0,0,2" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- 未钉住任何内容时的空提示 -->
+        <TextBlock IsVisible="{Binding !HasAnyContent}"
+                   Text="在抽屉中钉住配方或口诀，即可在这里查看。"
+                   FontSize="12"
+                   Classes="muted"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Border>
+  </LayoutTransformControl>
+  <PathIcon IsVisible="{Binding ShowInteractiveControls}" Data="{StaticResource Icon.ResizeCorner}" Width="10" Height="10" Margin="0,0,5,5"
+            HorizontalAlignment="Right" VerticalAlignment="Bottom" Foreground="{DynamicResource Brush.Accent}" IsHitTestVisible="False" />
+  </Grid>
+</Window>

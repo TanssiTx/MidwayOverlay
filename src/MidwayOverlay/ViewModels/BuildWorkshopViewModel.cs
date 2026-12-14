@@ -1,0 +1,1176 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MidwayOverlay.Contracts;
+using MidwayOverlay.Models;
+using MidwayOverlay.Services;
+
+namespace MidwayOverlay.ViewModels;
+
+public sealed record WorkshopHeroOption(HeroPoolProfile Hero, IImage? Portrait)
+{
+    public string Name => Hero.Name;
+    public string InternalName => Hero.InternalName;
+    public override string ToString() => $"{Hero.Name} ({Hero.PrimaryAttr} · {Hero.AttackType})";
+}
+
+public sealed record WorkshopPipDisplay(string RarityKey, IBrush Brush);
+
+public sealed record WorkshopSlotTile(
+    int Index,
+    string NumberLabel,
+    bool IsActive,
+    bool IsEmpty,
+    string ItemKey,
+    string ItemName,
+    IImage? Icon,
+    IReadOnlyList<WorkshopPipDisplay> Pips)
+{
+    public bool HasIcon => Icon is not null;
+}
+
+public sealed record WorkshopCountChip(int Count, bool IsActive)
+{
+    public string Label => $"{Count}孔";
+}
+
+public sealed record WorkshopSocketRow(
+    int Index,
+    string NumberLabel,
+    bool IsEmpty,
+    bool IsTargeted,
+    string AffixId,
+    string Title,
+    string TargetLabel,
+    IImage? Icon,
+    string RarityKey,
+    string RarityLabel,
+    IBrush AccentBrush,
+    string PreviewText,
+    string BoostBadge,
+    int Tier,
+    bool CanMoveUp,
+    bool CanMoveDown,
+    bool CanCopy,
+    bool IsEldritch,
+    bool AllowT1,
+    bool AllowT2,
+    bool AllowT3,
+    bool AllowT4)
+{
+    public bool HasIcon => Icon is not null;
+    public bool HasTarget => TargetLabel.Length > 0;
+    public bool HasBoostBadge => BoostBadge.Length > 0;
+    public bool IsT1 => Tier == 1;
+    public bool IsT2 => Tier == 2;
+    public bool IsT3 => Tier == 3;
+    public bool IsT4 => Tier == 4;
+    public string CmdT1 => $"{Index}:1";
+    public string CmdT2 => $"{Index}:2";
+    public string CmdT3 => $"{Index}:3";
+    public string CmdT4 => $"{Index}:4";
+}
+
+public sealed record WorkshopGearLedgerRow(string Label, string SumText, bool Applied, IReadOnlyList<HeroStatSourceDisplay> Sources);
+
+public sealed record WorkshopOverviewCarrierVm(int SlotIndex, string Label, IImage? Icon)
+{
+    public bool HasIcon => Icon is not null;
+}
+
+public sealed record WorkshopOverviewGroupVm(
+    string Name,
+    string CountLabel,
+    IImage? Icon,
+    IReadOnlyList<BuildOverviewTotal> Totals,
+    IReadOnlyList<WorkshopOverviewCarrierVm> Carriers,
+    IReadOnlyList<BuildOverviewRow> Rows)
+{
+    public bool HasIcon => Icon is not null;
+    public bool HasTotals => Totals.Count > 0;
+    public bool HasCarriers => Carriers.Count > 0;
+}
+
+public sealed record WorkshopAffixChoice(
+    string Id,
+    string Name,
+    string TargetLabel,
+    string PreviewText,
+    string TagText,
+    IImage? Icon)
+{
+    public bool HasIcon => Icon is not null;
+    public bool HasTarget => TargetLabel.Length > 0;
+    public bool HasTag => TagText.Length > 0;
+}
+
+public sealed record WorkshopEquipChoice(
+    string Key,
+    string Name,
+    string CostText,
+    string KindTag,
+    string StatPreview,
+    IImage? Icon)
+{
+    public bool HasIcon => Icon is not null;
+    public bool HasStatPreview => StatPreview.Length > 0;
+}
+
+public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposable
+{
+    private static readonly IBrush BrushCommon = new SolidColorBrush(Color.Parse("#9aa7b4"));
+    private static readonly IBrush BrushUncommon = new SolidColorBrush(Color.Parse("#59c98a"));
+    private static readonly IBrush BrushRare = new SolidColorBrush(Color.Parse("#5da8ff"));
+    private static readonly IBrush BrushLegendary = new SolidColorBrush(Color.Parse("#f0c48b"));
+    private static readonly IBrush BrushEldritch = new SolidColorBrush(Color.Parse("#d17bff"));
+    private static readonly IBrush BrushEmptyPip = new SolidColorBrush(Color.Parse("#2c3c4c"));
+
+    private readonly OverlayDataPack _pack;
+    private readonly ActivityCatalog _catalog;
+    private readonly IIconCatalog? _icons;
+    private readonly Dictionary<string, EquipmentEntry> _equipByKey;
+    private readonly Dictionary<string, WebAffixEntry> _affixById;
+    private readonly Func<HeroPoolProfile, BuildLoadout, string?, string?, bool, BuildPlan?> _saveCallback;
+    private readonly Action<string, bool> _feedbackCallback;
+
+    private BuildSlotConfig?[] _slots = new BuildSlotConfig?[BuildWorkshopCalculator.MaxBuildSlots];
+    private int _activeSlot;
+    private int? _targetSocket;
+    private string? _linkedPlanId;
+    private (int SlotIndex, int PrevMax, ImmutableArray<BuildSocketEntry?> PrevSockets, int Dropped)? _shrinkUndo;
+    private int _paletteLimit = 36;
+    private int _equipLimit = 36;
+    private DecodedBuildShare? _decodedImport;
+    private BuildImageDocument? _shareDocument;
+    private bool _suppressRecalc;
+
+    public IReadOnlyList<WorkshopHeroOption> WorkshopHeroes { get; }
+
+    [ObservableProperty] private bool _isWideLayout;
+    [ObservableProperty] private WorkshopHeroOption _selectedHero;
+    [ObservableProperty] private int _heroLevel = 1;
+    [ObservableProperty] private string _planName = "";
+    [ObservableProperty] private string _compactPane = "sockets"; // sockets | tooltip | library
+    [ObservableProperty] private bool _showTotalsPane;
+    [ObservableProperty] private string _libraryMode = "affix"; // affix | equip
+    [ObservableProperty] private string _affixTab = "item_socket"; // item_socket | hero_skill | souvenir_affix | event | eldritch
+    [ObservableProperty] private int _paletteTier = 4;
+    [ObservableProperty] private string _paletteQuery = "";
+    [ObservableProperty] private string _equipTab = "hero_shop"; // hero_shop | hero_antique | lto | all_shop | all_antique
+    [ObservableProperty] private string _equipQuery = "";
+    [ObservableProperty] private bool _isGearLedgerOpen;
+    [ObservableProperty] private bool _isStatSheetOpen;
+
+    // Hero HUD computed displays
+    [ObservableProperty] private IImage? _heroPortrait;
+    [ObservableProperty] private string _heroMetaText = "";
+    [ObservableProperty] private string _totalGoldText = "0 金";
+    [ObservableProperty] private string _equippedCountText = "0 / 6";
+    [ObservableProperty] private string _hpText = "0";
+    [ObservableProperty] private string _hpRegenText = "+0/秒";
+    [ObservableProperty] private string _mpText = "0";
+    [ObservableProperty] private string _mpRegenText = "+0/秒";
+    [ObservableProperty] private string _strText = "0";
+    [ObservableProperty] private string _strGainText = "+0/级";
+    [ObservableProperty] private bool _isStrPrimary;
+    [ObservableProperty] private string _agiText = "0";
+    [ObservableProperty] private string _agiGainText = "+0/级";
+    [ObservableProperty] private bool _isAgiPrimary;
+    [ObservableProperty] private string _intText = "0";
+    [ObservableProperty] private string _intGainText = "+0/级";
+    [ObservableProperty] private bool _isIntPrimary;
+    [ObservableProperty] private string _attackText = "0–0";
+    [ObservableProperty] private string _armorText = "0";
+    [ObservableProperty] private string _speedText = "100";
+    [ObservableProperty] private string _moveText = "300";
+    [ObservableProperty] private string _attackCadenceText = "";
+    [ObservableProperty] private string _equipmentCdrSummary = "";
+    [ObservableProperty] private IReadOnlyList<WorkshopGearLedgerRow> _gearLedgerRows = [];
+    [ObservableProperty] private IReadOnlyList<HeroSheetGroupResult> _statSheetGroups = [];
+    [ObservableProperty] private IReadOnlyList<GearOtherEffect> _otherEffects = [];
+
+    // 6-slot & active slot
+    [ObservableProperty] private IReadOnlyList<WorkshopSlotTile> _slotTiles = [];
+    [ObservableProperty] private bool _hasActiveItem;
+    [ObservableProperty] private string _activeSlotHeading = "";
+    [ObservableProperty] private IImage? _activeItemIcon;
+    [ObservableProperty] private string _activeItemCostText = "";
+    [ObservableProperty] private string _activeBoostSummary = "";
+    [ObservableProperty] private IReadOnlyList<WorkshopCountChip> _socketCountChips = [];
+    [ObservableProperty] private IReadOnlyList<WorkshopSocketRow> _activeSockets = [];
+    [ObservableProperty] private bool _hasShrinkUndo;
+    [ObservableProperty] private string _shrinkUndoText = "";
+
+    // Tooltip & 6-slot totals
+    [ObservableProperty] private IReadOnlyList<LiveStatDisplay> _liveStats = [];
+    [ObservableProperty] private IReadOnlyList<LiveAbilityDisplay> _liveAbilities = [];
+    [ObservableProperty] private IReadOnlyList<WorkshopOverviewGroupVm> _skillGroups = [];
+    [ObservableProperty] private IReadOnlyList<WorkshopOverviewGroupVm> _souvenirGroups = [];
+    [ObservableProperty] private IReadOnlyList<WorkshopOverviewGroupVm> _otherGroups = [];
+    [ObservableProperty] private IReadOnlyList<BuildEldritchSummary> _eldritchRows = [];
+
+    // Picker lists
+    [ObservableProperty] private IReadOnlyList<WorkshopAffixChoice> _paletteItems = [];
+    [ObservableProperty] private bool _hasMorePaletteItems;
+    [ObservableProperty] private IReadOnlyList<WorkshopEquipChoice> _equipItems = [];
+    [ObservableProperty] private bool _hasMoreEquipItems;
+
+    // Build Share overlay
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEditor))] private bool _isShareOpen;
+    [ObservableProperty] private string _shareTitle = "";
+    [ObservableProperty] private string _shareSubtitle = "";
+    [ObservableProperty] private IImage? _sharePortrait;
+    [ObservableProperty] private string _shareLink = "";
+    [ObservableProperty] private string _shareCode = "";
+    [ObservableProperty] private bool _shareUseWebp = true;
+    [ObservableProperty] private Bitmap? _sharePreviewBitmap;
+    [ObservableProperty] private int _sharePageIndex;
+    [ObservableProperty] private int _sharePageCount;
+    [ObservableProperty] private string _shareStatus = "";
+
+    // Build Import overlay
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEditor))] private bool _isImportOpen;
+    [ObservableProperty] private string _importInputText = "";
+    [ObservableProperty] private string _importError = "";
+    [ObservableProperty] private bool _hasImportPreview;
+    [ObservableProperty] private string _importPreviewTitle = "";
+    [ObservableProperty] private string _importPreviewSubtitle = "";
+    [ObservableProperty] private IImage? _importPreviewPortrait;
+    [ObservableProperty] private string _importRevisionNotice = "";
+    [ObservableProperty] private IReadOnlyList<string> _importPreviewSlots = [];
+
+    public bool IsCompactSockets => CompactPane == "sockets";
+    public bool IsCompactTooltip => CompactPane == "tooltip";
+    public bool IsCompactLibrary => CompactPane == "library";
+    public bool ShowEditor => !IsShareOpen && !IsImportOpen;
+    public bool ShowMainSection => IsWideLayout || !IsCompactLibrary;
+    public bool ShowSocketsSection => IsWideLayout || IsCompactSockets;
+    public bool ShowTooltipSection => IsWideLayout || IsCompactTooltip;
+    public bool ShowLibrarySection => IsWideLayout || IsCompactLibrary;
+    public bool IsAffixLibrary => LibraryMode == "affix";
+    public bool IsEquipLibrary => LibraryMode == "equip";
+    public bool IsTabItemSocket => AffixTab == "item_socket";
+    public bool IsTabHeroSkill => AffixTab == "hero_skill";
+    public bool IsTabSouvenir => AffixTab == "souvenir_affix";
+    public bool IsTabEvent => AffixTab == "event";
+    public bool IsTabEldritch => AffixTab == "eldritch";
+    public bool IsPaletteTier1 => PaletteTier == 1;
+    public bool IsPaletteTier2 => PaletteTier == 2;
+    public bool IsPaletteTier3 => PaletteTier == 3;
+    public bool IsPaletteTier4 => PaletteTier == 4;
+    public bool IsEquipHeroShop => EquipTab == "hero_shop";
+    public bool IsEquipHeroAntique => EquipTab == "hero_antique";
+    public bool IsEquipLto => EquipTab == "lto";
+    public bool IsEquipAllShop => EquipTab == "all_shop";
+    public bool IsEquipAllAntique => EquipTab == "all_antique";
+    public bool HasCdrSummary => EquipmentCdrSummary.Length > 0;
+    public bool HasActiveBoostSummary => ActiveBoostSummary.Length > 0;
+    public bool HasGearLedger => GearLedgerRows.Count > 0;
+    public bool HasOtherEffects => OtherEffects.Count > 0;
+    public bool HasSkillGroups => SkillGroups.Count > 0;
+    public bool HasSouvenirGroups => SouvenirGroups.Count > 0;
+    public bool HasOtherGroups => OtherGroups.Count > 0;
+    public bool HasEldritchRows => EldritchRows.Count > 0;
+    public bool HasAnyOverview => HasSkillGroups || HasSouvenirGroups || HasOtherGroups || HasEldritchRows;
+    public bool NoPaletteItems => PaletteItems.Count == 0;
+    public bool NoEquipItems => EquipItems.Count == 0;
+    public bool HasShareStatus => ShareStatus.Length > 0;
+    public bool HasMultipleSharePages => SharePageCount > 1;
+    public string SharePageCaption => SharePageCount > 1 ? $"第 {SharePageIndex + 1} / {SharePageCount} 页" : "共 1 页";
+    public bool HasImportError => ImportError.Length > 0;
+    public bool HasImportRevisionNotice => ImportRevisionNotice.Length > 0;
+    public string LevelBadgeText => $"{HeroLevel} 级";
+    public string QuickSummaryText => $"{SelectedHero.Name} · {HeroLevel} 级 · {EquippedCountText} 格 · {TotalGoldText}";
+
+    internal byte[]? CurrentPreviewPng { get; private set; }
+
+    public BuildWorkshopViewModel(
+        OverlayDataPack pack,
+        ActivityCatalog catalog,
+        IIconCatalog? icons,
+        Func<HeroPoolProfile, BuildLoadout, string?, string?, bool, BuildPlan?> saveCallback,
+        Action<string, bool> feedbackCallback)
+    {
+        _pack = pack;
+        _catalog = catalog;
+        _icons = icons;
+        _saveCallback = saveCallback;
+        _feedbackCallback = feedbackCallback;
+        _equipByKey = pack.Equipment.ToDictionary(e => e.Key, StringComparer.Ordinal);
+        _affixById = (pack.WebAffixes ?? []).ToDictionary(a => a.Id, StringComparer.Ordinal);
+
+        WorkshopHeroes = pack.Heroes
+            .Select(h => new WorkshopHeroOption(h, icons?.GetIcon(h.IconKey)))
+            .ToArray();
+
+        var (defHero, defLoadout) = BuildWorkshopCalculator.CreateDefaultShowcase(pack);
+        _selectedHero = WorkshopHeroes.FirstOrDefault(h => h.Hero.InternalName == defHero.InternalName) ?? WorkshopHeroes[0];
+        ApplyLoadoutInternal(defHero, defLoadout, "", null);
+    }
+
+    public BuildLoadout CurrentLoadout =>
+        new(Math.Clamp(HeroLevel, 1, BuildWorkshopCalculator.MaxHeroLevel), [.. _slots]);
+
+    internal BuildReportOrigin? SourceOrigin { get; private set; }
+    public bool HasSourceReport => SourceOrigin is not null;
+    internal byte[] PackWithSource()=>WebsitePublicationCodec.ExportPlan(CurrentSharePlan());
+    internal BuildPlan CurrentSharePlan()
+    {
+        var goals=BuildShareCodec.DeriveGoalsFromLoadout(_pack,_catalog,CurrentLoadout);
+        if(goals.IsDefaultOrEmpty)throw new InvalidOperationException("请先放入装备。");
+        return new BuildPlan(Guid.NewGuid().ToString("N"),1,string.IsNullOrWhiteSpace(PlanName)?SelectedHero.Name:PlanName,
+            SelectedHero.Hero.InternalName,goals,CurrentLoadout,SourceOrigin,BuildShareCodec.CurrentRevision(_pack));
+    }
+    public void LoadFromPlan(BuildPlan plan)
+    {
+        var hero = (!string.IsNullOrEmpty(plan.HeroKey)
+            ? _pack.Heroes.FirstOrDefault(h => h.InternalName == plan.HeroKey)
+            : null) ?? SelectedHero.Hero;
+        var loadout = BuildShareCodec.BuildLoadoutFromPlan(_pack, plan);
+        var projected = BuildShareCodec.DeriveGoalsFromLoadout(_pack, _catalog, loadout);
+        bool sameGoals = plan.Loadout is not null && projected.Length == plan.Goals.Length &&
+            projected.Zip(plan.Goals).All(pair => pair.First.Kind == pair.Second.Kind &&
+                pair.First.Quantity == pair.Second.Quantity && pair.First.MinLevel == pair.Second.MinLevel &&
+                pair.First.CarrierKey == pair.Second.CarrierKey && pair.First.Keys.SequenceEqual(pair.Second.Keys));
+        ApplyLoadoutInternal(hero, loadout, sameGoals ? plan.Name : plan.Name + " · 配装", sameGoals ? plan.Id : null);
+        SourceOrigin=plan.Origin;
+        if (!sameGoals) _feedbackCallback("已提取可模拟的配装。保存会新建方案，原有目标、替代项和优先级不变。", false);
+    }
+
+    public void LoadFromLoadout(HeroPoolProfile hero, BuildLoadout loadout, string? name = null, string? linkedPlanId = null,BuildReportOrigin? origin=null)
+    {
+        ApplyLoadoutInternal(hero, loadout, name ?? "", linkedPlanId);
+        SourceOrigin=origin;
+    }
+
+    private void ApplyLoadoutInternal(HeroPoolProfile hero, BuildLoadout loadout, string name, string? linkedPlanId)
+    {
+        _suppressRecalc = true;
+        SourceOrigin=null;
+        try
+        {
+            SelectedHero = WorkshopHeroes.FirstOrDefault(h => h.Hero.InternalName == hero.InternalName) ?? WorkshopHeroes[0];
+            HeroLevel = Math.Clamp(loadout.Level, 1, BuildWorkshopCalculator.MaxHeroLevel);
+            PlanName = name;
+            _linkedPlanId = linkedPlanId;
+            _slots = new BuildSlotConfig?[BuildWorkshopCalculator.MaxBuildSlots];
+            for (int i = 0; i < Math.Min(BuildWorkshopCalculator.MaxBuildSlots, loadout.Slots.Length); i++)
+                _slots[i] = loadout.Slots[i];
+            int firstFilled = Array.FindIndex(_slots, s => s is not null);
+            _activeSlot = firstFilled >= 0 ? firstFilled : 0;
+            _targetSocket = null;
+            _shrinkUndo = null;
+        }
+        finally
+        {
+            _suppressRecalc = false;
+        }
+        RecalculateAll();
+    }
+
+    partial void OnSelectedHeroChanged(WorkshopHeroOption value)
+    {
+        if (_suppressRecalc) return;
+        _paletteLimit = 36;
+        _equipLimit = 36;
+        RecalculateAll();
+    }
+
+    partial void OnHeroLevelChanged(int value)
+    {
+        int clamped = Math.Clamp(value, 1, BuildWorkshopCalculator.MaxHeroLevel);
+        if (clamped != value) { HeroLevel = clamped; return; }
+        OnPropertyChanged(nameof(LevelBadgeText));
+        if (!_suppressRecalc) RecalculateAll();
+    }
+
+    partial void OnIsWideLayoutChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowMainSection));
+        OnPropertyChanged(nameof(ShowSocketsSection));
+        OnPropertyChanged(nameof(ShowTooltipSection));
+        OnPropertyChanged(nameof(ShowLibrarySection));
+    }
+
+    partial void OnCompactPaneChanged(string value)
+    {
+        OnPropertyChanged(nameof(ShowMainSection));
+        OnPropertyChanged(nameof(IsCompactSockets));
+        OnPropertyChanged(nameof(IsCompactTooltip));
+        OnPropertyChanged(nameof(IsCompactLibrary));
+        OnPropertyChanged(nameof(ShowSocketsSection));
+        OnPropertyChanged(nameof(ShowTooltipSection));
+        OnPropertyChanged(nameof(ShowLibrarySection));
+    }
+
+    partial void OnLibraryModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAffixLibrary));
+        OnPropertyChanged(nameof(IsEquipLibrary));
+    }
+
+    partial void OnAffixTabChanged(string value)
+    {
+        _paletteLimit = 36;
+        foreach (var p in new[] { nameof(IsTabItemSocket), nameof(IsTabHeroSkill), nameof(IsTabSouvenir), nameof(IsTabEvent), nameof(IsTabEldritch) })
+            OnPropertyChanged(p);
+        RebuildPalette();
+    }
+
+    partial void OnPaletteTierChanged(int value)
+    {
+        foreach (var p in new[] { nameof(IsPaletteTier1), nameof(IsPaletteTier2), nameof(IsPaletteTier3), nameof(IsPaletteTier4) })
+            OnPropertyChanged(p);
+        RebuildPalette();
+    }
+
+    partial void OnPaletteQueryChanged(string value) { _paletteLimit = 36; RebuildPalette(); }
+
+    partial void OnEquipTabChanged(string value)
+    {
+        _equipLimit = 36;
+        foreach (var p in new[] { nameof(IsEquipHeroShop), nameof(IsEquipHeroAntique), nameof(IsEquipLto), nameof(IsEquipAllShop), nameof(IsEquipAllAntique) })
+            OnPropertyChanged(p);
+        RebuildEquipPicker();
+    }
+
+    partial void OnEquipQueryChanged(string value) { _equipLimit = 36; RebuildEquipPicker(); }
+
+    partial void OnShareStatusChanged(string value) => OnPropertyChanged(nameof(HasShareStatus));
+    partial void OnImportErrorChanged(string value) => OnPropertyChanged(nameof(HasImportError));
+    partial void OnImportInputTextChanged(string value)
+    {
+        _decodedImport = null;
+        HasImportPreview = false;
+        ImportRevisionNotice = ImportError = "";
+    }
+    partial void OnImportRevisionNoticeChanged(string value) => OnPropertyChanged(nameof(HasImportRevisionNotice));
+
+    [RelayCommand] private void SetCompactPane(string pane) => CompactPane = pane;
+    [RelayCommand] private void SetLibraryMode(string mode) => LibraryMode = mode;
+    [RelayCommand] private void SetAffixTab(string tab) => AffixTab = tab;
+    [RelayCommand] private void SetPaletteTier(string tierStr) { if (int.TryParse(tierStr, out int t)) PaletteTier = Math.Clamp(t, 1, 4); }
+    [RelayCommand] private void SetEquipTab(string tab) => EquipTab = tab;
+    [RelayCommand] private void ToggleTotalsPane(string mode) => ShowTotalsPane = mode == "totals";
+    [RelayCommand] private void ToggleGearLedger() => IsGearLedgerOpen = !IsGearLedgerOpen;
+    [RelayCommand] private void ToggleStatSheet() => IsStatSheetOpen = !IsStatSheetOpen;
+    [RelayCommand] private void StepLevel(string deltaStr) { if (int.TryParse(deltaStr, out int d)) HeroLevel = Math.Clamp(HeroLevel + d, 1, BuildWorkshopCalculator.MaxHeroLevel); }
+    [RelayCommand] private void ShowMorePalette() { _paletteLimit += 36; RebuildPalette(); }
+    [RelayCommand] private void ShowMoreEquip() { _equipLimit += 36; RebuildEquipPicker(); }
+
+    [RelayCommand]
+    public void SelectSlot(int idx)
+    {
+        if (idx is < 0 or >= BuildWorkshopCalculator.MaxBuildSlots) return;
+        _activeSlot = idx;
+        _targetSocket = null;
+        ShowTotalsPane = false;
+        if (_slots[idx] is null)
+        {
+            LibraryMode = "equip";
+            CompactPane = "library";
+        }
+        else
+        {
+            CompactPane = "sockets";
+        }
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void RemoveSlot(int idx)
+    {
+        if (idx is < 0 or >= BuildWorkshopCalculator.MaxBuildSlots) return;
+        _slots[idx] = null;
+        if (_activeSlot == idx)
+        {
+            int nextFilled = Array.FindIndex(_slots, s => s is not null);
+            _activeSlot = nextFilled >= 0 ? nextFilled : idx;
+            _targetSocket = null;
+        }
+        _shrinkUndo = null;
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void EquipItem(string? itemKey) => EquipItemCore(itemKey, replaceCurrent: false);
+
+    [RelayCommand]
+    public void ReplaceActiveItem(string? itemKey) => EquipItemCore(itemKey, replaceCurrent: true);
+
+    private void EquipItemCore(string? itemKey, bool replaceCurrent)
+    {
+        if (string.IsNullOrEmpty(itemKey) || !_equipByKey.TryGetValue(itemKey, out var eq) || !BuildWorkshopCalculator.IsEquippableInBuild(eq))
+            return;
+
+        static BuildSlotConfig NewSlot(string key) => new(key, 3, [null, null, null]);
+
+        if (replaceCurrent)
+        {
+            var existing = _slots[_activeSlot];
+            _slots[_activeSlot] = existing is not null
+                ? existing with { ItemKey = itemKey }
+                : NewSlot(itemKey);
+            ShowTotalsPane = false;
+            _targetSocket = null;
+            _shrinkUndo = null;
+            LibraryMode = "affix";
+            CompactPane = "sockets";
+            _feedbackCallback("", false);
+            RecalculateAll();
+            return;
+        }
+
+        int emptyIdx = _slots[_activeSlot] is null ? _activeSlot : Array.FindIndex(_slots, s => s is null);
+        if (emptyIdx < 0)
+        {
+            _feedbackCallback("装备栏已满（6/6），可先移除装备或点击“替换”。", true);
+            return;
+        }
+
+        _slots[emptyIdx] = NewSlot(itemKey);
+        _activeSlot = emptyIdx;
+        _targetSocket = 0;
+        LibraryMode = "affix";
+        ShowTotalsPane = false;
+        _shrinkUndo = null;
+        CompactPane = "sockets";
+        _feedbackCallback("", false);
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void SetSocketCount(int nextCount)
+    {
+        var sl = _slots[_activeSlot];
+        if (sl is null) return;
+        int next = Math.Clamp(nextCount, 1, 6);
+        var list = sl.Sockets.ToList();
+        if (next < list.Count)
+        {
+            int dropped = list.Skip(next).Count(s => s is not null);
+            if (dropped > 0)
+            {
+                _shrinkUndo = (_activeSlot, sl.MaxSockets, sl.Sockets, dropped);
+                _feedbackCallback($"槽位 {_activeSlot + 1} 缩减为 {next} 孔，已移除 {dropped} 枚已装入强化。", false);
+            }
+            else
+            {
+                _shrinkUndo = null;
+            }
+            list.RemoveRange(next, list.Count - next);
+        }
+        else
+        {
+            _shrinkUndo = null;
+            while (list.Count < next) list.Add(null);
+        }
+        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, next, [.. list]);
+        if (_targetSocket is { } ts && ts >= next) _targetSocket = null;
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void UndoSocketShrink()
+    {
+        if (_shrinkUndo is not { } undo) return;
+        if (_slots[undo.SlotIndex] is { } sl)
+        {
+            _slots[undo.SlotIndex] = new BuildSlotConfig(sl.ItemKey, undo.PrevMax, undo.PrevSockets);
+            _activeSlot = undo.SlotIndex;
+        }
+        _shrinkUndo = null;
+        _feedbackCallback("已恢复缩减前的镶孔配置。", false);
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void TargetSocket(int idx)
+    {
+        var sl = _slots[_activeSlot];
+        if (sl is null || idx < 0 || idx >= sl.Sockets.Length) return;
+        _targetSocket = _targetSocket == idx ? null : idx;
+        LibraryMode = "affix";
+        if (_targetSocket.HasValue && !IsWideLayout) CompactPane = "library";
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void SocketAffix(string? affixId)
+    {
+        var sl = _slots[_activeSlot];
+        if (sl is null)
+        {
+            _feedbackCallback("请先为当前槽位装备一件物品。", true);
+            return;
+        }
+        if (string.IsNullOrEmpty(affixId) || !_affixById.TryGetValue(affixId, out var item)) return;
+        int effTier = BuildWorkshopCalculator.NormalizeTier(item, PaletteTier);
+
+        var list = sl.Sockets.ToList();
+        int targetIdx;
+        if (_targetSocket is { } ts && ts >= 0 && ts < list.Count)
+        {
+            targetIdx = ts;
+        }
+        else
+        {
+            targetIdx = list.FindIndex(s => s is null);
+        }
+
+        int maxSocks = sl.MaxSockets;
+        if (targetIdx < 0)
+        {
+            if (maxSocks < 6)
+            {
+                maxSocks++;
+                list.Add(null);
+                targetIdx = list.Count - 1;
+            }
+            else
+            {
+                _feedbackCallback("当前装备 6 个镶孔已满，请先卸下已有词条。", true);
+                return;
+            }
+        }
+
+        list[targetIdx] = new BuildSocketEntry(affixId, effTier);
+        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, maxSocks, [.. list]);
+        int nextEmpty = list.FindIndex(s => s is null);
+        _targetSocket = nextEmpty >= 0 ? nextEmpty : null;
+        CompactPane = "sockets";
+        _shrinkUndo = null;
+        _feedbackCallback("", false);
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void SetSocketTier(string? param)
+    {
+        if (string.IsNullOrEmpty(param)) return;
+        string[] parts = param.Split(':');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int idx) || !int.TryParse(parts[1], out int tier)) return;
+        var sl = _slots[_activeSlot];
+        if (sl is null || idx < 0 || idx >= sl.Sockets.Length || sl.Sockets[idx] is not { } sock) return;
+        if (!_affixById.TryGetValue(sock.AffixId, out var affix)) return;
+        if (!BuildWorkshopCalculator.IsTierAllowed(affix, tier)) return;
+        var list = sl.Sockets.ToList();
+        list[idx] = sock with { Tier = tier };
+        _slots[_activeSlot] = sl with { Sockets = [.. list] };
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void MoveSocketUp(int idx) => SwapSocket(idx, idx - 1);
+
+    [RelayCommand]
+    public void MoveSocketDown(int idx) => SwapSocket(idx, idx + 1);
+
+    private void SwapSocket(int from, int to)
+    {
+        var sl = _slots[_activeSlot];
+        if (sl is null || from < 0 || to < 0 || from >= sl.Sockets.Length || to >= sl.Sockets.Length || from == to) return;
+        var list = sl.Sockets.ToList();
+        (list[from], list[to]) = (list[to], list[from]);
+        _slots[_activeSlot] = sl with { Sockets = [.. list] };
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void CopySocket(int idx)
+    {
+        var sl = _slots[_activeSlot];
+        if (sl is null || idx < 0 || idx >= sl.Sockets.Length || sl.Sockets[idx] is not { } sock) return;
+        var list = sl.Sockets.ToList();
+        int empty = list.FindIndex(s => s is null);
+        int maxSocks = sl.MaxSockets;
+        if (empty < 0)
+        {
+            if (maxSocks >= 6) { _feedbackCallback("当前装备 6 个镶孔已满。", true); return; }
+            maxSocks++;
+            list.Add(sock);
+        }
+        else
+        {
+            list[empty] = sock;
+        }
+        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, maxSocks, [.. list]);
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void ClearSocket(int idx)
+    {
+        var sl = _slots[_activeSlot];
+        if (sl is null || idx < 0 || idx >= sl.Sockets.Length) return;
+        var list = sl.Sockets.ToList();
+        list[idx] = null;
+        _slots[_activeSlot] = sl with { Sockets = [.. list] };
+        _targetSocket = idx;
+        RecalculateAll();
+    }
+
+    [RelayCommand]
+    public void LoadShowcase()
+    {
+        var (hero, loadout) = BuildWorkshopCalculator.CreateDefaultShowcase(_pack);
+        ApplyLoadoutInternal(hero, loadout, "", null);
+        _feedbackCallback("已载入示例：两枚物品基础属性强化，由第三孔的强化增幅同时加成。", false);
+    }
+
+    [RelayCommand]
+    public void ClearWorkshop()
+    {
+        SourceOrigin=null;
+        _slots = new BuildSlotConfig?[BuildWorkshopCalculator.MaxBuildSlots];
+        _activeSlot = 0;
+        _targetSocket = null;
+        _shrinkUndo = null;
+        _linkedPlanId = null;
+        PlanName = "";
+        LibraryMode = "equip";
+        RecalculateAll();
+        _feedbackCallback("已清空 6 格装备栏。", false);
+    }
+
+    [RelayCommand]
+    public void SaveWorkshopPlan() => SaveCurrent(false);
+
+    [RelayCommand]
+    public void SaveAndUseWorkshopPlan() => SaveCurrent(true);
+
+    private void SaveCurrent(bool useImmediately)
+    {
+        if (_saveCallback(SelectedHero.Hero, CurrentLoadout, PlanName, _linkedPlanId, useImmediately) is { } saved)
+        {
+            _linkedPlanId = saved.Id;
+            PlanName = saved.Name;
+        }
+    }
+
+    // ==================== BUILD SHARE ====================
+
+    [RelayCommand]
+    public void OpenShare()
+    {
+        OnPropertyChanged(nameof(HasSourceReport));
+        var loadout = CurrentLoadout;
+        var totals = BuildWorkshopCalculator.ComputeBuildTotals(_pack, SelectedHero.Hero, loadout);
+        ShareTitle = string.IsNullOrWhiteSpace(PlanName) ? SelectedHero.Name : $"{SelectedHero.Name} · {PlanName.Trim()}";
+        ShareSubtitle = $"{loadout.Level} 级 · {SelectedHero.Hero.PrimaryAttr} · {SelectedHero.Hero.AttackType} · {totals.TotalGold:N0} 金";
+        SharePortrait = SelectedHero.Portrait;
+        ShareCode = BuildShareCodec.PackBuildCode(_pack, SelectedHero.Hero, loadout);
+        ShareLink = $"{BuildShareCodec.GuideUrl}#view=builder&b={ShareCode}";
+        ShareStatus = "";
+        IsImportOpen = false;
+        IsShareOpen = true;
+        RefreshSharePreview();
+    }
+
+    public void OpenShareForPlan(BuildPlan plan)
+    {
+        LoadFromPlan(plan);
+        OpenShare();
+    }
+
+    [RelayCommand]
+    public void CloseShare()
+    {
+        IsShareOpen = false;
+        DisposeShareResources();
+    }
+
+    [RelayCommand]
+    private void PrevSharePage()
+    {
+        if (SharePageIndex > 0) { SharePageIndex--; RenderCurrentSharePage(); }
+    }
+
+    [RelayCommand]
+    private void NextSharePage()
+    {
+        if (SharePageIndex + 1 < SharePageCount) { SharePageIndex++; RenderCurrentSharePage(); }
+    }
+
+    private void RefreshSharePreview()
+    {
+        DisposeShareResources();
+        _shareDocument = CreateShareDocument();
+        SharePageCount = _shareDocument.PageCount;
+        SharePageIndex = 0;
+        OnPropertyChanged(nameof(HasMultipleSharePages));
+        OnPropertyChanged(nameof(SharePageCaption));
+        RenderCurrentSharePage();
+    }
+
+    private void RenderCurrentSharePage()
+    {
+        SharePreviewBitmap?.Dispose();
+        SharePreviewBitmap = null;
+        if (_shareDocument is null || _shareDocument.PageCount == 0) return;
+        byte[] bytes = _shareDocument.Render(SharePageIndex, webp: false);
+        CurrentPreviewPng = bytes;
+        using var ms = new MemoryStream(bytes, writable: false);
+        SharePreviewBitmap = new Bitmap(ms);
+        OnPropertyChanged(nameof(SharePageCaption));
+    }
+
+    public byte[]? RenderCurrentShareImage(bool? overrideWebp = null)
+    {
+        if (_shareDocument is null) return null;
+        return _shareDocument.Render(SharePageIndex, overrideWebp ?? ShareUseWebp);
+    }
+    internal BuildImageDocument CreateShareDocument() => new(_pack, _icons, SelectedHero.Hero, CurrentLoadout, PlanName);
+
+    // ==================== BUILD IMPORT ====================
+
+    [RelayCommand]
+    public void OpenImport()
+    {
+        if (IsShareOpen) CloseShare();
+        ImportError = "";
+        HasImportPreview = false;
+        _decodedImport = null;
+        IsImportOpen = true;
+    }
+
+    [RelayCommand]
+    public void CloseImport()
+    {
+        IsImportOpen = false;
+        ImportError = "";
+        HasImportPreview = false;
+        _decodedImport = null;
+    }
+
+    [RelayCommand]
+    public void ParseImport()
+    {
+        ImportError = "";
+        HasImportPreview = false;
+        _decodedImport = null;
+
+        if (!BuildShareCodec.TryUnpackBuildLink(ImportInputText, _pack, out var decoded, out string err) || decoded is null)
+        {
+            ImportError = err;
+            return;
+        }
+
+        _decodedImport = decoded;
+        var totals = BuildWorkshopCalculator.ComputeBuildTotals(_pack, decoded.Hero, decoded.Loadout);
+        int eqCount = decoded.Loadout.Slots.Count(s => s is not null);
+        ImportPreviewTitle = $"{decoded.Hero.Name} · {decoded.Loadout.Level} 级";
+        ImportPreviewSubtitle = $"{decoded.Hero.PrimaryAttr} · {decoded.Hero.AttackType} · {eqCount} / 6 格 · {totals.TotalGold:N0} 金";
+        ImportPreviewPortrait = _icons?.GetIcon(decoded.Hero.IconKey);
+        ImportRevisionNotice = decoded.RevisionMismatch
+            ? $"此方案来自其他图鉴版本（{decoded.Revision}），面板将按当前版本计算。"
+            : "";
+
+        var lines = new List<string>();
+        for (int i = 0; i < decoded.Loadout.Slots.Length; i++)
+        {
+            var sl = decoded.Loadout.Slots[i];
+            if (sl is null || !_equipByKey.TryGetValue(sl.ItemKey, out var eq)) continue;
+            var affNames = sl.Sockets
+                .Where(s => s is not null)
+                .Select(s =>
+                {
+                    var wa = _affixById.GetValueOrDefault(s!.AffixId);
+                    string n = wa is null ? s.AffixId : (string.IsNullOrEmpty(wa.Target) ? wa.Name : $"{wa.Target}·{wa.Name}");
+                    return $"{n}({BuildWorkshopCalculator.GetRarity(wa, s.Tier).Label})";
+                });
+            string tail = string.Join("、", affNames);
+            lines.Add($"槽 {i + 1} · {eq.Name}{(tail.Length > 0 ? " — " + tail : "（空孔）")}");
+        }
+        if (lines.Count == 0) lines.Add("（空装备栏）");
+        ImportPreviewSlots = lines;
+        HasImportPreview = true;
+    }
+
+    [RelayCommand]
+    public void ApplyImportedToWorkshop()
+    {
+        if (_decodedImport is null) return;
+        ApplyLoadoutInternal(_decodedImport.Hero, _decodedImport.Loadout, $"{_decodedImport.Hero.Name} 分享方案", null);
+        IsImportOpen = false;
+        _decodedImport = null;
+        _feedbackCallback("已载入分享方案到 6 格工坊，原有方案库未改动。", false);
+    }
+
+    [RelayCommand]
+    public void SaveImportedToLibrary()
+    {
+        if (_decodedImport is null) return;
+        var decoded = _decodedImport;
+        var previousOrigin=SourceOrigin;
+        try
+        {
+            SourceOrigin=null;
+            if (_saveCallback(decoded.Hero, decoded.Loadout, $"{decoded.Hero.Name} 分享方案", null, false) is not null)
+                CloseImport();
+        }
+        finally { SourceOrigin=previousOrigin; }
+    }
+
+    // ==================== RECALCULATE ====================
+
+    private void RecalculateAll()
+    {
+        var hero = SelectedHero.Hero;
+        var loadout = CurrentLoadout;
+        var totals = BuildWorkshopCalculator.ComputeBuildTotals(_pack, hero, loadout);
+        var v = BuildWorkshopCalculator.ComputeHeroPanelValues(hero, loadout.Level, totals);
+        var bs = hero.BaseStats;
+
+        HeroPortrait = SelectedHero.Portrait;
+        TotalGoldText = $"{totals.TotalGold:N0} 金";
+        int eqCount = _slots.Count(s => s is not null);
+        EquippedCountText = $"{eqCount} / 6";
+        HeroMetaText = $"{hero.PrimaryAttr} · {hero.AttackType} · {TotalGoldText}";
+
+        HpText = v.Hp.ToString("N0", CultureInfo.InvariantCulture);
+        HpRegenText = $"+{BuildWorkshopCalculator.GearNumber(v.HpRegen)}/秒";
+        MpText = v.Mp.ToString("N0", CultureInfo.InvariantCulture);
+        MpRegenText = $"+{BuildWorkshopCalculator.GearNumber(v.MpRegen)}/秒";
+
+        StrText = BuildWorkshopCalculator.GearNumber(v.Str);
+        StrGainText = bs is not null ? $"+{BuildWorkshopCalculator.GearNumber(bs.StrGain)}/级" : "";
+        IsStrPrimary = bs?.Primary is "str" or "all";
+
+        AgiText = BuildWorkshopCalculator.GearNumber(v.Agi);
+        AgiGainText = bs is not null ? $"+{BuildWorkshopCalculator.GearNumber(bs.AgiGain)}/级" : "";
+        IsAgiPrimary = bs?.Primary is "agi" or "all";
+
+        IntText = BuildWorkshopCalculator.GearNumber(v.Int);
+        IntGainText = bs is not null ? $"+{BuildWorkshopCalculator.GearNumber(bs.IntGain)}/级" : "";
+        IsIntPrimary = bs?.Primary is "int" or "all";
+
+        AttackText = v.AttackText;
+        ArmorText = BuildWorkshopCalculator.GearNumber(v.Armor);
+        SpeedText = v.Speed.ToString(CultureInfo.InvariantCulture);
+        MoveText = v.Move.ToString(CultureInfo.InvariantCulture);
+        AttackCadenceText = $"{v.AttackRate:0.00} 次/秒 · {v.Interval:0.00} 秒/次";
+        EquipmentCdrSummary = totals.EquipmentCdrSummary;
+
+        GearLedgerRows = totals.OrderedStatTotals.Select(e =>
+        {
+            string unit = e.IsPct ? "%" : "";
+            string sumText = e.Applied ? BuildWorkshopCalculator.SignedGear(e.Sum, unit) : "未计入";
+            var srcs = e.Sources.Select(s => new HeroStatSourceDisplay(BuildWorkshopCalculator.FormatSourceLine(s, e, false), !string.IsNullOrEmpty(s.Reason))).ToArray();
+            return new WorkshopGearLedgerRow(e.Label, sumText, e.Applied, srcs);
+        }).ToArray();
+
+        StatSheetGroups = BuildWorkshopCalculator.BuildHeroDetailSheet(hero, loadout.Level, totals);
+        OtherEffects = totals.OtherEffects;
+
+        // 6-slot tiles
+        var tiles = new WorkshopSlotTile[BuildWorkshopCalculator.MaxBuildSlots];
+        for (int i = 0; i < BuildWorkshopCalculator.MaxBuildSlots; i++)
+        {
+            var sl = _slots[i];
+            if (sl is null || !_equipByKey.TryGetValue(sl.ItemKey, out var eq))
+            {
+                tiles[i] = new WorkshopSlotTile(i, $"{i + 1}", i == _activeSlot, true, "", "空槽", null, []);
+                continue;
+            }
+            var pips = new List<WorkshopPipDisplay>(sl.Sockets.Length);
+            foreach (var sock in sl.Sockets)
+            {
+                if (sock is null)
+                {
+                    pips.Add(new("empty", BrushEmptyPip));
+                }
+                else
+                {
+                    var rar = BuildWorkshopCalculator.GetRarity(_affixById.GetValueOrDefault(sock.AffixId), sock.Tier);
+                    pips.Add(new(rar.Key, RarityBrush(rar.Key)));
+                }
+            }
+            tiles[i] = new WorkshopSlotTile(i, $"{i + 1}", i == _activeSlot, false, eq.Key, eq.Name, _icons?.GetIcon(eq.IconKey), pips);
+        }
+        SlotTiles = tiles;
+
+        // Active slot editor + live tooltip
+        var active = _slots[_activeSlot];
+        if (active is not null && _equipByKey.TryGetValue(active.ItemKey, out var activeEq))
+        {
+            HasActiveItem = true;
+            ActiveSlotHeading = $"槽位 {_activeSlot + 1} · {activeEq.Name}";
+            ActiveItemIcon = _icons?.GetIcon(activeEq.IconKey);
+            ActiveItemCostText = activeEq.FormatCost();
+
+            var calc = BuildWorkshopCalculator.ComputeSlotCalc(active);
+            var boostParts = new List<string>();
+            if (calc.TotalStatPct > 0) boostParts.Add($"属性/被动 +{BuildWorkshopCalculator.GearNumber(calc.TotalStatPct)}%");
+            if (calc.TotalActivePct > 0) boostParts.Add($"主动 +{BuildWorkshopCalculator.GearNumber(calc.TotalActivePct)}%");
+            if (calc.ExtraCharges > 0) boostParts.Add($"额外充能 +{calc.ExtraCharges}");
+            ActiveBoostSummary = string.Join(" · ", boostParts);
+
+            SocketCountChips = Enumerable.Range(1, 6).Select(n => new WorkshopCountChip(n, active.MaxSockets == n)).ToArray();
+
+            var sockRows = new List<WorkshopSocketRow>(active.Sockets.Length);
+            for (int k = 0; k < active.Sockets.Length; k++)
+            {
+                var sock = active.Sockets[k];
+                if (sock is null || !_affixById.TryGetValue(sock.AffixId, out var wa))
+                {
+                    sockRows.Add(new WorkshopSocketRow(k, $"孔 {k + 1}", true, _targetSocket == k, "", "空镶孔（点击锁定后选择词条装入）",
+                        "", null, "empty", "空孔", BrushEmptyPip, "", "", 0, false, false, false, false, false, false, false, false));
+                    continue;
+                }
+                var det = k < calc.SocketDetails.Count ? calc.SocketDetails[k] : new SocketCalcDetail(0, 1, false, 0, 0);
+                var rar = BuildWorkshopCalculator.GetRarity(wa, sock.Tier);
+                string preview = BuildWorkshopCalculator.FormatAffixPreview(wa, sock.Tier, det.AmpMult);
+                string boostBadge = det.Boosted ? $"+{Math.Round(det.AmpPct):0}% 增幅" : "";
+                bool isEld = string.Equals(wa.Category, "eldritch", StringComparison.Ordinal);
+                sockRows.Add(new WorkshopSocketRow(
+                    k, $"孔 {k + 1}", false, _targetSocket == k, wa.Id, wa.Name, wa.Target ?? "",
+                    _icons?.GetIcon(wa.IconKey), rar.Key, rar.Label, RarityBrush(rar.Key), preview, boostBadge, sock.Tier,
+                    k > 0, k + 1 < active.Sockets.Length,
+                    active.Sockets.Any(x => x is null) || active.MaxSockets < 6,
+                    isEld,
+                    BuildWorkshopCalculator.IsTierAllowed(wa, 1),
+                    BuildWorkshopCalculator.IsTierAllowed(wa, 2),
+                    BuildWorkshopCalculator.IsTierAllowed(wa, 3),
+                    BuildWorkshopCalculator.IsTierAllowed(wa, 4)));
+            }
+            ActiveSockets = sockRows;
+            LiveStats = BuildWorkshopCalculator.BuildLiveStats(activeEq, calc);
+            LiveAbilities = BuildWorkshopCalculator.BuildLiveAbilities(activeEq, calc);
+        }
+        else
+        {
+            HasActiveItem = false;
+            ActiveSlotHeading = $"槽位 {_activeSlot + 1} · 空槽";
+            ActiveItemIcon = null;
+            ActiveItemCostText = "";
+            ActiveBoostSummary = "";
+            SocketCountChips = [];
+            ActiveSockets = [];
+            LiveStats = [];
+            LiveAbilities = [];
+        }
+
+        HasShrinkUndo = _shrinkUndo is not null;
+        ShrinkUndoText = _shrinkUndo is { } u ? $"已移除槽位 {u.SlotIndex + 1} 的 {u.Dropped} 枚强化" : "";
+
+        // 6-slot totals overview groups
+        WorkshopOverviewGroupVm MapGroup(BuildOverviewGroup g) => new(
+            g.Name,
+            $"{g.Rows.Count} 条",
+            _icons?.GetIcon(g.IconKey),
+            g.Totals,
+            g.CarrierLinks.Select(c => new WorkshopOverviewCarrierVm(c.SlotIndex, $"槽{c.SlotIndex + 1} {c.Name}{(c.Count > 1 ? $" ×{c.Count}" : "")}", _icons?.GetIcon(c.IconKey))).ToArray(),
+            g.Rows);
+
+        SkillGroups = totals.SkillGroups.Select(MapGroup).ToArray();
+        SouvenirGroups = totals.SouvenirGroups.Select(MapGroup).ToArray();
+        OtherGroups = totals.OtherGroups.Select(MapGroup).ToArray();
+        EldritchRows = totals.EldritchList;
+
+        foreach (var p in new[] { nameof(HasCdrSummary), nameof(HasActiveBoostSummary), nameof(HasGearLedger), nameof(HasOtherEffects),
+            nameof(HasSkillGroups), nameof(HasSouvenirGroups), nameof(HasOtherGroups), nameof(HasEldritchRows), nameof(HasAnyOverview), nameof(QuickSummaryText) })
+            OnPropertyChanged(p);
+
+        RebuildPalette();
+        RebuildEquipPicker();
+    }
+
+    private void RebuildPalette()
+    {
+        var hero = SelectedHero.Hero;
+        var all = _pack.WebAffixes ?? [];
+        IEnumerable<WebAffixEntry> pool = AffixTab switch
+        {
+            "item_socket" => all.Where(a => a.Category == "item_socket"),
+            "hero_skill" => all.Where(a => a.Category == "hero_skill" && string.Equals(a.Hero, hero.Name, StringComparison.Ordinal)),
+            "souvenir_affix" => all.Where(a => a.Category == "souvenir_affix" && BuildWorkshopCalculator.IsHeroInSouvenirAffixPool(a, hero)),
+            "event" => all.Where(a => a.Category == "event"),
+            _ => all.Where(a => a.Category == "eldritch"),
+        };
+
+        var tokens = PaletteQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length > 0)
+        {
+            pool = pool.Where(a => tokens.All(t =>
+                a.Name.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                (a.Target?.Contains(t, StringComparison.OrdinalIgnoreCase) == true) ||
+                a.SearchKey.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                a.Description.Contains(t, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        var matched = pool.Take(_paletteLimit + 1).ToArray();
+        HasMorePaletteItems = matched.Length > _paletteLimit;
+        PaletteItems = (HasMorePaletteItems ? matched[.._paletteLimit] : matched)
+            .Select(a =>
+            {
+                int t = BuildWorkshopCalculator.NormalizeTier(a, PaletteTier);
+                string preview = BuildWorkshopCalculator.FormatAffixPreview(a, t);
+                string tag = a.Id == "is-3" ? "仅传说" : a.Id == "is-5" ? "罕见起" : a.Id == "is-4" ? "相邻孔" : a.Category == "eldritch" ? "邪异" : "";
+                return new WorkshopAffixChoice(a.Id, a.Name, a.Target ?? "", preview, tag, _icons?.GetIcon(a.IconKey));
+            }).ToArray();
+        OnPropertyChanged(nameof(NoPaletteItems));
+    }
+
+    private void RebuildEquipPicker()
+    {
+        var hero = SelectedHero.Hero;
+        var heroShopSet = new HashSet<string>(hero.ShopItems, StringComparer.Ordinal);
+        var heroAntiqueSet = new HashSet<string>(hero.Antiques, StringComparer.Ordinal);
+        foreach (var ex in hero.ExtraAntiques) heroAntiqueSet.Add(ex.Key);
+        var heroLtoSet = new HashSet<string>(hero.LtoAntiques ?? [], StringComparer.Ordinal);
+
+        IEnumerable<EquipmentEntry> pool = EquipTab switch
+        {
+            "hero_shop" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && heroShopSet.Contains(e.Key)),
+            "hero_antique" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && heroAntiqueSet.Contains(e.Key)),
+            "lto" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && (e.IsLto || heroLtoSet.Contains(e.Key))),
+            "all_shop" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && !e.IsAntique),
+            _ => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && e.IsAntique),
+        };
+
+        var tokens = EquipQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length > 0)
+        {
+            pool = pool.Where(e => tokens.All(t =>
+                e.Name.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                e.EnglishName.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                e.SearchKey.Contains(t, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        var matched = pool.OrderByDescending(e => e.Cost).ThenBy(e => e.Name, StringComparer.Ordinal).Take(_equipLimit + 1).ToArray();
+        HasMoreEquipItems = matched.Length > _equipLimit;
+        EquipItems = (HasMoreEquipItems ? matched[.._equipLimit] : matched)
+            .Select(e =>
+            {
+                string kindTag = e.AvailabilityLabel() ?? (e.IsLto ? "8折特惠" : e.IsAntique ? "古董" : "商店");
+                string statPrev = string.Join(" · ", e.Stats.Take(3).Select(s => $"{s.Label} {s.DisplayValue}"));
+                return new WorkshopEquipChoice(e.Key, e.Name, e.FormatCost(), kindTag, statPrev, _icons?.GetIcon(e.IconKey));
+            }).ToArray();
+        OnPropertyChanged(nameof(NoEquipItems));
+    }
+
+    private static IBrush RarityBrush(string key) => key switch
+    {
+        "uncommon" => BrushUncommon,
+        "rare" => BrushRare,
+        "legendary" => BrushLegendary,
+        "eldritch" => BrushEldritch,
+        "common" => BrushCommon,
+        _ => BrushEmptyPip,
+    };
+
+    private void DisposeShareResources()
+    {
+        CurrentPreviewPng = null;
+        SharePreviewBitmap?.Dispose();
+        SharePreviewBitmap = null;
+        _shareDocument?.Dispose();
+        _shareDocument = null;
+    }
+
+    public void Dispose() => DisposeShareResources();
+}

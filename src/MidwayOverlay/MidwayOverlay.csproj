@@ -1,0 +1,93 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Data\Overlay.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>MidwayOverlay</AssemblyName>
+    <RootNamespace>MidwayOverlay</RootNamespace>
+    <Version>0.3.0</Version>
+    <Authors>MidwayOverlay</Authors>
+    <Description>Dota 2 迷乱奇境零注入悬浮速查工具箱（.NET 11 + Avalonia NativeAOT）</Description>
+    <!-- Steam Build 27273056。游戏资料归 Valve 所有，与 MIT 源码分开提供。 -->
+    <GuideBaseUrl Condition="'$(GuideBaseUrl)' == ''">https://dota2.tydesc.com</GuideBaseUrl>
+    <GuideRevision>198a1a91164675ed35fbba75</GuideRevision>
+    <GuideSha256>5771e5d527cfe441b22594bb0ab155ee3d2d25cd2287269a26621ee2753e067f</GuideSha256>
+    <GuideBundleDir Condition="'$(GuideBundleDir)' == '' and Exists('Data/MidwayFullPack.json.gz')">$(MSBuildProjectDirectory)/Data</GuideBundleDir>
+    <GuideBundleFile Condition="'$(GuideBundleDir)' != ''">$(GuideBundleDir)/MidwayFullPack.json.gz</GuideBundleFile>
+    <GuideBundleFile Condition="'$(GuideBundleFile)' == ''">$(BaseIntermediateOutputPath)guide/guide-bundle.$(GuideRevision).json.gz</GuideBundleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.18" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.18" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.18" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.18" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="SharpCompress" Version="0.49.1" />
+    <PackageReference Include="Snappier" Version="1.3.3" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.10" />
+    <ProjectReference Include="../MidwayOverlay.Gc/MidwayOverlay.Gc.csproj" ReferenceOutputAssembly="false" Private="false"
+                      GlobalPropertiesToRemove="PublishProfile;PublishAot;PublishDir;SelfContained;PublishSingleFile" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Condition="'$(Configuration)' == 'Release' and '$(ReleaseMetadataFile)' != ''" Include="$(ReleaseMetadataFile)" LogicalName="Release:Notes" />
+    <EmbeddedResource Include="$(GuideBundleFile)" LogicalName="Data:MidwayFullPack.json.gz" />
+    <EmbeddedResource Include="$(BaseIntermediateOutputPath)gc-$(Configuration)/MidwayOverlay.Gc.exe" LogicalName="Tool:SteamGc" />
+    <AvaloniaResource Include="Data\Overlay.ico" />
+    <InternalsVisibleTo Include="MidwayOverlay.UI.Tests" />
+    <InternalsVisibleTo Include="MidwayOverlay.Win32Smoke" />
+  </ItemGroup>
+
+  <Target Name="ResolveGuideBundle" BeforeTargets="PrepareResourceNames">
+    <Error Condition="'$(Configuration)' != 'Release' and ('$(PublishAot)' == 'true' or '$(ReleaseMetadataFile)' != '')"
+           Text="正式版必须使用 Release 配置。" />
+    <DownloadFile Condition="'$(GuideBundleDir)' == '' and !Exists('$(GuideBundleFile)') and '$(DownloadGuide)' == 'true'"
+                  SourceUrl="$(GuideBaseUrl.TrimEnd('/'))/data/guide-bundle.$(GuideRevision).json.gz"
+                  DestinationFolder="$(BaseIntermediateOutputPath)guide" />
+    <Error Condition="!Exists('$(GuideBundleFile)')"
+           Text="缺少离线图鉴。请提供 GuideBundleDir 下的 MidwayFullPack.json.gz，或在首次构建时添加 -p:DownloadGuide=true 从图鉴官网获取。" />
+    <VerifyFileHash Condition="'$(GuideBundleDir)' == ''" File="$(GuideBundleFile)" Hash="$(GuideSha256)" Algorithm="SHA256" />
+  </Target>
+
+  <!-- SteamKit2 的 protobuf 运行库仍含动态后备路径。隔离在自包含的短时进程，勿将其链接进 NativeAOT 主程序。 -->
+  <Target Name="PublishEmbeddedGc" BeforeTargets="PrepareResourceNames"
+          Inputs="../MidwayOverlay.Gc/Program.cs;../MidwayOverlay.Gc/SteamSession.cs;../MidwayOverlay.Gc/MidwayOverlay.Gc.csproj;../MidwayOverlay.Gc/obj/project.assets.json;Models/LiveCapture.cs;Models/OverlayJsonContext.cs;../../Directory.Build.props;$(MSBuildProjectFullPath)"
+          Outputs="$(BaseIntermediateOutputPath)gc-$(Configuration)/MidwayOverlay.Gc.exe">
+    <MSBuild Projects="../MidwayOverlay.Gc/MidwayOverlay.Gc.csproj" Targets="Publish"
+             RemoveProperties="PublishProfile;PublishAot;SelfContained;PublishSingleFile;TargetFramework;RuntimeIdentifier"
+             Properties="Configuration=$(Configuration);PublishDir=$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)gc-$(Configuration)/" />
+  </Target>
+
+  <Target Name="EmbedNativeDllsForSingleFileAot"
+          AfterTargets="ResolvePackageAssets"
+          BeforeTargets="BeforeCompile"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <_CandidateNativeDlls Include="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.dll'" />
+      <_CandidateNativeDlls Include="@(RuntimeTargetsCopyLocalItems)"
+                            Condition="'%(Extension)' == '.dll' and '%(RuntimeTargetsCopyLocalItems.AssetType)' == 'native'" />
+      <_DistinctNativeDlls Include="@(_CandidateNativeDlls->Distinct())" />
+      <EmbeddedResource Include="@(_DistinctNativeDlls)"
+                        LogicalName="NativeAsset:%(Filename)%(Extension)" />
+    </ItemGroup>
+    <Message Importance="High" Text="[MidwayOverlay] Embedding NativeAOT native DLLs: @(_DistinctNativeDlls->'%(Filename)%(Extension)', ', ')" />
+  </Target>
+
+  <Target Name="CleanEmbeddedGc" AfterTargets="Clean">
+    <RemoveDir Directories="$(BaseIntermediateOutputPath)gc-$(Configuration)" />
+  </Target>
+
+  <Target Name="CleanLooseFilesAfterSingleFileAotPublish"
+          AfterTargets="Publish"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <_LoosePublishFiles Include="$(PublishDir)*.dll;$(PublishDir)*.pdb" />
+    </ItemGroup>
+    <Delete Files="@(_LoosePublishFiles)" />
+  </Target>
+</Project>

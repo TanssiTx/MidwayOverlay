@@ -1,0 +1,148 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels"
+             x:Class="MidwayOverlay.Views.AugmentsView"
+             x:Name="AugmentsRoot"
+             x:DataType="vm:AugmentsViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="10,8,10,6" RowSpacing="6">
+    <!-- 搜索框与跨类命中跳转 -->
+    <StackPanel Grid.Row="0" Spacing="5">
+      <Grid>
+        <TextBox x:Name="AugmentSearchBox"
+                 Classes="search-input"
+                 Watermark="搜英雄技能强化、纪念品词条、神杖池、魔晶池、奇遇或邪异…"
+                 Text="{Binding Query, Mode=TwoWay}" />
+        <PathIcon Data="{StaticResource Icon.Search}" Width="13" Height="13"
+                  Foreground="{StaticResource Brush.Muted}"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0"
+                  IsHitTestVisible="False" />
+        <Button IsVisible="{Binding HasQuery}" Classes="quiet-btn" BorderThickness="0" Padding="4" MinHeight="20"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                Command="{Binding ClearQueryCommand}">
+          <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" />
+        </Button>
+      </Grid>
+
+      <WrapPanel IsVisible="{Binding HasAnyCrossMatches}" Orientation="Horizontal">
+        <TextBlock Text="同词跨类命中：" FontSize="11.5" Classes="muted" VerticalAlignment="Center" Margin="0,0,6,2" />
+        <Button IsVisible="{Binding HasCrossShopMatches}" Classes="quiet-btn" Padding="7,2" MinHeight="22" Margin="0,0,5,2"
+                Content="{Binding CrossShopLabel}" Command="{Binding JumpSearchToShopCommand}" />
+        <Button IsVisible="{Binding HasCrossSouvenirMatches}" Classes="quiet-btn" Padding="7,2" MinHeight="22" Margin="0,0,5,2"
+                Content="{Binding CrossSouvenirLabel}" Command="{Binding JumpSearchToSouvenirsCommand}" />
+      </WrapPanel>
+    </StackPanel>
+
+    <!-- 范围筛选 + 英雄技能快捷筛选 -->
+    <StackPanel Grid.Row="1" Spacing="5">
+      <WrapPanel Orientation="Horizontal">
+        <Button IsVisible="{Binding HasHero}" Classes="filter-pill" Classes.active="{Binding IsScopeHeroAvailable}" Margin="0,0,4,4"
+                Command="{Binding SetScopeCommand}" CommandParameter="HeroAvailable" Content="{Binding HeroScopeLabel}" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsScopeHeroSkill}" Margin="0,0,4,4"
+                Command="{Binding SetScopeCommand}" CommandParameter="HeroSkill" Content="技能强化" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsScopeSouvenirAffix}" Margin="0,0,4,4"
+                Command="{Binding SetScopeCommand}" CommandParameter="SouvenirAffix" Content="纪念品词条" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsScopeItemSocket}" Margin="0,0,4,4"
+                Command="{Binding SetScopeCommand}" CommandParameter="ItemSocket" Content="物品与镶孔" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsScopeEventEldritch}" Margin="0,0,4,4"
+                Command="{Binding SetScopeCommand}" CommandParameter="EventEldritch" Content="奇遇与邪异" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsScopeAll}" Margin="0,0,4,4"
+                Command="{Binding SetScopeCommand}" CommandParameter="All" Content="全站强化" />
+      </WrapPanel>
+
+      <ScrollViewer IsVisible="{Binding ShowSkillFilterBar}" Classes="slim-hscroll">
+        <ItemsControl ItemsSource="{Binding SkillFilterChips}" Margin="0,0,0,2">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AugmentSkillFilterChip">
+              <Button Classes="filter-pill" Classes.active="{Binding IsSelected}" Padding="7,2" MinHeight="22"
+                      Content="{Binding Label}"
+                      Command="{Binding #AugmentsRoot.((vm:AugmentsViewModel)DataContext).SelectSkillFilterCommand}"
+                      CommandParameter="{Binding SkillName}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <TextBlock Text="{Binding SummaryText}" FontSize="11.5" Classes="muted" />
+    </StackPanel>
+
+    <!-- 虚拟化强化词条列表（直接内联 T1–T4 品质数值） -->
+    <Grid Grid.Row="2">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding FilteredAugments}" Margin="0,0,2,4">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AugmentCardViewModel">
+              <Border Classes="section-card" Margin="0,0,0,6" Padding="9,7">
+                <StackPanel Spacing="5">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Border Grid.Column="0" IsVisible="{Binding HasIcon}" Width="30" Height="30" CornerRadius="3" ClipToBounds="True"
+                            BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}">
+                      <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                      <WrapPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,6,0" />
+                        <Border Classes="badge-tag" VerticalAlignment="Center" Margin="0,0,4,0">
+                          <TextBlock Text="{Binding CategoryLabel}" FontSize="10.5" Foreground="{StaticResource Brush.Ink2}" />
+                        </Border>
+                        <Border IsVisible="{Binding HasCurrentHeroRole}" Classes="badge-tag dc" VerticalAlignment="Center" Margin="0,0,4,0">
+                          <TextBlock Text="{Binding CurrentHeroRole}" FontSize="10.5" Foreground="{StaticResource Brush.DcInk}" />
+                        </Border>
+                        <Border IsVisible="{Binding HasPoolBadge}" Classes="badge-tag" Classes.success="{Binding IsPoolUnlocked}" Classes.gold="{Binding !IsPoolUnlocked}" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding PoolBadge}" FontSize="10.5" Foreground="{StaticResource Brush.Ink}" />
+                        </Border>
+                      </WrapPanel>
+                      <TextBlock IsVisible="{Binding HasTargetLabel}" Text="{Binding TargetLabel}" FontSize="11.5" Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="2" IsVisible="{Binding HasRefSouvenir}" Classes="quiet-btn" Padding="6,2" MinHeight="22" VerticalAlignment="Top"
+                            Content="查纪念品 ↗"
+                            Command="{Binding #AugmentsRoot.((vm:AugmentsViewModel)DataContext).JumpToSouvenirCommand}"
+                            CommandParameter="{Binding RefSouvenirId}" />
+                  </Grid>
+
+                  <TextBlock IsVisible="{Binding HasDescription}" Text="{Binding Description}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
+
+                  <ItemsControl IsVisible="{Binding HasProperties}" ItemsSource="{Binding Properties}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CodexPropertyRow">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5" Margin="0,2">
+                          <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Classes="rar-chip" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding T1}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
+                          </Border>
+                          <Border Grid.Column="2" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-uncommon" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding T2}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
+                          </Border>
+                          <Border Grid.Column="3" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-rare" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding T3}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
+                          </Border>
+                          <Border Grid.Column="4" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-legendary" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding T4}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
+                          </Border>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <Border IsVisible="{Binding IsFilteredEmpty}" Background="{DynamicResource Brush.Paper2}"
+              BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}"
+              Padding="16" VerticalAlignment="Center">
+        <StackPanel Spacing="6" HorizontalAlignment="Center">
+          <TextBlock Text="没有匹配的强化词条" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Text="请切换强化范围、选择其他技能或清空搜索关键词。" FontSize="12" Classes="muted" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

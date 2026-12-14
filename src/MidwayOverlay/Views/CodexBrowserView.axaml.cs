@@ -1,0 +1,94 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using MidwayOverlay.ViewModels;
+
+namespace MidwayOverlay.Views;
+
+public partial class CodexBrowserView : UserControl
+{
+    private const string OnlineGuideUrl = "https://dota2.tydesc.com/";
+    private CodexBrowserViewModel? _vm;
+
+    public CodexBrowserViewModel ViewModel => (CodexBrowserViewModel)DataContext!;
+
+    public CodexBrowserView()
+    {
+        InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_vm is not null) _vm.PropertyChanged -= OnVmPropertyChanged;
+        _vm = DataContext as CodexBrowserViewModel;
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged += OnVmPropertyChanged;
+            SyncHeroLayout(_vm.IsWideLayout);
+        }
+    }
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_vm is not null && e.PropertyName == nameof(CodexBrowserViewModel.IsWideLayout))
+            SyncHeroLayout(_vm.IsWideLayout);
+    }
+
+    private void SyncHeroLayout(bool wide)
+    {
+        if (wide)
+        {
+            HeroesSplitGrid.ColumnDefinitions = new ColumnDefinitions("236,10,*");
+            HeroesSplitGrid.RowDefinitions = new RowDefinitions("*");
+            Grid.SetRow(HeroesListColumn, 0);
+            Grid.SetColumn(HeroesListColumn, 0);
+            HeroesListScroll.MaxHeight = double.PositiveInfinity;
+            Grid.SetRow(HeroesDetailScroll, 0);
+            Grid.SetColumn(HeroesDetailScroll, 2);
+            HeroesDetailScroll.Margin = new Thickness(0);
+        }
+        else
+        {
+            HeroesSplitGrid.ColumnDefinitions = new ColumnDefinitions("*");
+            HeroesSplitGrid.RowDefinitions = new RowDefinitions("Auto,*");
+            Grid.SetRow(HeroesListColumn, 0);
+            Grid.SetColumn(HeroesListColumn, 0);
+            HeroesListScroll.MaxHeight = 160;
+            Grid.SetRow(HeroesDetailScroll, 1);
+            Grid.SetColumn(HeroesDetailScroll, 0);
+            HeroesDetailScroll.Margin = new Thickness(0, 8, 0, 0);
+        }
+    }
+
+    private void OpenOnlineGuide(object? sender, RoutedEventArgs args)
+        => LaunchHttpsUrl(OnlineGuideUrl, sender as Button, "官网完整图鉴 ↗");
+
+    private void OpenUpdateSourceLink(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Tag: string url })
+            LaunchHttpsUrl(url, sender as Button, "Valve 更新公告 ↗");
+    }
+
+    internal static void LaunchHttpsUrl(string url, Button? button = null, string defaultLabel = "")
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            if (button is not null && defaultLabel.Length > 0) button.Content = defaultLabel;
+        }
+        catch (Win32Exception ex)
+        {
+            Trace.TraceWarning($"打开外部链接失败：{ex.Message}");
+            if (button is not null)
+            {
+                button.Content = "打开失败，重试";
+                ToolTip.SetTip(button, ex.Message);
+            }
+        }
+    }
+}

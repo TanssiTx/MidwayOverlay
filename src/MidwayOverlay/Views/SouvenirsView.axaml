@@ -1,0 +1,220 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels"
+             x:Class="MidwayOverlay.Views.SouvenirsView"
+             x:Name="SouvenirsRoot"
+             x:DataType="vm:SouvenirsViewModel">
+  <Grid x:Name="SouvenirsSplitGrid" RowDefinitions="*,Auto" Margin="10,8,10,6">
+    <!-- 左侧/上部：搜索 + 池筛选 + 虚拟化列表 -->
+    <Grid x:Name="SouvenirsListColumn" Grid.Row="0" Grid.Column="0" RowDefinitions="Auto,Auto,*" RowSpacing="6">
+      <StackPanel Grid.Row="0" Spacing="5">
+        <Grid>
+          <TextBox x:Name="SouvenirSearchBox"
+                   Classes="search-input"
+                   Watermark="搜纪念品名称、拼音、效果、英雄或强化词条…"
+                   Text="{Binding Query, Mode=TwoWay}" />
+          <PathIcon Data="{StaticResource Icon.Search}" Width="13" Height="13"
+                    Foreground="{StaticResource Brush.Muted}"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="9,0,0,0"
+                    IsHitTestVisible="False" />
+          <Button IsVisible="{Binding HasQuery}" Classes="quiet-btn" BorderThickness="0" Padding="4" MinHeight="20"
+                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                  Command="{Binding ClearQueryCommand}">
+            <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" />
+          </Button>
+        </Grid>
+
+        <WrapPanel IsVisible="{Binding HasAnyCrossMatches}" Orientation="Horizontal">
+          <TextBlock Text="同词跨类命中：" FontSize="11.5" Classes="muted" VerticalAlignment="Center" Margin="0,0,6,2" />
+          <Button IsVisible="{Binding HasCrossShopMatches}" Classes="quiet-btn" Padding="7,2" MinHeight="22" Margin="0,0,5,2"
+                  Content="{Binding CrossShopLabel}" Command="{Binding JumpSearchToShopCommand}" />
+          <Button IsVisible="{Binding HasCrossAugmentMatches}" Classes="quiet-btn" Padding="7,2" MinHeight="22" Margin="0,0,5,2"
+                  Content="{Binding CrossAugmentLabel}" Command="{Binding JumpSearchToAugmentsCommand}" />
+        </WrapPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Row="1" Spacing="4">
+        <WrapPanel Orientation="Horizontal">
+          <Button IsVisible="{Binding HasHero}" Classes="filter-pill" Classes.active="{Binding IsScopeHeroPool}" Margin="0,0,4,4"
+                  Command="{Binding SetScopeCommand}" CommandParameter="HeroPool" Content="{Binding HeroScopeLabel}" />
+          <Button IsVisible="{Binding HasHero}" Classes="filter-pill" Classes.active="{Binding IsScopeMainPool}" Margin="0,0,4,4"
+                  Command="{Binding SetScopeCommand}" CommandParameter="MainPool" Content="核心池" />
+          <Button IsVisible="{Binding HasHero}" Classes="filter-pill" Classes.active="{Binding IsScopeFlexPool}" Margin="0,0,4,4"
+                  Command="{Binding SetScopeCommand}" CommandParameter="FlexPool" Content="弹性池" />
+          <Button Classes="filter-pill" Classes.active="{Binding IsScopeAll}" Margin="0,0,4,4"
+                  Command="{Binding SetScopeCommand}" CommandParameter="All" Content="全部纪念品" />
+          <Button IsVisible="{Binding !HasHero}" Classes="filter-pill" Classes.active="{Binding IsScopeExclusive}" Margin="0,0,4,4"
+                  Command="{Binding SetScopeCommand}" CommandParameter="Exclusive" Content="英雄专属" />
+          <Button IsVisible="{Binding !HasHero}" Classes="filter-pill" Classes.active="{Binding IsScopeGeneral}" Margin="0,0,4,4"
+                  Command="{Binding SetScopeCommand}" CommandParameter="General" Content="通用池" />
+        </WrapPanel>
+        <TextBlock Text="{Binding SummaryText}" FontSize="11.5" Classes="muted" />
+      </StackPanel>
+
+      <Grid Grid.Row="2">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding FilteredSouvenirs}" Margin="0,0,2,4">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SouvenirCardViewModel">
+                <Button Classes="equip-card-btn" Classes.selected="{Binding IsSelected}" Margin="0,0,0,6" Padding="8,7"
+                        Command="{Binding #SouvenirsRoot.((vm:SouvenirsViewModel)DataContext).ToggleSelectSouvenirCommand}"
+                        CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Border Grid.Column="0" Width="34" Height="34" CornerRadius="4" ClipToBounds="True"
+                            BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.DtBg}">
+                      <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                      <WrapPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,6,0" />
+                        <Border IsVisible="{Binding HasCurrentHeroRole}" Classes="badge-tag dc" VerticalAlignment="Center" Margin="0,0,4,0">
+                          <TextBlock Text="{Binding CurrentHeroRole}" FontSize="10.5" Foreground="{StaticResource Brush.DcInk}" />
+                        </Border>
+                        <Border IsVisible="{Binding IsHeroExclusive}" Classes="badge-tag gold" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding ExclusiveHero}" FontSize="10.5" Foreground="{StaticResource Brush.DtGold}" />
+                        </Border>
+                      </WrapPanel>
+                      <TextBlock Text="{Binding Description}" FontSize="11.5" Classes="muted" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+                      <TextBlock Text="{Binding AffixCountLabel}" FontSize="11" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Right" />
+                      <TextBlock Text="{Binding PoolSummary}" FontSize="10.5" Classes="muted" HorizontalAlignment="Right" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <Border IsVisible="{Binding IsFilteredEmpty}" Background="{DynamicResource Brush.Paper2}"
+                BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}"
+                Padding="16" VerticalAlignment="Center">
+          <StackPanel Spacing="6" HorizontalAlignment="Center">
+            <TextBlock Text="没有匹配的纪念品" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="请调整英雄池筛选或清空搜索关键词。" FontSize="12" Classes="muted" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- 右侧/底部：纪念品详情与关联镶嵌强化词条 -->
+    <Grid x:Name="SouvenirsDetailHost" Grid.Row="1" Grid.Column="0" IsVisible="{Binding ShowDetailPane}" Margin="0,6,0,0">
+      <Border IsVisible="{Binding !HasSelectedSouvenir}" Classes="dota-tooltip" Padding="20" VerticalAlignment="Stretch">
+        <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <PathIcon Data="{StaticResource Icon.HexEmblem}" Width="26" Height="26" Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
+          <TextBlock Text="点选左侧纪念品" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Text="查看自带效果、适用英雄池与全部可镶嵌强化词条。" FontSize="12.5" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="260" />
+        </StackPanel>
+      </Border>
+
+      <Border IsVisible="{Binding #SouvenirsRoot.((vm:SouvenirsViewModel)DataContext).HasSelectedSouvenir}" Classes="dota-tooltip"
+              DataContext="{Binding SelectedSouvenir}" x:DataType="vm:SouvenirCardViewModel">
+        <Grid RowDefinitions="Auto,*">
+          <Border Grid.Row="0" Classes="dt-header">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+              <Border Grid.Column="0" Width="44" Height="44" CornerRadius="4" ClipToBounds="True"
+                      BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1" Background="{DynamicResource Brush.Paper}">
+                <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="UniformToFill" />
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <WrapPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding Name}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,6,0" />
+                  <Border IsVisible="{Binding HasCurrentHeroRole}" Classes="badge-tag dc" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding CurrentHeroRole}" FontSize="11" Foreground="{StaticResource Brush.DcInk}" />
+                  </Border>
+                </WrapPanel>
+                <TextBlock Text="{Binding PoolSummary}" FontSize="11.5" Classes="muted" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="quiet-btn" Padding="6,2" MinHeight="22" VerticalAlignment="Top"
+                      IsVisible="{Binding !#SouvenirsRoot.((vm:SouvenirsViewModel)DataContext).IsWideLayout}"
+                      Command="{Binding #SouvenirsRoot.((vm:SouvenirsViewModel)DataContext).CloseDetailCommand}" Content="收起" />
+            </Grid>
+          </Border>
+
+          <ScrollViewer x:Name="SouvenirDetailScroll" Grid.Row="1" MaxHeight="240" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="10,8" Spacing="8">
+              <Border Classes="dt-box" Padding="9,7">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding Description}" FontSize="13" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="18" />
+                  <ItemsControl IsVisible="{Binding HasBaseAttrs}" ItemsSource="{Binding BaseAttrs}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SouvenirAttrRow">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
+                          <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="12" Classes="muted" TextWrapping="Wrap" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono" FontSize="12" Foreground="{StaticResource Brush.Ink}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <!-- 关联英雄池 -->
+              <StackPanel IsVisible="{Binding HasMainHeroes}" Spacing="4">
+                <TextBlock Text="{Binding MainHeroesHeading}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                <ItemsControl ItemsSource="{Binding MainHeroes}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="quiet-btn" Margin="0,0,4,4" Padding="6,2" MinHeight="22"
+                              Command="{Binding #SouvenirsRoot.((vm:SouvenirsViewModel)DataContext).PickHeroCommand}" CommandParameter="{Binding}"
+                              Content="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <StackPanel IsVisible="{Binding HasFlexHeroes}" Spacing="4">
+                <TextBlock Text="{Binding FlexHeroesHeading}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.DcInk}" />
+                <ItemsControl ItemsSource="{Binding FlexHeroes}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="quiet-btn" Margin="0,0,4,4" Padding="6,2" MinHeight="22"
+                              Command="{Binding #SouvenirsRoot.((vm:SouvenirsViewModel)DataContext).PickHeroCommand}" CommandParameter="{Binding}"
+                              Content="{Binding}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <!-- 关联镶嵌强化词条 -->
+              <StackPanel IsVisible="{Binding HasLinkedAffixes}" Spacing="5">
+                <TextBlock Text="{Binding AffixCountLabel}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                <ItemsControl ItemsSource="{Binding LinkedAffixes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SouvenirAffixRow">
+                      <Border Classes="section-card" Margin="0,0,0,5" Padding="8,6">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
+                          <TextBlock IsVisible="{Binding HasDescription}" Text="{Binding Description}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
+                          <ItemsControl IsVisible="{Binding HasProperties}" ItemsSource="{Binding Properties}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:CodexPropertyRow">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5" Margin="0,2">
+                                  <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                  <Border Grid.Column="1" Classes="rar-chip"><TextBlock Text="{Binding T1}" Classes="mono" FontSize="11" /></Border>
+                                  <Border Grid.Column="2" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-uncommon"><TextBlock Text="{Binding T2}" Classes="mono" FontSize="11" /></Border>
+                                  <Border Grid.Column="3" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-rare"><TextBlock Text="{Binding T3}" Classes="mono" FontSize="11" /></Border>
+                                  <Border Grid.Column="4" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-legendary"><TextBlock Text="{Binding T4}" Classes="mono" FontSize="11" /></Border>
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

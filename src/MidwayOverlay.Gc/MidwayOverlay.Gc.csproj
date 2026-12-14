@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <SelfContained>true</SelfContained>
+    <!-- 父项目只嵌入发布文件，不引用或加载此程序集。 -->
+    <ShouldBeValidatedAsExecutableReference>false</ShouldBeValidatedAsExecutableReference>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <DefineConstants>$(DefineConstants);MIDWAY_GC_HELPER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MidwayOverlay/Models/LiveCapture.cs" Link="Models/LiveCapture.cs" />
+    <Compile Include="../MidwayOverlay/Models/OverlayJsonContext.cs" Link="Models/OverlayJsonContext.cs" />
+    <PackageReference Include="SteamKit2" Version="4.0.0-Beta.2" />
+  </ItemGroup>
+</Project>

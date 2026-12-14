@@ -1,0 +1,60 @@
+<article class="overlay-manual">
+  <header>
+    <p class="manual-platform">Windows 10 / 11 · x64</p>
+    <h1>奇境工具箱使用指南</h1>
+    <p>在 Dota 2 的无边框窗口模式下，奇境工具箱可以显示装备配方和关卡提示。你也可以在赛前搭配装备、赛后查看战报。查图鉴和导入本地录像都可以离线使用。</p>
+  </header>
+  <section class="manual-start">
+    <h2>首次启动</h2>
+    <ol>
+      <li>在图鉴侧栏的<strong>工具</strong>下选择<strong>下载奇境工具箱</strong>。如果旧版仍在运行，先从 Windows 通知区域退出旧版。</li>
+      <li>将 ZIP 解压到一个文件夹，双击 <code>MidwayOverlay.exe</code>。无需另装 .NET。</li>
+      <li>进入游戏后，按 <kbd>Alt+[</kbd> 显示或收起工具箱。快捷键无响应时，可从通知区域的六边形图标重新打开窗口。</li>
+    </ol>
+  </section>
+  <section>
+    <h2>查配方，算出还差多少金</h2>
+    <div class="manual-pair">
+      <div>
+        <h3>1. 找到装备</h3>
+        <p>打开<strong>商店</strong>，输入装备名或简称，例如输入 <code>bkb</code> 查找黑皇杖。点击装备展开配方；在手动模式下，点击已有的配件即可勾选。</p>
+        <figure><img src="recipe.webp" width="345" height="113" alt="黑皇杖的装备详情，右上角是钉到挂件按钮，下方列出三件配件及价格。">
+          <figcaption>黑皇杖总价为 4,050 金，配方中列出了秘银锤、食人魔之斧和卷轴。</figcaption></figure>
+      </div>
+      <div>
+        <h3>2. 把配方留在屏幕上</h3>
+        <p>点击<strong>钉到挂件</strong>后，即使收起主窗口，仍能查看配方和差价。按 <kbd>Alt+]</kbd> 解锁并拖动挂件；再按一次锁定，鼠标点击就会穿过挂件。</p>
+        <figure><img src="widget.webp" width="284" height="139" alt="锁定的黑皇杖挂件，秘银锤已勾选，右侧显示还差 2,450 金。">
+          <figcaption>勾选价值 1,600 金的秘银锤后，挂件显示还差 2,450 金。</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2>让配件随背包更新 <small>可选</small></h2>
+    <div class="manual-split">
+      <div>
+        <ol>
+          <li>在工具箱左上角打开<strong>手动模式</strong>，选择<strong>安装 Dota 2 联动配置</strong>。</li>
+          <li>打开 Steam 库中 Dota 2 的<strong>属性 → 启动选项</strong>，在原有参数后用空格追加 <code>-gamestateintegration</code>，然后重启游戏。</li>
+        </ol>
+        <p><strong>已收到推送</strong>表示工具箱已收到游戏消息。等英雄、金币和背包信息齐全，状态会变为<strong>数据已同步</strong>，配件勾选也会随背包更新。</p>
+      </div>
+      <figure><img src="synced.webp" width="366" height="102" alt="窗口左上角显示绿色的数据已同步，英雄为水晶室女，金币为零。">
+        <figcaption>即使当前金币为零，也可以通过左上角的状态确认联动是否成功。</figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>赛前配装与赛后复盘</h2>
+    <div class="manual-split">
+      <div>
+        <h3>在 Build 工坊试配装备</h3>
+        <p>打开 <strong>Build</strong> 的六格工坊，选择英雄和等级，再选择装备位，放入装备与强化。切到<strong>数据总览</strong>查看配装后的面板，点<strong>分享 Build</strong>可生成队友能在网页图鉴打开的配装链接。</p>
+        <h3>从本地录像查看战报</h3>
+        <p>打开<strong>战报 → 查询 / 导入</strong>，选择已结束对局的本地 <code>.dem</code> 录像。导入后选择队员，再点装备查看结算时的强化。手动导入无需开启游戏联动。</p>
+      </div>
+      <figure><img src="workshop.webp" width="345" height="125" alt="六格装备栏，第一格已有装备，其余五格为空。">
+        <figcaption>工坊按装备位编辑配装。图中已使用第一格，点空槽可继续添加装备。</figcaption></figure>
+    </div>
+  </section>
+  <footer>本文插图取自工具箱的自动化界面测试，截取了各步骤涉及的窗口区域。</footer>
+</article>

@@ -1,0 +1,125 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- 由 web/src/tokens.css（OKLCH）精确换算为 sRGB Hex -->
+  <Color x:Key="Color.Paper">#F2040810</Color>
+  <Color x:Key="Color.Paper2">#F6080E18</Color>
+  <Color x:Key="Color.Paper3">#FF111721</Color>
+  <Color x:Key="Color.Paper4">#FF19212E</Color>
+  <Color x:Key="Color.Rule">#FF202731</Color>
+  <Color x:Key="Color.RuleSubtle">#FF171D26</Color>
+
+  <Color x:Key="Color.Ink">#FFEDE9E1</Color>
+  <Color x:Key="Color.Ink2">#FFCBC7BD</Color>
+  <Color x:Key="Color.Muted">#FF9CA5B1</Color>
+
+  <Color x:Key="Color.Accent">#FFEDB980</Color>
+  <Color x:Key="Color.AccentHover">#FFF4C895</Color>
+  <Color x:Key="Color.AccentSoft">#FF261C10</Color>
+  <Color x:Key="Color.AccentInk">#FF1B130A</Color>
+  <Color x:Key="Color.Focus">#FFF4BD6A</Color>
+
+  <Color x:Key="Color.DcInk">#FFD9B8FF</Color>
+  <Color x:Key="Color.DcBg">#FF1D1230</Color>
+  <Color x:Key="Color.DcBorder">#FF6B41A8</Color>
+
+  <Color x:Key="Color.Success">#FF78CCA0</Color>
+  <Color x:Key="Color.SuccessSoft">#FF0E2219</Color>
+  <Color x:Key="Color.SuccessBorder">#FF2B6F4F</Color>
+
+  <Color x:Key="Color.Danger">#FFE89088</Color>
+  <Color x:Key="Color.DangerSoft">#FF281211</Color>
+  <Color x:Key="Color.DangerBorder">#FF73322E</Color>
+
+  <!-- Dota 2 游戏内物品悬浮面板专用色板 -->
+  <Color x:Key="Color.DtBg">#F7040B11</Color>
+  <Color x:Key="Color.DtHeadBg">#FF0A151C</Color>
+  <Color x:Key="Color.DtBoxBg">#FF071319</Color>
+  <Color x:Key="Color.DtBoxHead">#FF0D1B23</Color>
+  <Color x:Key="Color.DtBorder">#FF212D35</Color>
+  <Color x:Key="Color.DtGold">#FFEEC060</Color>
+  <Color x:Key="Color.DtGoldSoft">#FF261E0D</Color>
+  <Color x:Key="Color.DtGoldBorder">#FF6E5320</Color>
+  <Color x:Key="Color.DtMana">#FF67C5EC</Color>
+  <Color x:Key="Color.DtStr">#FFE87A64</Color>
+  <Color x:Key="Color.DtAgi">#FF6FD48C</Color>
+  <Color x:Key="Color.DtInt">#FF6EC4E8</Color>
+  <Color x:Key="Color.HudBg">#E8040B11</Color>
+
+  <!-- 强化品质色板（对齐网页图鉴的稀有度色板） -->
+  <Color x:Key="Color.RarCommon">#FF7E8996</Color>
+  <Color x:Key="Color.RarCommonTint">#FF1A2029</Color>
+  <Color x:Key="Color.RarUncommon">#FF4EA870</Color>
+  <Color x:Key="Color.RarUncommonTint">#FF11241B</Color>
+  <Color x:Key="Color.RarRare">#FFB06EDB</Color>
+  <Color x:Key="Color.RarRareTint">#FF21142D</Color>
+  <Color x:Key="Color.RarLegendary">#FFE4B752</Color>
+  <Color x:Key="Color.RarLegendaryTint">#FF2A2110</Color>
+  <Color x:Key="Color.RarEldritch">#FFDB645E</Color>
+  <Color x:Key="Color.RarEldritchTint">#FF2B1314</Color>
+
+  <!-- 语义画刷 -->
+  <SolidColorBrush x:Key="Brush.Paper" Color="{StaticResource Color.Paper}" />
+  <SolidColorBrush x:Key="Brush.Paper2" Color="{StaticResource Color.Paper2}" />
+  <SolidColorBrush x:Key="Brush.Paper3" Color="{StaticResource Color.Paper3}" />
+  <SolidColorBrush x:Key="Brush.Paper4" Color="{StaticResource Color.Paper4}" />
+  <SolidColorBrush x:Key="Brush.Rule" Color="{StaticResource Color.Rule}" />
+  <SolidColorBrush x:Key="Brush.RuleSubtle" Color="{StaticResource Color.RuleSubtle}" />
+
+  <SolidColorBrush x:Key="Brush.Ink" Color="{StaticResource Color.Ink}" />
+  <SolidColorBrush x:Key="Brush.Ink2" Color="{StaticResource Color.Ink2}" />
+  <SolidColorBrush x:Key="Brush.Muted" Color="{StaticResource Color.Muted}" />
+
+  <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+  <SolidColorBrush x:Key="Brush.AccentHover" Color="{StaticResource Color.AccentHover}" />
+  <SolidColorBrush x:Key="Brush.AccentSoft" Color="{StaticResource Color.AccentSoft}" />
+  <SolidColorBrush x:Key="Brush.AccentInk" Color="{StaticResource Color.AccentInk}" />
+  <SolidColorBrush x:Key="Brush.Focus" Color="{StaticResource Color.Focus}" />
+
+  <SolidColorBrush x:Key="Brush.DcInk" Color="{StaticResource Color.DcInk}" />
+  <SolidColorBrush x:Key="Brush.DcBg" Color="{StaticResource Color.DcBg}" />
+  <SolidColorBrush x:Key="Brush.DcBorder" Color="{StaticResource Color.DcBorder}" />
+
+  <SolidColorBrush x:Key="Brush.Success" Color="{StaticResource Color.Success}" />
+  <SolidColorBrush x:Key="Brush.SuccessSoft" Color="{StaticResource Color.SuccessSoft}" />
+  <SolidColorBrush x:Key="Brush.SuccessBorder" Color="{StaticResource Color.SuccessBorder}" />
+
+  <SolidColorBrush x:Key="Brush.Danger" Color="{StaticResource Color.Danger}" />
+  <SolidColorBrush x:Key="Brush.DangerSoft" Color="{StaticResource Color.DangerSoft}" />
+  <SolidColorBrush x:Key="Brush.DangerBorder" Color="{StaticResource Color.DangerBorder}" />
+
+  <SolidColorBrush x:Key="Brush.DtBg" Color="{StaticResource Color.DtBg}" />
+  <SolidColorBrush x:Key="Brush.DtHeadBg" Color="{StaticResource Color.DtHeadBg}" />
+  <SolidColorBrush x:Key="Brush.DtBoxBg" Color="{StaticResource Color.DtBoxBg}" />
+  <SolidColorBrush x:Key="Brush.DtBoxHead" Color="{StaticResource Color.DtBoxHead}" />
+  <SolidColorBrush x:Key="Brush.DtBorder" Color="{StaticResource Color.DtBorder}" />
+  <SolidColorBrush x:Key="Brush.DtGold" Color="{StaticResource Color.DtGold}" />
+  <SolidColorBrush x:Key="Brush.DtGoldSoft" Color="{StaticResource Color.DtGoldSoft}" />
+  <SolidColorBrush x:Key="Brush.DtGoldBorder" Color="{StaticResource Color.DtGoldBorder}" />
+  <SolidColorBrush x:Key="Brush.DtMana" Color="{StaticResource Color.DtMana}" />
+  <SolidColorBrush x:Key="Brush.HudBg" Color="{StaticResource Color.HudBg}" />
+
+  <SolidColorBrush x:Key="Brush.RarCommon" Color="{StaticResource Color.RarCommon}" />
+  <SolidColorBrush x:Key="Brush.RarCommonTint" Color="{StaticResource Color.RarCommonTint}" />
+  <SolidColorBrush x:Key="Brush.RarUncommon" Color="{StaticResource Color.RarUncommon}" />
+  <SolidColorBrush x:Key="Brush.RarUncommonTint" Color="{StaticResource Color.RarUncommonTint}" />
+  <SolidColorBrush x:Key="Brush.RarRare" Color="{StaticResource Color.RarRare}" />
+  <SolidColorBrush x:Key="Brush.RarRareTint" Color="{StaticResource Color.RarRareTint}" />
+  <SolidColorBrush x:Key="Brush.RarLegendary" Color="{StaticResource Color.RarLegendary}" />
+  <SolidColorBrush x:Key="Brush.RarLegendaryTint" Color="{StaticResource Color.RarLegendaryTint}" />
+  <SolidColorBrush x:Key="Brush.RarEldritch" Color="{StaticResource Color.RarEldritch}" />
+  <SolidColorBrush x:Key="Brush.RarEldritchTint" Color="{StaticResource Color.RarEldritchTint}" />
+
+  <!-- 字体与尺寸语义 -->
+  <FontFamily x:Key="Font.Body">Microsoft YaHei UI, PingFang SC, Inter, Segoe UI, sans-serif</FontFamily>
+  <FontFamily x:Key="Font.Mono">Cascadia Mono, JetBrains Mono, Consolas, monospace</FontFamily>
+  <x:Double x:Key="ControlContentThemeFontSize">15</x:Double>
+  <x:Double x:Key="ToolTipContentThemeFontSize">13</x:Double>
+
+  <CornerRadius x:Key="Radius.Shell">8</CornerRadius>
+  <CornerRadius x:Key="Radius.Card">6</CornerRadius>
+  <CornerRadius x:Key="Radius.Chip">4</CornerRadius>
+  <CornerRadius x:Key="Radius.Pill">999</CornerRadius>
+
+  <BoxShadows x:Key="Shadow.Shell">inset 0 1 0 0 #16FFFFFF, 0 18 38 -10 #CC020408</BoxShadows>
+  <BoxShadows x:Key="Shadow.Hud">inset 0 1 0 0 #14FFFFFF, 0 10 24 -6 #BB020408</BoxShadows>
+</ResourceDictionary>

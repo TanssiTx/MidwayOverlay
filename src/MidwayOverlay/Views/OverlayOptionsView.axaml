@@ -1,0 +1,245 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels"
+             x:Class="MidwayOverlay.Views.OverlayOptionsView" x:Name="OptionsRoot"
+             x:DataType="vm:OverlayOptionsViewModel">
+  <UserControl.Styles>
+    <Style Selector="ComboBox">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Paper2}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}" />
+      <Setter Property="MaxDropDownHeight" Value="210" />
+    </Style>
+    <Style Selector="TextBlock.feedback">
+      <Setter Property="Foreground" Value="{StaticResource Brush.Ink2}" />
+    </Style>
+    <Style Selector="TextBlock.feedback.error">
+      <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Border#NormalRectangle">
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Path#CheckGlyph">
+      <Setter Property="Fill" Value="{DynamicResource Brush.AccentInk}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <StackPanel Orientation="Horizontal" Margin="14,10,14,0" Spacing="6">
+      <Button Classes="filter-pill" Classes.active="{Binding IsKeys}" Content="快捷键" Command="{Binding SelectSectionCommand}" CommandParameter="Keys" />
+      <Button x:Name="WindowSettingsButton" Classes="filter-pill" Classes.active="{Binding IsWindows}" Content="窗口" Command="{Binding SelectSectionCommand}" CommandParameter="Windows" />
+      <Button x:Name="AppearanceButton" Classes="filter-pill" Classes.active="{Binding IsAppearance}" Content="外观" Command="{Binding SelectSectionCommand}" CommandParameter="Appearance" />
+      <Button x:Name="CaptureOptionsButton" Classes="filter-pill" Classes.active="{Binding IsCapture}" Content="采集" Command="{Binding SelectSectionCommand}" CommandParameter="Capture" />
+      <Button Classes="filter-pill" Classes.active="{Binding IsUpdates}" Content="更新" Command="{Binding SelectSectionCommand}" CommandParameter="Updates"/>
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="14,12,14,10" Spacing="16">
+        <StackPanel IsVisible="{Binding IsUpdates}" Spacing="12">
+          <TextBlock Text="版本与更新" FontSize="19" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Updates.CurrentTag, StringFormat='当前版本 · {0}'}" Foreground="{DynamicResource Brush.Accent}"/>
+          <WrapPanel IsEnabled="{Binding !Updates.Busy}">
+            <Button Classes="primary-btn" Content="检查更新" Command="{Binding Updates.CheckCommand}"/>
+            <Button Classes="quiet-btn" Margin="6,0,0,0" Content="本版日志" Command="{Binding Updates.ShowCurrentCommand}"/>
+          </WrapPanel>
+          <Button Classes="quiet-btn" HorizontalAlignment="Left" Content="查看新版本" IsVisible="{Binding Updates.HasUpdate}" Command="{Binding Updates.ShowNewCommand}"/>
+          <Button Classes="quiet-btn" HorizontalAlignment="Left" IsVisible="{Binding Updates.Published}" Command="{Binding Updates.ToggleAutoCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="启动时检查更新"/><TextBlock Text="已开启" IsVisible="{Binding Updates.AutoCheck}"/><TextBlock Text="已关闭" IsVisible="{Binding !Updates.AutoCheck}"/></StackPanel>
+          </Button>
+          <TextBlock Text="{Binding Updates.Status}" TextWrapping="Wrap"/>
+          <Button Classes="quiet-btn" HorizontalAlignment="Left" Content="GitHub 发行页 ↗" Command="{Binding Updates.OpenReleasesCommand}"/>
+          <Border Classes="dota-tooltip" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="图鉴资料同步" FontSize="16" FontWeight="SemiBold"/>
+              <TextBlock Text="Dota 2 游戏资料归 Valve Corporation 所有。本工具为非官方项目。" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Muted}"/>
+              <TextBlock Text="{Binding GuideDataVersionText}" Classes="mono" FontSize="12.5" Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding GuideSyncStatus}" TextWrapping="Wrap"/>
+              <WrapPanel IsEnabled="{Binding !GuideSyncBusy}">
+                <Button Classes="quiet-btn" Content="检查资料更新" Command="{Binding CheckGuideSyncCommand}"/>
+                <Button Classes="quiet-btn" Margin="6,0,0,0" Command="{Binding ToggleGuideAutoSyncCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="自动同步线上资料"/>
+                    <TextBlock Text="已开启" IsVisible="{Binding GuideAutoSync}"/>
+                    <TextBlock Text="已关闭" IsVisible="{Binding !GuideAutoSync}"/>
+                  </StackPanel>
+                </Button>
+                <Button Classes="primary-btn" Margin="6,0,0,0" IsVisible="{Binding HasPendingGuideRestart}"
+                        Content="重启以更新" Command="{Binding RestartForGuideUpdateCommand}"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="dota-tooltip" Padding="12" IsVisible="{Binding UsesLocalArt}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="本机游戏图片" FontSize="16" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding ArtStatus}" TextWrapping="Wrap"/>
+              <WrapPanel IsEnabled="{Binding !ArtBusy}">
+                <Button Classes="quiet-btn" Content="选择 Dota 2 目录" Click="PickArtFolder"/>
+                <Button Classes="quiet-btn" Margin="6,0,0,0" Content="重新读取" Command="{Binding RetryArtCommand}"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel Spacing="9" IsVisible="{Binding IsKeys}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="快捷键绑定" FontSize="17" FontWeight="SemiBold" />
+          </Grid>
+          <Border Classes="dota-tooltip" Padding="10,9">
+            <ItemsControl ItemsSource="{Binding Bindings}" MaxWidth="620" HorizontalAlignment="Stretch">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ShortcutBindingViewModel">
+                  <Grid ColumnDefinitions="1.13*,24,*" RowDefinitions="Auto,Auto" Margin="0,3,0,8">
+                    <Grid Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                      <Button Grid.Column="1" Name="RecordButton" Classes="quiet-btn" HorizontalAlignment="Right"
+                              AutomationProperties.Name="{Binding RecordName}" Content="{Binding RecordLabel}" LostFocus="RecordLostFocus"
+                              Command="{Binding #OptionsRoot.((vm:OverlayOptionsViewModel)DataContext).RecordCommand}" CommandParameter="{Binding Id}"/>
+                    </Grid>
+                    <ComboBox Grid.Row="1" Name="ModifierBox" Margin="0,4,0,0" AutomationProperties.Name="{Binding ModifierName}"
+                              ItemsSource="{Binding Modifiers}" SelectedItem="{Binding Modifier, Mode=TwoWay}"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="+" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <ComboBox Grid.Row="1" Grid.Column="2" Name="KeyBox" Margin="0,4,0,0" AutomationProperties.Name="{Binding KeyName}"
+                              ItemsSource="{Binding Keys}" SelectedItem="{Binding Key, Mode=TwoWay}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+          <CheckBox x:Name="SlashSearchBox" Content="用 / 搜索装备" IsChecked="{Binding EnableSlashSearch, Mode=TwoWay}" FontSize="14" />
+          <TextBlock Text="全屏键只在宽屏窗口可见、且游戏或工具箱在前台时生效。双击标题栏可最大化窗口，保留任务栏。" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Spacing="9" IsVisible="{Binding IsWindows}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="默认窗口尺寸" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold" />
+            <Button Grid.Column="1" Classes="quiet-btn" Content="使用当前尺寸" Command="{Binding UseCurrentSizesCommand}" />
+          </Grid>
+          <TextBlock Text="填入宽度和高度（DIP）。拖动窗口边缘可临时调整，不会改变默认值。" Classes="muted" FontSize="13" TextWrapping="Wrap" />
+          <Border Classes="dota-tooltip" Padding="10,9">
+            <Grid ColumnDefinitions="Auto,*,18,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+              <TextBlock Grid.Column="1" Text="宽度" Classes="muted" FontSize="13" />
+              <TextBlock Grid.Column="3" Text="高度" Classes="muted" FontSize="13" />
+              <TextBlock Grid.Row="1" Text="抽屉" Margin="0,0,12,0" VerticalAlignment="Center" />
+              <TextBox x:Name="DrawerWidthBox" Grid.Row="1" Grid.Column="1" Margin="0,4" AutomationProperties.Name="抽屉默认宽度" Text="{Binding DrawerWidth, Mode=TwoWay}" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Text="×" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <TextBox x:Name="DrawerHeightBox" Grid.Row="1" Grid.Column="3" Margin="0,4" IsVisible="{Binding !AutoDrawerHeight}" AutomationProperties.Name="抽屉默认高度" Text="{Binding DrawerHeight, Mode=TwoWay}" />
+              <TextBlock Grid.Row="1" Grid.Column="3" IsVisible="{Binding AutoDrawerHeight}" Text="工作区 3/4" Classes="muted" VerticalAlignment="Center" />
+              <CheckBox x:Name="AutoDrawerHeightBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,0,0,4" Content="抽屉自动高度（屏幕工作区 3/4）" IsChecked="{Binding AutoDrawerHeight, Mode=TwoWay}" />
+              <TextBlock Grid.Row="3" Text="挂件" VerticalAlignment="Center" />
+              <TextBox x:Name="HudWidthBox" Grid.Row="3" Grid.Column="1" Margin="0,3" AutomationProperties.Name="挂件默认宽度" Text="{Binding HudWidth, Mode=TwoWay}" />
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="×" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <TextBox x:Name="HudHeightBox" Grid.Row="3" Grid.Column="3" Margin="0,3" IsVisible="{Binding !AutoHudHeight}" AutomationProperties.Name="挂件默认高度" Text="{Binding HudHeight, Mode=TwoWay}" />
+              <TextBlock Grid.Row="3" Grid.Column="3" IsVisible="{Binding AutoHudHeight}" Text="随内容调整" Classes="muted" VerticalAlignment="Center" />
+              <CheckBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Content="挂件自动高度" IsChecked="{Binding AutoHudHeight, Mode=TwoWay}" />
+            </Grid>
+          </Border>
+          <Border Classes="dota-tooltip" Padding="11,10">
+            <StackPanel Spacing="11">
+              <TextBlock Text="紧凑模式的自动停靠" FontSize="13.5"/>
+              <WrapPanel>
+                <Button Classes="quiet-btn" Classes.active="{Binding DockManual}" Content="不自动移动" Command="{Binding SelectDockCommand}" CommandParameter="Manual"/>
+                <Button x:Name="DockLeftButton" Classes="quiet-btn" Classes.active="{Binding DockLeft}" Margin="5,0,0,0" Content="游戏左上角"
+                        IsEnabled="{Binding IsGsiLaunchAvailable}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding GsiDockTooltip}"
+                        Command="{Binding SelectDockCommand}" CommandParameter="TopLeft"/>
+              </WrapPanel>
+              <TextBlock IsVisible="{Binding ShowGsiUnavailableHint}" Text="{Binding GsiUnavailableReason}" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel Spacing="9" IsVisible="{Binding IsCapture}">
+          <TextBlock Text="赛后战报" FontSize="17" FontWeight="SemiBold"/>
+          <Border Classes="dota-tooltip" Padding="11,10">
+            <StackPanel Spacing="8">
+              <ToggleSwitch x:Name="AutoCaptureSwitch" HorizontalAlignment="Left"
+                            IsEnabled="{Binding CanChangeCapture}"
+                            ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding AutoCaptureTooltip}"
+                            OnContent="自动采集游戏缓存结果(beta)" OffContent="自动采集游戏缓存结果(beta)" IsChecked="{Binding AutoCaptureGameCache, Mode=TwoWay}"
+                            AutomationProperties.Name="自动采集游戏缓存结果(beta)" FontSize="14" />
+              <TextBlock IsVisible="{Binding !CanStartCapture}" Text="{Binding CaptureReason}" Foreground="{DynamicResource Brush.Accent}" FontSize="12" TextWrapping="Wrap"/>
+              <TextBlock Text="对局结束或打开赛后结算页时，自动从本机 Steam 缓存或同场录像归档完整战报，无需额外配置账号。" Classes="muted" FontSize="13" TextWrapping="Wrap"/>
+              <TextBlock x:Name="CaptureStateText" Text="{Binding CaptureStatus}" TextWrapping="Wrap" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"/>
+              <WrapPanel IsVisible="{Binding CaptureActive}">
+                <Button Classes="quiet-btn" Content="打开采集目录" Command="{Binding OpenCaptureFolderCommand}"/>
+                <Button Classes="quiet-btn" Margin="5,0,0,0" Content="重试已停止的任务"
+                        IsEnabled="{Binding CanStartCapture}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding AutoCaptureTooltip}"
+                        Command="{Binding RetryCaptureCommand}"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <Border Classes="dota-tooltip" Padding="11,10" IsVisible="{Binding IsCapture}">
+          <StackPanel Spacing="7">
+            <ToggleSwitch x:Name="ReplayVerifySwitch" HorizontalAlignment="Left" OnContent="录像采集(beta)" OffContent="录像采集(beta)"
+                          AutomationProperties.Name="录像采集(beta)" IsChecked="{Binding VerifyReplaySettlement, Mode=TwoWay}"/>
+            <TextBlock Classes="muted" FontSize="13" TextWrapping="Wrap" Text="在 Dota 2 原有启动项后添加 -condebug 并重启。播放已下载的录像至结算，战报会自动加入历史；实战采集可同时开启。"/>
+            <TextBlock Text="{Binding ReplayStatus}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Accent}"/>
+            <Button Classes="quiet-btn" HorizontalAlignment="Left" Content="打开录像采集目录" Command="{Binding OpenReplayFolderCommand}"/>
+          </StackPanel>
+        </Border>
+        <StackPanel IsVisible="{Binding ShowGsiOptions}">
+          <Border Classes="dota-tooltip" Padding="11,10">
+            <StackPanel Spacing="7">
+              <TextBlock Text="Dota 2 实时联动" FontSize="14" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding CaptureReadiness}" Classes="muted" FontSize="13" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <Button x:Name="OptionsCopyGsiArgButton" Classes="quiet-btn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                        Click="OnCopyGsiArgClick" ToolTip.Tip="点击直接复制启动项参数">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="-gamestateintegration" Classes="mono" FontSize="12.5" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
+                    <TextBlock Text="点击复制" FontSize="11.5" Classes="muted" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Grid.Column="1" Classes="quiet-btn" Content="安装配置" Click="OnInstallGsiClick" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel Spacing="9" IsVisible="{Binding IsAppearance}">
+          <TextBlock Text="界面外观" FontSize="17" FontWeight="SemiBold" />
+          <Border Classes="dota-tooltip" Padding="12">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,*">
+                <TextBlock Text="配色主题" VerticalAlignment="Center" />
+                <ComboBox x:Name="ThemeBox" Grid.Column="1" AutomationProperties.Name="配色主题" ItemsSource="{Binding Themes}" SelectedItem="{Binding ThemeName, Mode=TwoWay}" />
+              </Grid>
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                <TextBlock Text="抽屉背景不透明度" /><TextBlock Grid.Column="1" HorizontalAlignment="Right" Text="{Binding DrawerOpacity, StringFormat='{}{0:0}%'}" />
+                <Slider Grid.Row="1" Grid.ColumnSpan="2" AutomationProperties.Name="抽屉背景不透明度" Minimum="55" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding DrawerOpacity, Mode=TwoWay}" />
+                <TextBlock Grid.Row="2" Text="挂件背景不透明度" /><TextBlock Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Text="{Binding HudOpacity, StringFormat='{}{0:0}%'}" />
+                <Slider Grid.Row="3" Grid.ColumnSpan="2" AutomationProperties.Name="挂件背景不透明度" Minimum="35" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding HudOpacity, Mode=TwoWay}" />
+              </Grid>
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                  <TextBlock Text="内容缩放（50–250%）" VerticalAlignment="Center" />
+                  <TextBox x:Name="ScaleBox" Grid.Column="1" Width="78" MaxLength="3"
+                           Watermark="50-250" AutomationProperties.Name="内容缩放百分比"
+                           Text="{Binding ScalePercentText, Mode=TwoWay}" />
+                  <TextBlock Grid.Column="2" Text="%" Classes="muted" VerticalAlignment="Center" />
+                </Grid>
+                <WrapPanel>
+                  <Button Classes="filter-pill" Margin="0,0,4,0" Content="75%" Command="{Binding SetScalePresetCommand}" CommandParameter="75" />
+                  <Button Classes="filter-pill" Margin="0,0,4,0" Content="100%" Command="{Binding SetScalePresetCommand}" CommandParameter="100" />
+                  <Button Classes="filter-pill" Margin="0,0,4,0" Content="125%" Command="{Binding SetScalePresetCommand}" CommandParameter="125" />
+                  <Button Classes="filter-pill" Margin="0,0,4,0" Content="150%" Command="{Binding SetScalePresetCommand}" CommandParameter="150" />
+                </WrapPanel>
+              </StackPanel>
+              <CheckBox Content="使用直角面板" IsChecked="{Binding SharpCorners, Mode=TwoWay}" />
+              <CheckBox Content="精简挂件（隐藏来源和配件价格）" IsChecked="{Binding CompactHud, Mode=TwoWay}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="2" IsVisible="{Binding !IsUpdates}" BorderBrush="{DynamicResource Brush.Rule}" BorderThickness="0,1,0,0" Padding="14,9">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="feedback" Classes.error="{Binding IsError}" Text="{Binding Feedback}"
+                   IsVisible="{Binding Feedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   TextWrapping="Wrap" FontSize="13" />
+        <Grid ColumnDefinitions="*,Auto">
+          <Button Classes="quiet-btn" HorizontalAlignment="Left" Content="恢复默认" Command="{Binding RestoreDefaultsCommand}" />
+          <Button Grid.Column="1" x:Name="SaveButton" Classes="primary-btn" Content="保存选项" Command="{Binding SaveCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>
