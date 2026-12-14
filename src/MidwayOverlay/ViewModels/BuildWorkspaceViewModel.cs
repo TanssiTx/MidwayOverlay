@@ -85,7 +85,39 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     private string? _carrier;
     private readonly BuildChoice[] _items, _souvenirs, _affixes, _upgrades;
     private BuildWorkshopViewModel? _workshop;
-    public BuildWorkshopViewModel Workshop => _workshop ??= new(_pack, _catalog, _icons, SaveFromWorkshop, Say) { IsWideLayout = IsWideLayout };
+    private HeroPoolProfile? _mainHero;
+    private BuildHeroPool? _draftPool;
+    private string? _originalHeroKey;
+    internal Func<IReadOnlyDictionary<string,int>>? ReadBlessings { get; set; }
+    internal Action<string>? SelectInitialHero { get; set; }
+    public BuildWorkshopViewModel Workshop => _workshop ??= new(_pack, _catalog, _icons, SaveFromWorkshop, Say,
+        _mainHero, ReadBlessings, SelectInitialHero) { IsWideLayout = IsWideLayout };
+    internal void SyncSelectedHero(HeroPoolProfile? hero)
+    {
+        _mainHero = hero;
+        _workshop?.SyncSelectedHero(hero);
+    }
+    internal void EnterWorkshop()
+    {
+        if (IsLibrary) { Say(); Go(Page.Workshop); }
+    }
+    internal bool CloseSubpage()
+    {
+        if (IsPicker) ClosePicker();
+        else if (IsGoal) CancelGoal();
+        else if (IsOffer) CancelOffer();
+        else if (NeedsDeleteConfirmation) CancelDelete();
+        else if (ActiveWorkshop is { } w)
+        {
+            if (w.IsShareOpen) w.CloseShare();
+            else if (w.IsImportOpen) w.CloseImport();
+            else if (w.ChoosingHero) w.ChoosingHero = false;
+            else if (!w.IsWideLayout && !w.IsCompactSockets) w.CompactPane = "sockets";
+            else return false;
+        }
+        else return false;
+        return true;
+    }
     public BuildWorkshopViewModel? ActiveWorkshop => IsWorkshop ? Workshop : null;
     public BuildPlan? ActivePlan => _state.Reference;
     internal ulong? ReferenceMatchId => _state.MatchId;
@@ -356,17 +388,23 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     }
     [RelayCommand] private void OpenDraftInWorkshop()
     {
+        if (string.IsNullOrEmpty(DraftHero?.Key) && !Workshop.HasWorkshopHero)
+        {
+            Workshop.LoadFromPlan(new("draft", 1, DraftName, null, [.. _draftGoals], _draftLoadout, _draftOrigin));
+            Go(Page.Workshop);
+            return;
+        }
         var hero = (!string.IsNullOrEmpty(DraftHero?.Key)
             ? _pack.Heroes.FirstOrDefault(h => h.InternalName == DraftHero.Key)
             : null) ?? Workshop.SelectedHero.Hero;
-        var loadout = _draftLoadout ?? BuildShareCodec.BuildLoadoutFromPlan(_pack,
-            new BuildPlan(_editId ?? "draft", 1, string.IsNullOrWhiteSpace(DraftName) ? hero.Name : DraftName, hero.InternalName, [.. _draftGoals]));
+        var loadout = BuildShareCodec.BuildLoadoutFromPlan(_pack,
+            new BuildPlan(_editId ?? "draft", 1, string.IsNullOrWhiteSpace(DraftName) ? hero.Name : DraftName, hero.InternalName, [.. _draftGoals], _draftLoadout));
         Workshop.LoadFromLoadout(hero, loadout, DraftName, null,_draftOrigin);
         Say("已载入可模拟的配装。保存会新建方案，原目标方案不变。");
         Go(Page.Workshop);
     }
     [RelayCommand] private void OpenShelf() { Say(); Go(Page.Shelf); OpenWorkspaceRequested?.Invoke(); }
-    [RelayCommand] private void BackToLibrary() { _pendingDelete = null; OnPropertyChanged(nameof(NeedsDeleteConfirmation)); Say(); Go(Page.Library); }
+    [RelayCommand] private void BackToLibrary() { _workshop?.CancelPendingPlan(); CancelDelete(); Say(); Go(Page.Library); }
     [RelayCommand] private void ToggleExpanded() => Expanded = !Expanded;
     [RelayCommand]
     public void EndReference()
@@ -419,22 +457,36 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     private void Edit(BuildPlan? p, bool copy)
     {
         Say(); _editId = copy ? null : p?.Id; _draftOrigin = p?.Origin; _draftLoadout = p?.Loadout; DraftName = p is null ? "" : copy ? p.Name + " 副本" : p.Name;
-        DraftHero = Heroes.FirstOrDefault(x => x.Key == p?.HeroKey) ?? Heroes[0]; _draftGoals.Clear();
+        _originalHeroKey = p?.HeroKey;
+        DraftHero = Heroes.FirstOrDefault(x => x.Key == (p is null ? _mainHero?.InternalName : p.HeroKey)) ?? Heroes[0]; _draftGoals.Clear();
         if (p is not null) _draftGoals.AddRange(p.Goals);
         RedrawDraft(); OnPropertyChanged(nameof(EditHeading)); Go(Page.Editor);
     }
     private void RedrawDraft()
     {
         DraftRows = _draftGoals.Select((g, i) => new BuildGoalRow(
-            i, g, _advisor.Title(g), Caption(g),
+            i, g, _advisor.Title(g), (InDraftPool(g) ? "" : "池外 · ") + Caption(g),
             ResolveIcon(g.Keys.FirstOrDefault()), Label(g.Kind))).ToArray();
         OnPropertyChanged(nameof(EmptyDraft));
     }
+    partial void OnDraftHeroChanged(BuildChoice? value)
+    {
+        var hero = _pack.Heroes.FirstOrDefault(h => h.InternalName == value?.Key);
+        _draftPool = hero is null ? null : new(_pack, hero);
+        RedrawDraft();
+    }
+    private bool InDraftPool(BuildGoal g) => _draftPool is null ||
+        g.Keys.All(key => _draftPool.CanTarget(g.Kind, key)) &&
+        (g.CarrierKey is null || _draftPool.CanTarget(BuildGoalKind.Equipment, g.CarrierKey));
+    private bool AllowChoice(string key) => _draftPool is null || _pickPurpose is "offer" or "offeraffix" or "hero" ||
+        _draftPool.CanTarget(_pickPurpose == "carrier" ? BuildGoalKind.Equipment : Kind(GoalKindLabel), key);
     [RelayCommand]
     public void SavePlan()
     {
         string name = DraftName.Trim();
         if (name.Length is 0 or > 64 || _draftGoals.Count == 0) { Say("请填写 1–64 字的方案名称，并至少添加一个目标。", true); return; }
+        if (_originalHeroKey != DraftHero?.Key && _draftGoals.Any(g => !InDraftPool(g)))
+        { Say("请移除标为池外的目标，或改回原英雄。", true); return; }
         var prev = _state.Plans.FirstOrDefault(x => x.Id == _editId);
         var p = new BuildPlan(prev?.Id ?? Guid.NewGuid().ToString("N"), (prev?.Revision ?? 0) + 1, name,
             string.IsNullOrEmpty(DraftHero?.Key) ? null : DraftHero.Key, [.. _draftGoals], _draftLoadout, _draftOrigin,BuildShareCodec.CurrentRevision(_pack));
@@ -448,7 +500,7 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
         var goals = BuildShareCodec.DeriveGoalsFromLoadout(_pack, _catalog, loadout);
         if (goals.IsDefaultOrEmpty)
         {
-            Say("请先在 6 格工坊装备至少 1 件物品后再保存方案。", true);
+            Say("请先添加装备或纪念品。", true);
             return null;
         }
         string? firstKey = loadout.Slots.FirstOrDefault(s => s is not null)?.ItemKey;
@@ -471,7 +523,7 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
         {
             Say(ActivePlan?.Id == p.Id
                 ? $"已保存 6 格方案「{p.Name}」版本 {p.Revision}；本局仍参考版本 {ActivePlan.Revision}。"
-                : $"已保存 6 格方案「{p.Name}」（版本 {p.Revision}），可直接用于局内参考与分享。");
+                : $"已保存「{p.Name}」版本 {p.Revision}。");
         }
         return p;
     }
@@ -490,6 +542,13 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     }
 
     [RelayCommand] private void AddGoal() => Compose(null);
+    [RelayCommand] private void QuickAddGoal(string kind)
+    {
+        Compose(null);
+        GoalKindLabel = kind;
+        Pick("goal");
+    }
+    [RelayCommand] private void ChangeGoalKind(string kind) => GoalKindLabel = kind;
     [RelayCommand] private void EditGoal(BuildGoalRow? row) { if (row is not null) Compose(row); }
     private void Compose(BuildGoalRow? row)
     {
@@ -520,7 +579,10 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
         if (!int.TryParse(MinLevelText, out int level) || level < 1 || level > 99) { Say("最低档位须在 1 至 99 之间。", true); return; }
         var kind = Kind(GoalKindLabel);
         var goal = new BuildGoal(kind, [.. _goalKeys], kind == BuildGoalKind.Upgrade ? 1 : qty, kind == BuildGoalKind.Affix ? level : 1, kind == BuildGoalKind.Affix ? _carrier : null);
+        if (!InDraftPool(goal)) { Say("目标或载体不在当前英雄的可选池内。", true); return; }
+        var oldKind = _editGoal >= 0 ? _draftGoals[_editGoal].Kind : kind;
         if (_editGoal >= 0) _draftGoals[_editGoal] = goal; else _draftGoals.Add(goal);
+        UpdateDraftProjection(oldKind, kind);
         RedrawDraft(); Say(); Go(Page.Editor);
     }
     [RelayCommand] private void MoveEarlier(BuildGoalRow? row) => Move(row, -1);
@@ -533,7 +595,21 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     }
     [RelayCommand]
     private void RemoveGoal(BuildGoalRow? row)
-    { if (row is not null && row.Index >= 0 && row.Index < _draftGoals.Count) { _draftGoals.RemoveAt(row.Index); RedrawDraft(); } }
+    {
+        if (row is null || row.Index < 0 || row.Index >= _draftGoals.Count) return;
+        _draftGoals.RemoveAt(row.Index);
+        UpdateDraftProjection(row.Goal.Kind, row.Goal.Kind);
+        RedrawDraft();
+    }
+
+    private void UpdateDraftProjection(BuildGoalKind before, BuildGoalKind after)
+    {
+        if (_draftLoadout is not { } original) return;
+        if (before == BuildGoalKind.Upgrade && after == BuildGoalKind.Upgrade) return;
+        var projected = BuildShareCodec.BuildLoadoutFromPlan(_pack, new("draft", 1, DraftName, DraftHero?.Key, [.. _draftGoals]));
+        bool slotsChanged = before is BuildGoalKind.Affix or BuildGoalKind.Equipment || after is BuildGoalKind.Affix or BuildGoalKind.Equipment;
+        _draftLoadout = original with { Slots = slotsChanged ? projected.Slots : original.Slots, SouvenirIds = projected.SouvenirIds };
+    }
 
     [RelayCommand]
     private void Pick(string? purpose)
@@ -541,6 +617,7 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
         if (purpose is null) return;
         _returnPage = _page; _pickPurpose = purpose; PickerTitle = purpose switch
         {
+            "hero" => "选择方案英雄",
             "carrier" => "选择强化载体",
             "offer" => "选择看到的商品",
             "offeraffix" => "选择商品上的强化",
@@ -555,11 +632,13 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     {
         IEnumerable<BuildChoice> choices = _pickPurpose switch
         {
+            "hero" => Heroes,
             "carrier" => _items,
             "offer" => _items.Concat(_souvenirs).Concat(_affixes),
             "offeraffix" => _affixes,
             _ => Kind(GoalKindLabel) switch { BuildGoalKind.Equipment => _items, BuildGoalKind.Affix => _affixes, BuildGoalKind.Souvenir => _souvenirs, _ => _upgrades }
         };
+        choices = choices.Where(x => AllowChoice(x.Key));
         var parts = Search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var found = choices.Where(x => parts.All(p => x.Name.Contains(p, StringComparison.OrdinalIgnoreCase) || x.Key.Contains(p, StringComparison.OrdinalIgnoreCase)
             || x.Search.Contains(p, StringComparison.OrdinalIgnoreCase) || x.Detail.Contains(p, StringComparison.OrdinalIgnoreCase)))
@@ -571,8 +650,10 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     private void AcceptChoice(BuildChoice? choice)
     {
         if (choice is null) return;
+        if (!AllowChoice(choice.Key)) { Say("不在当前英雄的可选池内。", true); return; }
         switch (_pickPurpose)
         {
+            case "hero": DraftHero = choice; break;
             case "carrier": _carrier = choice.Key; DraftChoicesChanged(); break;
             case "offer": _offerKey = choice.Key; _offerAffixes.Clear(); NotifyOfferDraft(); break;
             case "offeraffix": _offerAffixKey = choice.Key; NotifyOfferDraft(); break;
@@ -593,6 +674,7 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
             _draftOrigin = new(player.Slot,doc.RootElement.Clone());
         }
         DraftHero = Heroes.FirstOrDefault(h => h.Key == heroKey) ?? Heroes[0];
+        _originalHeroKey = DraftHero.Key;
         var projection=BuildShareCodec.PlanFromReport(_pack,_catalog,player,heroKey,DraftName,out string note);
         _draftGoals.AddRange(projection.Goals);_draftLoadout=projection.Loadout;
         RedrawDraft(); Say((_draftOrigin is not null ? "已生成目标草稿，并附上本场队伍战报。" :

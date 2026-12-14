@@ -40,6 +40,19 @@ public partial class BuildWorkshopView : UserControl
     {
         if (e.PropertyName == nameof(BuildWorkshopViewModel.IsWideLayout) && _boundVm is not null)
             ApplyLayout(_boundVm.IsWideLayout);
+        switch (e.PropertyName)
+        {
+            case nameof(BuildWorkshopViewModel.SelectedHero):
+                WorkshopScroll.ScrollToHome(); EquipmentScroll.ScrollToHome();
+                AffixScroll.ScrollToHome(); SouvenirScroll.ScrollToHome();
+                break;
+            case nameof(BuildWorkshopViewModel.EquipTab) or nameof(BuildWorkshopViewModel.EquipQuery):
+                EquipmentScroll.ScrollToHome(); break;
+            case nameof(BuildWorkshopViewModel.ShowFlex) or nameof(BuildWorkshopViewModel.SouvenirQuery):
+                SouvenirScroll.ScrollToHome(); break;
+            case nameof(BuildWorkshopViewModel.AffixTab) or nameof(BuildWorkshopViewModel.PaletteQuery):
+                AffixScroll.ScrollToHome(); break;
+        }
     }
 
     private void ApplyLayout(bool isWide)
@@ -70,7 +83,7 @@ public partial class BuildWorkshopView : UserControl
     {
         if (top.Clipboard is not { } cb) { vm.ShareStatus = "剪贴板不可用。"; return; }
         await cb.SetTextAsync(code ? vm.ShareCode : vm.ShareLink);
-        vm.ShareStatus = code ? "已复制分享码。" : "已复制配装链接。";
+        vm.ShareStatus = code ? "已复制装备码，不含纪念品与永久升级。" : "已复制配装链接。";
     });
 
     private async void OnCopyBuildImageClick(object? sender, RoutedEventArgs e) => await WithSystemAction(async (top, vm) =>

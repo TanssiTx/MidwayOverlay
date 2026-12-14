@@ -148,6 +148,7 @@ public sealed partial class ReportPlayerCard : ObservableObject
     public required ReportBreakdown[] BossSources { get; init; }
     public required string Abilities { get; init; }
     public required string Accolades { get; init; }
+    public string[] AccoladeList { get; init; } = [];
     public required string Upgrades { get; init; }
     public required string DamageSplit { get; init; }
     public required string CogsSummary { get; init; }
@@ -206,6 +207,9 @@ public sealed class ReportRunDisplay
     public bool HasReport => Run.Report is not null;
     public bool HasPlayers => Players.Length > 0;
     public bool Won => Run.Report?.Won == true;
+    public bool IsLost => Run.Report?.Won == false;
+    public bool HasDifficulty => Difficulty.Length > 0;
+    public bool HasRoundsBadge => RoundsBadge.Length > 0;
     public string StatusLabel => Attribution + " · " + Coverage;
     public string LatestInventory { get; }
     public ReportTimelineRow[] Timeline { get; }
@@ -625,6 +629,7 @@ public sealed class ReportRunDisplay
             ? $"占全队 {((double)td / teamTotalDamage * 100):0.0}%"
             : "";
 
+        string[] accoladeList = r.Accolades.Where(a => a.PlayerSlot == p.Slot).Select(a => Name(cat, a.Key, "结算奖章")).ToArray();
         return new ReportPlayerCard
         {
             Player = p,
@@ -645,7 +650,8 @@ public sealed class ReportRunDisplay
             DamageSplit = $"本体 {Number(p.HeroDamage)}{Share(p.HeroDamage, p.TotalDamage)}  ·  所属单位 {Number(p.UnitDamage)}{Share(p.UnitDamage, p.TotalDamage)}",
             CogsSummary = $"齿轮 {Number(p.Cogs)}  ·  启用祝福点数 {Number(p.BlessingPoints)}",
             Upgrades = $"{upgrade(p.HasScepter, "神杖", "item_ultimate_scepter", 108)}；{upgrade(p.HasShard, "魔晶", "item_aghanims_shard", 609)}。",
-            Accolades = string.Join(" · ", r.Accolades.Where(a => a.PlayerSlot == p.Slot).Select(a => Name(cat, a.Key, "结算奖章"))),
+            Accolades = string.Join(" · ", accoladeList),
+            AccoladeList = accoladeList,
             Abilities = string.Join("、", p.Abilities.Select(a => Name(cat, a.Key, "未收录技能") + (a.Level is { } l ? $" {l} 级" : ""))),
             Items = items,
             MainItems = mainItems,

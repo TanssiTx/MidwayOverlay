@@ -82,7 +82,7 @@
 
   <Grid RowDefinitions="Auto,*" Margin="10,8,10,8" RowSpacing="8">
     <!-- 宽版顶部子页签（窄版由主窗次级导航栏承载，避免重复占高度） -->
-    <Grid Grid.Row="0" IsVisible="{Binding IsWideLayout}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+    <Grid Grid.Row="0" IsVisible="{Binding ShowBrowserTabs}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <WrapPanel Grid.Column="0">
         <Button Classes="filter-pill" Classes.active="{Binding IsHeroesTab}" Margin="0,0,5,4" Content="{Binding HeroesTabLabel}"
                 Command="{Binding SwitchTabCommand}" CommandParameter="Heroes" />
@@ -103,7 +103,7 @@
 
     <!-- ==================== 1. 英雄总览（31 英雄） ==================== -->
     <Grid x:Name="HeroesSplitGrid" Grid.Row="1" IsVisible="{Binding IsHeroesTab}" ColumnDefinitions="236,10,*">
-      <Grid x:Name="HeroesListColumn" Grid.Column="0" Grid.Row="0" RowDefinitions="Auto,*" RowSpacing="6">
+      <Grid x:Name="HeroesListColumn" Grid.Column="0" Grid.Row="0" IsVisible="{Binding !IsHeroFocus}" RowDefinitions="Auto,*" RowSpacing="6">
         <TextBox Classes="search-input" Padding="10,5" Watermark="筛选英雄（中文/拼音/缩写）…" Text="{Binding HeroQuery, Mode=TwoWay}" />
         <ScrollViewer x:Name="HeroesListScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
           <ItemsControl ItemsSource="{Binding FilteredHeroes}">
@@ -135,7 +135,7 @@
       <ScrollViewer x:Name="HeroesDetailScroll" Grid.Column="2" Grid.Row="0" IsVisible="{Binding HasSelectedHero}" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="10">
           <!-- 英雄头卡 -->
-          <Border Classes="dota-tooltip" Padding="11,9" DataContext="{Binding SelectedHero}" x:DataType="vm:CodexHeroEntry">
+          <Border Classes="dota-tooltip" IsVisible="{Binding !#CodexRoot.((vm:CodexBrowserViewModel)DataContext).IsHeroFocus}" Padding="11,9" DataContext="{Binding SelectedHero}" x:DataType="vm:CodexHeroEntry">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
               <Border Width="64" Height="38" CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource Brush.DtBorder}" BorderThickness="1">
                 <Image Source="{Binding Portrait}" Stretch="UniformToFill" />
@@ -166,7 +166,7 @@
           </Border>
 
           <!-- 详情分区快速切换 -->
-          <WrapPanel>
+          <WrapPanel IsVisible="{Binding !IsHeroFocus}">
             <Button Classes="filter-pill" Classes.active="{Binding IsHeroSectionAll}" Margin="0,0,4,4" Content="全部内容"
                     Command="{Binding SetHeroSectionCommand}" CommandParameter="All" />
             <Button Classes="filter-pill" Classes.active="{Binding IsHeroSectionStats}" Margin="0,0,4,4" Content="基础属性"
@@ -183,7 +183,7 @@
           <Border Classes="section-card" IsVisible="{Binding ShowHeroStats}">
             <StackPanel Spacing="8" IsVisible="{Binding HasSelectedHeroStats}">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBlock Text="基础属性预览（裸装 · 1–30 级）" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
+                <TextBlock Text="基础属性 · 裸装" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                   <Button Classes="quiet-btn" Padding="5,1" MinHeight="20" Content="1" Command="{Binding SetHeroLevelPresetCommand}" CommandParameter="1" />
                   <Button Classes="quiet-btn" Padding="5,1" MinHeight="20" Content="15" Command="{Binding SetHeroLevelPresetCommand}" CommandParameter="15" />

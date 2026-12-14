@@ -503,10 +503,14 @@ public partial class App : Application
             if (!vm.IsReportsTab || !vm.Reports.ShowImport) throw new InvalidDataException("战报导入页未就绪。");
             vm.SwitchSectionCommand.Execute("Build");
             await Frame(session.Drawer);
-            if (!vm.IsBuildTab || !vm.Builds.IsLibrary) throw new InvalidDataException("方案页未就绪。");
-            vm.Builds.OpenWorkshopCommand.Execute(null);
-            await Frame(session.Drawer);
             var workshop = vm.Builds.Workshop;
+            if (!vm.IsBuildTab || !vm.Builds.IsWorkshop || !workshop.ShowHeroPicker)
+                throw new InvalidDataException("工坊英雄选择页未就绪。");
+            workshop.ChooseHero(workshop.WorkshopHeroes[0]);
+            workshop.EquipItem(workshop.EquipItems[0].Key);
+            workshop.ToggleSouvenir(workshop.SouvenirChoices[0].Id);
+            workshop.PreviewTreeCommand.Execute("full");
+            await Frame(session.Drawer);
             workshop.OpenShare();
             await Frame(session.Drawer);
             if (workshop.CurrentPreviewPng is not { Length: > 0 }) throw new InvalidDataException("六格工坊分享图未生成。");
@@ -516,7 +520,16 @@ public partial class App : Application
             workshop.ImportInputText = link;
             workshop.ParseImport();
             if (!workshop.HasImportPreview) throw new InvalidDataException("六格工坊分享链接自检失败。");
-            workshop.CloseImport();
+            workshop.ApplyImportedToWorkshop();
+            if (!workshop.TreeFull || workshop.SelectedSouvenirs.Count != 1 || !workshop.HasActiveItem)
+                throw new InvalidDataException("工坊配装回读不完整。");
+            vm.Builds.BackToLibraryCommand.Execute(null);
+            await Frame(session.Drawer);
+            if (!vm.Builds.IsLibrary) throw new InvalidDataException("方案库未就绪。");
+            vm.SwitchSectionCommand.Execute("Enhance");
+            await Frame(session.Drawer);
+            if (!vm.Codex.IsOverviewActive || vm.Codex.SelectedHero?.Name != workshop.SelectedHero.Name)
+                throw new InvalidDataException("强化页与所选英雄不一致。");
             using(var publish=vm.WebsiteDraft(new Models.BuildPlan("smoke-local",1,"发布预览",null,
                 [new Models.BuildGoal(Models.BuildGoalKind.Equipment,["item_blink"])])))
             {

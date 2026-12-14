@@ -50,7 +50,7 @@ public sealed class BuildWorkbenchTests
             using (var vm = Workspace(dir))
             {
                 vm.NewPlanCommand.Execute(null); vm.DraftName = "原力鞋路线"; vm.DraftHero = vm.Heroes.Single(h => h.Key == Sniper);
-                Goal(vm, "装备", ["item_dc_force_boots"]); Goal(vm, "纪念品", ["item_dark_carnival_relic_serpent_locket"]);
+                Goal(vm, "装备", ["item_dc_force_boots"]); Goal(vm, "纪念品", ["item_dark_carnival_relic_eldwurms_heart"]);
                 vm.SavePlanCommand.Execute(null); vm.UsePlan(Assert.Single(vm.Plans));
                 vm.UpdateLive(Live(Sniper, 9124305336, "item_aether_lens"), Sniper);
                 Assert.Contains("配方分件", vm.HintFor("item_force_staff"));

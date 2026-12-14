@@ -23,7 +23,9 @@ internal static partial class WebsitePublicationCodec
         using var doc=JsonDocument.Parse(PortableSettlementCodec.WritePortableJson(report,catalog,true,slot));
         return doc.RootElement.Clone();
     }
-    internal static PublicationBuild ProjectBuild(BuildPlan p) => new(p.Revision,p.HeroKey,p.Goals,p.Loadout);
+    // 线上方案使用纪念品目标；升级预览仅随本地方案和图鉴链接保存。
+    internal static PublicationBuild ProjectBuild(BuildPlan p) => new(p.Revision,p.HeroKey,p.Goals,
+        p.Loadout is { } l ? new BuildLoadout(l.Level, l.Slots) : null);
     internal static MatchReport OriginReport(BuildReportOrigin origin)
     {
         if(origin.PublicationId is { } id)return PortableSettlementCodec.ReadPublicReport(origin.Settlement,id);

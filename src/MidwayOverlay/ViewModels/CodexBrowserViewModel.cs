@@ -310,6 +310,12 @@ public sealed partial class CodexBrowserViewModel : ObservableObject
 
     [ObservableProperty] private CodexTabKind _activeTab = CodexTabKind.Heroes;
     [ObservableProperty] private bool _isWideLayout;
+    [ObservableProperty] private bool _isHeroFocus;
+    private string _browserSection = "All";
+    private string _browserQuery = "";
+    private CodexHeroEntry? _browserHero;
+    private string _focusSection = "Overview";
+    public bool ShowBrowserTabs => IsWideLayout && !IsHeroFocus;
 
     // 1. 英雄总览
     [ObservableProperty] private string _heroQuery = "";
@@ -366,11 +372,11 @@ public sealed partial class CodexBrowserViewModel : ObservableObject
     public IReadOnlyList<AscensionTierEntry> Ascensions { get; }
     public string CogsBonusNote { get; }
 
-    public bool IsHeroesTab => ActiveTab == CodexTabKind.Heroes;
-    public bool IsBlessingsTab => ActiveTab == CodexTabKind.Blessings;
-    public bool IsAchievementsTab => ActiveTab == CodexTabKind.Achievements;
-    public bool IsMechanicsTab => ActiveTab == CodexTabKind.Mechanics;
-    public bool IsUpdatesTab => ActiveTab == CodexTabKind.Updates;
+    public bool IsHeroesTab => IsHeroFocus || ActiveTab == CodexTabKind.Heroes;
+    public bool IsBlessingsTab => !IsHeroFocus && ActiveTab == CodexTabKind.Blessings;
+    public bool IsAchievementsTab => !IsHeroFocus && ActiveTab == CodexTabKind.Achievements;
+    public bool IsMechanicsTab => !IsHeroFocus && ActiveTab == CodexTabKind.Mechanics;
+    public bool IsUpdatesTab => !IsHeroFocus && ActiveTab == CodexTabKind.Updates;
 
     public string HeroesTabLabel => $"英雄 ({_allHeroes.Length})";
     public string BlessingsTabLabel => $"永久升级 ({_allBlessings.Length})";
@@ -385,7 +391,11 @@ public sealed partial class CodexBrowserViewModel : ObservableObject
     public bool IsHeroSectionPools => HeroSectionFilter == "Pools";
     public bool IsHeroSectionAbilities => HeroSectionFilter == "Abilities";
     public bool IsHeroSectionAugments => HeroSectionFilter == "Augments";
-    public bool ShowHeroStats => HeroSectionFilter is "All" or "Stats";
+    public bool IsOverviewActive => IsHeroFocus && HeroSectionFilter == "Overview";
+    public bool IsAbilitiesActive => IsHeroFocus && IsHeroSectionAbilities;
+    public bool IsAugmentsActive => IsHeroFocus && IsHeroSectionAugments;
+    public bool IsPoolsActive => IsHeroFocus && IsHeroSectionPools;
+    public bool ShowHeroStats => HeroSectionFilter is "All" or "Stats" or "Overview";
     public bool ShowHeroPools => HeroSectionFilter is "All" or "Pools";
     public bool ShowHeroAbilities => HeroSectionFilter is "All" or "Abilities";
     public bool ShowHeroAugments => HeroSectionFilter is "All" or "Augments";
@@ -559,7 +569,7 @@ public sealed partial class CodexBrowserViewModel : ObservableObject
                     ab.Key,
                     ab.Name,
                     icons.GetIcon(ab.IconKey),
-                    ab.Role,
+                    ab.Role switch { "basic" => "基础技能", "innate" => "先天技能", "ultimate" => "终极技能", _ => "" },
                     ab.Behavior,
                     ab.DamageType,
                     ab.Charges,
@@ -764,6 +774,37 @@ public sealed partial class CodexBrowserViewModel : ObservableObject
             $"移速 {s.Move:0} · 射程 {s.Range:0}（{s.AttackType}）");
     }
 
+    internal void FocusHero(string? heroName, string? section = null)
+    {
+        if (!IsHeroFocus)
+        {
+            _browserSection = HeroSectionFilter;
+            _browserQuery = HeroQuery;
+            _browserHero = SelectedHero;
+        }
+        IsHeroFocus = true;
+        SyncSelectedHero(heroName);
+        HeroSectionFilter = section ?? _focusSection;
+    }
+
+    internal void LeaveHeroFocus()
+    {
+        if (!IsHeroFocus) return;
+        _focusSection = HeroSectionFilter;
+        IsHeroFocus = false;
+        HeroQuery = _browserQuery;
+        SelectedHero = _browserHero;
+        HeroSectionFilter = _browserSection;
+    }
+
+    partial void OnIsWideLayoutChanged(bool value) => OnPropertyChanged(nameof(ShowBrowserTabs));
+    partial void OnIsHeroFocusChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowBrowserTabs));
+        OnActiveTabChanged(ActiveTab);
+        OnHeroSectionFilterChanged(HeroSectionFilter);
+    }
+
     partial void OnActiveTabChanged(CodexTabKind value)
     {
         OnPropertyChanged(nameof(IsHeroesTab));
@@ -784,6 +825,10 @@ public sealed partial class CodexBrowserViewModel : ObservableObject
 
     partial void OnHeroSectionFilterChanged(string value)
     {
+        OnPropertyChanged(nameof(IsOverviewActive));
+        OnPropertyChanged(nameof(IsAbilitiesActive));
+        OnPropertyChanged(nameof(IsAugmentsActive));
+        OnPropertyChanged(nameof(IsPoolsActive));
         OnPropertyChanged(nameof(IsHeroSectionAll));
         OnPropertyChanged(nameof(IsHeroSectionStats));
         OnPropertyChanged(nameof(IsHeroSectionPools));

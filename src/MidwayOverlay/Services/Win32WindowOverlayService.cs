@@ -15,7 +15,7 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
 {
     private const uint ForegroundEvent = 3, LocationEvent = 0x800B;
     private const uint Layered = 0x80000, Transparent = 0x20, NoActivate = 0x08000000, ToolWindow = 0x80;
-    private const int ExStyle = -20, SearchKey = 0x4D53;
+    private const int ExStyle = -20;
     [ThreadStatic] private static Win32WindowOverlayService? s_uiOwner;
     private Window? _drawerWindow;
     private readonly Dictionary<nint, (Window Window, Action<PixelPoint> Moved, Win32Properties.CustomWindowStylesCallback Styles)> _huds = [];
@@ -25,7 +25,7 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
     private OverlayShortcuts _shortcuts = OverlayShortcuts.Default;
     private readonly HashSet<OverlayHotkey> _registered = [];
     private bool _slashSearchEnabled = true;
-    private bool _searchRegistered, _searchConflictReported;
+    private bool _searchConflictReported;
     private string _globalShortcutNotice = "", _fullScreenNotice = "";
     public bool IsMovingHud(nint hwnd) => hwnd != 0 && hwnd == _movingHud;
     private OverlayAnchorSide _side = OverlayAnchorSide.Manual;
@@ -102,9 +102,13 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
         {
             var desired = shortcuts.GlobalKeys.ToHashSet();
             if (WantsFullScreenKey) desired.Add(shortcuts.EffectiveFullScreen);
-            // 即使目前不应占用全屏键，也先验证新选择是否可注册；成功保存后立即释放试注册。
-            var probe = _shortcuts.EffectiveFullScreen != shortcuts.EffectiveFullScreen
-                ? desired.Append(shortcuts.EffectiveFullScreen).Distinct() : desired.AsEnumerable();
+            if (shortcuts.EnableSlashSearch && WantsSearchKey) desired.Add(shortcuts.EffectiveSearch);
+            // 试注册新组合；只在适用的前台状态下保留临时快捷键。
+            var probe = desired.ToHashSet();
+            if (_shortcuts.EffectiveFullScreen != shortcuts.EffectiveFullScreen) probe.Add(shortcuts.EffectiveFullScreen);
+            if (shortcuts.EnableSlashSearch && save is not null &&
+                (!_shortcuts.EnableSlashSearch || _shortcuts.EffectiveSearch != shortcuts.EffectiveSearch))
+                probe.Add(shortcuts.EffectiveSearch);
             if (_drawer != 0)
                 foreach (var key in probe)
                 {
@@ -123,6 +127,7 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
             }
             _globalShortcutNotice = "";
             _fullScreenNotice = "";
+            _searchConflictReported = false;
             NotifyShortcutStatus();
             return null;
         }
@@ -235,21 +240,22 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
 
     private void OnDrawerSizeChanged(object? sender, SizeChangedEventArgs e) => DockDrawer();
 
+    private bool WantsSearchKey => _slashSearchEnabled && !_disposed && _foreground && _game != 0 &&
+        _drawerWindow?.IsVisible == true && _drawer != 0 && GetForegroundWindow() == _game;
+
     private void UpdateSearchKey()
     {
-        // 抽屉不抢焦点时 KeyDown 收不到游戏里的 /。只在游戏前台且抽屉展开时短暂注册。
-        bool wanted = _slashSearchEnabled && !_disposed && _foreground && _drawerWindow?.IsVisible == true &&
-                      _drawer != 0 && GetForegroundWindow() == _game;
-        if (!wanted)
+        if (!_shortcuts.EnableSlashSearch) return;
+        var key = _shortcuts.EffectiveSearch;
+        if (!WantsSearchKey)
         {
-            if (_searchRegistered) UnregisterHotKey(_drawer, SearchKey);
-            _searchRegistered = false;
+            if (_registered.Remove(key)) UnregisterHotKey(_drawer, key.RegistrationId);
             if (_searchConflictReported) { _searchConflictReported = false; NotifyShortcutStatus(); }
             return;
         }
-        if (_searchRegistered) return;
-        _searchRegistered = RegisterHotKey(_drawer, SearchKey, 0x4000, 0xBF) != 0;
-        bool conflict = !_searchRegistered;
+        if (_registered.Contains(key)) return;
+        bool conflict = Register(key) is not null;
+        if (!conflict) _registered.Add(key);
         if (_searchConflictReported != conflict)
         {
             _searchConflictReported = conflict;
@@ -278,7 +284,7 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
     }
 
     private void NotifyShortcutStatus() => ShortcutNoticeChanged?.Invoke(
-        (_globalShortcutNotice + _fullScreenNotice + (_searchConflictReported ? " 无法注册 / 搜索键。仍可点击搜索框输入。" : "")).Trim());
+        (_globalShortcutNotice + _fullScreenNotice + (_searchConflictReported ? $" 无法注册 {_shortcuts.EffectiveSearch} 搜索键。仍可点击搜索框输入。" : "")).Trim());
 
     private static void ChangeStyle(nint hwnd, uint add, uint remove)
     {
@@ -336,10 +342,9 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
                 else if (key == _shortcuts.EffectiveTopmost) ToggleTopmostRequested?.Invoke(this, EventArgs.Empty);
                 else if (key == _shortcuts.EffectiveHudVisibility) ToggleHudVisibilityRequested?.Invoke(this, EventArgs.Empty);
                 else if (key == _shortcuts.EffectiveFullScreen && WantsFullScreenKey) ToggleFullScreenRequested?.Invoke(this, EventArgs.Empty);
+                else if (_shortcuts.EnableSlashSearch && key == _shortcuts.EffectiveSearch && WantsSearchKey) SearchRequested?.Invoke();
                 return 0;
             }
-            if (wParam == SearchKey && _searchRegistered && GetForegroundWindow() == _game)
-            { handled = true; SearchRequested?.Invoke(); }
         }
         else if (msg == 0x0021 && ((isHud && HudAvoidsActivation(hwnd)) || (hwnd == _drawer && _noActivate)))
         {
@@ -532,8 +537,7 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
     {
         foreach (var key in _registered) UnregisterHotKey(_drawer, key.RegistrationId);
         _registered.Clear();
-        if (_searchRegistered) UnregisterHotKey(_drawer, SearchKey);
-        _searchRegistered = false;
+        _searchConflictReported = false;
     }
     public void Dispose()
     {

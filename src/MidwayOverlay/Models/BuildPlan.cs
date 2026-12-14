@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MidwayOverlay.Models;
 
@@ -13,7 +14,22 @@ public sealed record BuildSocketEntry(string AffixId, int Tier);
 
 public sealed record BuildSlotConfig(string ItemKey, int MaxSockets, ImmutableArray<BuildSocketEntry?> Sockets);
 
-public sealed record BuildLoadout(int Level, ImmutableArray<BuildSlotConfig?> Slots);
+public sealed record BuildLoadout(int Level, ImmutableArray<BuildSlotConfig?> Slots,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ImmutableArray<string>? SouvenirIds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TreeMode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TreeDepths = null)
+{
+    public const int MaxSouvenirs = 12;
+    internal bool ValidExtras() =>
+        (SouvenirIds is not { } ids || !ids.IsDefault && ids.Length <= MaxSouvenirs &&
+            ids.All(id => !string.IsNullOrWhiteSpace(id)) && ids.Distinct().Count() == ids.Length) &&
+        (TreeMode switch
+        {
+            null or "full" => TreeDepths is null,
+            "custom" => TreeDepths is { Length: 8 } && TreeDepths.All(d => d is >= '0' and <= '8'),
+            _ => false
+        });
+}
 
 public sealed record BuildPlan(string Id, int Revision, string Name, string? HeroKey,
     ImmutableArray<BuildGoal> Goals, BuildLoadout? Loadout = null, BuildReportOrigin? Origin = null,string? CatalogRevision=null);

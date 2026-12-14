@@ -60,6 +60,8 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     private byte[]? _exportBytes;
 
     public event Action<int>? CarrierJumped;
+    public event Action? ScrollResetRequested;
+    private double _availableWidth;
     internal Action<bool>? SetAutoCaptureCallback { get; set; }
     internal Action? RetryCaptureCallback { get; set; }
     internal Action? OpenCaptureFolderCallback { get; set; }
@@ -92,7 +94,18 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     private bool _isGsiLaunchAvailable;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(AutoCaptureTooltip))]
     private string _gsiUnavailableReason = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(EquipmentColumns))]
+    [ObservableProperty] private bool _isCaptureExpanded;
+    [ObservableProperty,
+     NotifyPropertyChangedFor(
+         nameof(UseSideBySideLoadout),
+         nameof(ShowCarrierPane),
+         nameof(ShowOverviewPane),
+         nameof(ShowGroupingToggle),
+         nameof(IsCompactNarrow),
+         nameof(EquipmentColumns),
+         nameof(KpiColumns),
+         nameof(RosterColumns),
+         nameof(ShowWideToolbarCaption))]
     private bool _isWideLayout;
 
     public string ReplayDirectoryPath { get; }
@@ -103,6 +116,9 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
         ? "实验功能：侦测到对局结束后自动读取本机同场录像/元数据，无需手动导入。"
         : GsiUnavailableReason;
     public bool CaptureActive => AutoCaptureGameCache;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCaptureIndicator))]
+    private bool _otherCaptureEnabled;
+    public bool ShowCaptureIndicator => CaptureActive || OtherCaptureEnabled;
     public bool CanChangeCapture => IsGsiLaunchAvailable || CaptureActive;
     public bool NeedsDeleteHistoryConfirm => PendingDeleteHistoryId.HasValue;
     public string DeleteHistoryPrompt => History.FirstOrDefault(h => h.Id == PendingDeleteHistoryId) is { } h
@@ -115,15 +131,31 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     public bool ShowHistory => Panel == ReportPanel.History;
     public bool ShowImport => Panel == ReportPanel.Import;
     public bool ShowShare => Panel == ReportPanel.Share;
-    public bool ShowRecentHistoryStrip => HasHistory && !ShowHistory && !ShowShare;
     public bool ShowTopRefreshButton => ShowDetail && Current?.Run.MatchId is > 0;
     public bool ShowItems => Section == ReportDetailSection.Items;
     public bool ShowStats => Section == ReportDetailSection.Stats;
     public bool ShowRounds => Section == ReportDetailSection.Rounds;
     public bool ShowTimeline => Section == ReportDetailSection.Timeline;
-    public bool ShowCarrierPane => !GroupByEffect;
-    public bool ShowOverviewPane => GroupByEffect;
-    public int EquipmentColumns => IsWideLayout ? 6 : 3;
+    public bool UseSideBySideLoadout => IsWideLayout && (_availableWidth <= 0 || _availableWidth >= 600);
+    public bool ShowCarrierPane => UseSideBySideLoadout || !GroupByEffect;
+    public bool ShowOverviewPane => UseSideBySideLoadout || GroupByEffect;
+    public bool ShowGroupingToggle => !UseSideBySideLoadout;
+    public bool IsCompactNarrow => !IsWideLayout && _availableWidth > 0 && _availableWidth < 330;
+    public int EquipmentColumns => IsCompactNarrow ? 2 : 3;
+    public int KpiColumns => UseSideBySideLoadout && (_availableWidth <= 0 || _availableWidth >= 740) ? 6
+        : IsCompactNarrow ? 2 : 3;
+    public int RosterColumns
+    {
+        get
+        {
+            int count = Current?.Players.Length ?? 0;
+            if (count <= 1) return 1;
+            if (UseSideBySideLoadout) return Math.Min(count, 4);
+            return 2;
+        }
+    }
+    public string CurrentRunToolbarLabel => Current?.HistoryLabel ?? "";
+    public bool ShowWideToolbarCaption => UseSideBySideLoadout && ShowDetail && CurrentRunToolbarLabel.Length > 0;
     public bool HasFeedback => Feedback.Length > 0;
     public bool CanExport => _exportBytes is not null && !Rendering && ShowShare;
     public bool CanShareCurrent => Current?.Run.Report is { IsConfirmedMidway: true, MatchId: > 0 };
@@ -160,7 +192,7 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     public bool IsWebpFormat => UseWebpFormat;
     public string SaveImageButtonLabel => UseWebpFormat ? "保存 WebP" : "保存 PNG";
     public string PageText => Rendering ? "正在排版…" : PageCount > 0 ? $"第 {PageIndex+1} / {PageCount} 张" : "";
-    public string HistoryButton => $"全部历史 {History.Length}";
+    public string HistoryButton => History.Length > 0 ? $"历史 {History.Length}" : "历史";
     public bool CanSaveAsBuild => SelectedPlayer is { Items.Length: > 0 };
 
     public ReportsViewModel(
@@ -196,6 +228,30 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
             _ = RunAutoPollLoopAsync(_pollCts.Token);
     }
 
+    public void UpdateAvailableWidth(double width)
+    {
+        if (width <= 0 || double.IsNaN(width) || double.IsInfinity(width) || Math.Abs(_availableWidth - width) < 1) return;
+        bool prevSideBySide = UseSideBySideLoadout;
+        bool prevCompact = IsCompactNarrow;
+        int prevEquip = EquipmentColumns;
+        int prevKpi = KpiColumns;
+        int prevRoster = RosterColumns;
+        bool prevCaption = ShowWideToolbarCaption;
+        _availableWidth = width;
+        if (prevSideBySide != UseSideBySideLoadout)
+        {
+            OnPropertyChanged(nameof(UseSideBySideLoadout));
+            OnPropertyChanged(nameof(ShowCarrierPane));
+            OnPropertyChanged(nameof(ShowOverviewPane));
+            OnPropertyChanged(nameof(ShowGroupingToggle));
+        }
+        if (prevCompact != IsCompactNarrow) OnPropertyChanged(nameof(IsCompactNarrow));
+        if (prevEquip != EquipmentColumns) OnPropertyChanged(nameof(EquipmentColumns));
+        if (prevKpi != KpiColumns) OnPropertyChanged(nameof(KpiColumns));
+        if (prevRoster != RosterColumns) OnPropertyChanged(nameof(RosterColumns));
+        if (prevCaption != ShowWideToolbarCaption) OnPropertyChanged(nameof(ShowWideToolbarCaption));
+    }
+
     public void UpdateGsiLaunchAvailability(bool available, string reason)
     {
         IsGsiLaunchAvailable = available;
@@ -216,6 +272,7 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
 
     partial void OnAutoCaptureGameCacheChanged(bool value)
     {
+        OnPropertyChanged(nameof(ShowCaptureIndicator));
         OnPropertyChanged(nameof(CaptureActive));
         if (!_syncingCaptureFlag) SetAutoCaptureCallback?.Invoke(value);
     }
@@ -514,7 +571,8 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
         }).ToArray();
         OnPropertyChanged(nameof(HasHistory));
         OnPropertyChanged(nameof(HistoryButton));
-        OnPropertyChanged(nameof(ShowRecentHistoryStrip));
+        OnPropertyChanged(nameof(CurrentRunToolbarLabel));
+        OnPropertyChanged(nameof(ShowWideToolbarCaption));
         if (ReferenceEquals(run, Current?.Run))
         {
             NotifyAutoPollChanged();
@@ -541,15 +599,17 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
             MatchNumber.Length == 0 && SharedSummaryInput.Length == 0) Panel = ReportPanel.Detail;
         else if (same && ShowShare) _ = RefreshPreviewAsync();
         NotifyRun();
+        if (!same && run is not null) ScrollResetRequested?.Invoke();
     }
 
     private void NotifyRun()
     {
         foreach(string property in new[] { nameof(HasRun),nameof(HasPlayer),nameof(ShowDetail),nameof(ShowTopRefreshButton),
-                    nameof(ShowRecentHistoryStrip),nameof(CanRefresh),nameof(NeedsDetail),nameof(ShowNotice),
+                    nameof(CanRefresh),nameof(NeedsDetail),nameof(ShowNotice),
                     nameof(PendingStatusTitle),nameof(PendingNotice),nameof(AutoPollStatusText),nameof(HasAutoPollStatus),
                     nameof(IsCurrentAutoPolling),nameof(CanSaveAsBuild),nameof(CanShareCurrent),
-                    nameof(SummaryShareLink),nameof(HasSummaryShareLink) }) OnPropertyChanged(property);
+                    nameof(SummaryShareLink),nameof(HasSummaryShareLink),nameof(RosterColumns),
+                    nameof(CurrentRunToolbarLabel),nameof(ShowWideToolbarCaption) }) OnPropertyChanged(property);
     }
     partial void OnSelectedPlayerChanged(ReportPlayerCard? oldValue,ReportPlayerCard? newValue)
     {
@@ -561,7 +621,8 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     partial void OnPanelChanged(ReportPanel value)
     {
         foreach(string p in new[]{ nameof(ShowDetail),nameof(ShowHistory),nameof(ShowImport),nameof(ShowShare),
-                    nameof(ShowRecentHistoryStrip),nameof(ShowTopRefreshButton),nameof(CanExport) }) OnPropertyChanged(p);
+                    nameof(ShowTopRefreshButton),nameof(CanExport),
+                    nameof(ShowWideToolbarCaption) }) OnPropertyChanged(p);
         if(value!=ReportPanel.Share) ClearPreview();
         if(value!=ReportPanel.History) CancelDeleteHistory();
     }
@@ -583,11 +644,27 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     { OnPropertyChanged(nameof(NeedsDeleteHistoryConfirm)); OnPropertyChanged(nameof(DeleteHistoryPrompt)); }
 
     public void SetFeedback(string message,bool error=false){if(_disposed)return;FeedbackIsError=error;Feedback=message;}
+    [RelayCommand] private void ToggleCapturePanel() => IsCaptureExpanded = !IsCaptureExpanded;
+    internal bool CloseSubpage()
+    {
+        if (IsCaptureExpanded) IsCaptureExpanded = false;
+        else if (NeedsDeleteHistoryConfirm) CancelDeleteHistory();
+        else if (ShowHistory || ShowShare || ShowImport && HasRun) BackToReport();
+        else return false;
+        return true;
+    }
     [RelayCommand] private void OpenHistory() { SetFeedback(""); Panel=ReportPanel.History; }
     [RelayCommand] private void OpenImport() { SetFeedback(""); _choseImport=true; Panel=ReportPanel.Import; }
     [RelayCommand] private void BackToReport() { SetFeedback(""); Panel=HasRun ? ReportPanel.Detail : ReportPanel.Import; }
     [RelayCommand] private void SelectHistory(ReportHistoryRow? row)
-    { if(row is not null) { _browsingRun=row.Id; Reload(row.Id);SetFeedback("");Panel=ReportPanel.Detail;} }
+    {
+        if (row is null) return;
+        _browsingRun = row.Id;
+        Reload(row.Id);
+        SetFeedback("");
+        Panel = ReportPanel.Detail;
+        ScrollResetRequested?.Invoke();
+    }
     [RelayCommand] private void RequestDeleteHistory(ReportHistoryRow? row) { if (row is not null) PendingDeleteHistoryId = row.Id; }
     [RelayCommand] private void CancelDeleteHistory() => PendingDeleteHistoryId = null;
     [RelayCommand] private async Task ConfirmDeleteHistoryAsync()
@@ -628,7 +705,12 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
         }
     }
     [RelayCommand] private void PickPlayer(ReportPlayerCard? player)
-    { if(player is not null) SelectedPlayer=player; }
+    {
+        if (player is null) return;
+        bool changed = !ReferenceEquals(SelectedPlayer, player);
+        SelectedPlayer = player;
+        if (changed) ScrollResetRequested?.Invoke();
+    }
     [RelayCommand] private void PickSection(string section)
     {
         Section=section switch {"Stats"=>ReportDetailSection.Stats,"Rounds"=>ReportDetailSection.Rounds,
@@ -638,7 +720,11 @@ public sealed partial class ReportsViewModel : ObservableObject, IDisposable
     {
         if(item is null || SelectedPlayer is null) return;
         bool open=!item.Expanded;
-        foreach(var i in SelectedPlayer.Items) i.Expanded = open && ReferenceEquals(i,item);
+        foreach(var i in SelectedPlayer.Items)
+        {
+            i.Expanded = open && ReferenceEquals(i,item);
+            i.Highlighted = false;
+        }
     }
     [RelayCommand] private void PickGrouping(string group) => GroupByEffect = group == "Effect";
     partial void OnGroupByEffectChanged(bool value)

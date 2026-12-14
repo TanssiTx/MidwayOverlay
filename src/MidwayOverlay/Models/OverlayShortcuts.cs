@@ -18,6 +18,7 @@ public readonly record struct OverlayHotkey(string Modifier, string Key)
     internal const string NoModifier = "无";
     internal bool Valid => Modifier is not null && Key is not null && Keys.ContainsKey(Key) &&
         (Modifiers.ContainsKey(Modifier) || Modifier == NoModifier && VirtualKey is >= 0x70 and <= 0x7A);
+    internal bool ValidForSearch => Valid || Modifier == NoModifier && Key is "/" or ";" or "'" or "," or "." or "[" or "]" or "\\" or "-" or "=";
     internal uint ModifierCode => Modifier == NoModifier ? 0 : Modifiers[Modifier];
     internal uint VirtualKey => Keys[Key];
     // 同一组合始终对应同一 WM_HOTKEY ID，两个操作可以直接交换，不用先释放旧键。
@@ -46,7 +47,7 @@ public readonly record struct OverlayHotkey(string Modifier, string Key)
             _ => "",
         };
         result = new(modifier, name);
-        return result.Valid;
+        return result.ValidForSearch;
     }
 
     private static Dictionary<string, uint> BuildKeys()
@@ -70,21 +71,26 @@ public sealed record OverlayShortcuts(
     OverlayHotkey? WideMode = null,
     OverlayHotkey? Topmost = null,
     OverlayHotkey? FullScreen = null,
-    OverlayHotkey? HudVisibility = null)
+    OverlayHotkey? HudVisibility = null,
+    OverlayHotkey? Search = null)
 {
     public static OverlayHotkey DefaultWideMode { get; } = new("Alt", "\\");
     public static OverlayHotkey DefaultTopmost { get; } = new("Alt+Shift", "P");
     public static OverlayHotkey DefaultFullScreen { get; } = new(OverlayHotkey.NoModifier, "F11");
     public static OverlayHotkey DefaultHudVisibility { get; } = new("Ctrl+Alt", "H");
+    public static OverlayHotkey DefaultSearch { get; } = new(OverlayHotkey.NoModifier, "/");
     public static OverlayShortcuts Default { get; } = new(new("Alt", "["), new("Alt", "]"));
     [JsonIgnore] public OverlayHotkey EffectiveWideMode => WideMode ?? DefaultWideMode;
     [JsonIgnore] public OverlayHotkey EffectiveTopmost => Topmost ?? DefaultTopmost;
     [JsonIgnore] public OverlayHotkey EffectiveFullScreen => FullScreen ?? DefaultFullScreen;
     [JsonIgnore] public OverlayHotkey EffectiveHudVisibility => HudVisibility ?? DefaultHudVisibility;
+    [JsonIgnore] public OverlayHotkey EffectiveSearch => Search ?? DefaultSearch;
     internal OverlayHotkey[] GlobalKeys => [Drawer, Hud, EffectiveWideMode, EffectiveTopmost, EffectiveHudVisibility];
     internal string? ValidationError =>
         GlobalKeys.Any(k => !k.Valid || k.Modifier == OverlayHotkey.NoModifier) ? "请为每个全局快捷键分别选择修饰键和按键。"
         : !EffectiveFullScreen.Valid ? "全屏快捷键不使用修饰键时，请选择 F1 至 F11。"
+        : !EffectiveSearch.ValidForSearch ? "搜索键可用组合键、单独的标点或 F1 至 F11。"
+        : EnableSlashSearch && (GlobalKeys.Contains(EffectiveSearch) || EffectiveFullScreen == EffectiveSearch) ? "搜索键与其他快捷键重复，请换一组按键。"
         : GlobalKeys.Append(EffectiveFullScreen).Distinct().Count() != GlobalKeys.Length + 1 ? "不同操作不能使用同一组快捷键。"
         : null;
 

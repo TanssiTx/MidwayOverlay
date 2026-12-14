@@ -26,6 +26,7 @@ public enum OverlayTabSection
     Intermission = 9,
     Augments = 10,
     Route = 11,
+    Hero = 12,
 }
 
 public enum EquipmentPoolFilter
@@ -223,6 +224,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             return;
         }
         AutoCollectPostGame = enabled;
+        UpdateCaptureIndicator();
         OnPropertyChanged(nameof(AutoCollectPostGame));
         PostGameSettingChanged?.Invoke(IsSteamCacheCollectorActive);
     }
@@ -349,6 +351,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, EquipmentCardViewModel> _otherPinnedCards = new(StringComparer.Ordinal);
     private string? PinnedBonusKey => HudGroups.FirstOrDefault(g => g.BonusKey is not null)?.BonusKey;
     private string? _lastHeroName;
+    private string? _pendingHeroSection;
     private bool _disposed;
     private bool _canSavePrefs = true;
     private bool _applyingSnapshot;
@@ -385,7 +388,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public string HudTooltip => IsClickThroughLocked
         ? $"挂件当前为鼠标穿透，点击解锁并拖动位置（{Shortcuts.Hud}）"
         : $"挂件当前可拖动调整，点击恢复鼠标穿透（{Shortcuts.Hud}）";
-    public bool ShowSearchShortcut => Shortcuts.EnableSlashSearch && !IsInputPage;
+    public bool ShowSearchShortcut => Shortcuts.EnableSlashSearch && !IsInputPage && !IsHeroPickerOpen;
+    public string SearchShortcutHint => $"{Shortcuts.EffectiveSearch} 搜索";
 
     public ObservableCollection<HeroOptionViewModel> FilteredHeroes { get; } = [];
     public ObservableCollection<ComponentQuickChipViewModel> QuickComponents { get; } = [];
@@ -492,7 +496,10 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public bool IsBossesTab => ActiveSection == OverlayTabSection.Bosses;
     public bool IsIntermissionTab => ActiveSection == OverlayTabSection.Intermission;
     public bool IsEncounterGroup => IsRouteTab || IsStagesTab || IsBossesTab || IsBonusTab || IsIntermissionTab;
-    public bool IsInGameGroup => IsShopTab || IsSouvenirsTab || IsAugmentsTab;
+    public bool IsHeroTab => ActiveSection == OverlayTabSection.Hero;
+    public bool IsEnhancementTab => IsHeroTab || IsSouvenirsTab || IsAugmentsTab;
+    public bool ShowCodexContent => IsHeroTab || IsCodexTab;
+    public bool IsInGameGroup => IsShopTab || IsEnhancementTab;
     public bool IsEncyclopediaGroup => IsCodexTab || IsEncounterGroup;
     public bool IsOptionsTab => ActiveSection == OverlayTabSection.Options;
     public bool IsBuildTab => ActiveSection == OverlayTabSection.Build;
@@ -505,7 +512,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public bool IsUpdatesCodexNav => IsCodexTab && Codex.IsUpdatesTab;
     public bool IsWorkspaceTab => IsBuildTab || IsReportsTab;
     public bool ShowSecondaryNarrowBar => ShowNarrowTabs && (IsInGameGroup || IsEncyclopediaGroup);
-    public bool ShowWideInGameTopBar => ShowWideRail && IsInGameGroup;
+    public bool ShowWideInGameTopBar => ShowWideRail && IsShopTab;
     public bool IsInputPage => IsOptionsTab || IsWorkspaceTab || IsCodexTab;
     public bool ShowShopDetailPanel => HasSelectedEquipment || IsWideLayout;
     public bool ShowShopDetailPlaceholder => !HasSelectedEquipment && IsWideLayout;
@@ -634,6 +641,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     private void ApplyReplayMode(bool enabled)
     {
         ReplayVerificationEnabled = enabled;
+        UpdateCaptureIndicator();
         ReplayVerificationChanged?.Invoke(enabled);
         OnPropertyChanged(nameof(ReplayVerificationEnabled));
     }
@@ -809,6 +817,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             },
             openEncounters: () => ActiveSection = _lastEncounterSection);
         Codex.PropertyChanged += OnCodexPropertyChanged;
+        Builds.ReadBlessings = Codex.ExportTrackDepths;
+        Builds.SelectInitialHero = name => { if (SelectedHero is null) SelectHero(name); };
         Encounters.PropertyChanged += OnEncountersPropertyChanged;
         GuideAutoSync = prefs.GuideAutoSync;
         _guideRequests.SetEnabled(GuideAutoSync);
@@ -845,6 +855,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         _captureEnabled = prefs.AutoCaptureGameCache;
         ReplayVerificationEnabled = prefs.VerifyReplaySettlement;
         AutoCollectPostGame = prefs.AutoCollectPostGame;
+        UpdateCaptureIndicator();
         Reports.AutoLookupEnabled = () => AutoLookupReports;
         Reports.DirectCaptureStatus = id => !AutoLookupReports ? _capture?.MatchStatus(id) : null;
         Reports.SetAutoCaptureCallback = SetAutoCaptureEnabled;
@@ -932,6 +943,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     partial void OnActiveSectionChanged(OverlayTabSection value)
     {
         Options.CancelRecording();
+        if (IsHeroTab) Codex.FocusHero(SelectedHero?.Name);
+        else Codex.LeaveHeroFocus();
         if (IsOptionsTab) Options.Open(Shortcuts, AnchorSide, Appearance, WindowSizes, _captureEnabled,ReplayVerificationEnabled);
         if (IsReportsTab && Reports.HasRun && Reports.ShowImport && !Reports.Busy)
             Reports.BackToReportCommand.Execute(null);
@@ -944,11 +957,15 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         if (IsEncyclopediaGroup) _lastEncyclopediaSection = value;
         if (IsEncounterGroup) _lastEncounterSection = value;
         if (!IsShopTab && IsShopShelfOpen) IsShopShelfOpen = false;
-        _windowService.SetSlashSearchEnabled(Shortcuts.EnableSlashSearch && !IsInputPage);
+        if (!IsReportsTab) Reports.IsCaptureExpanded = false;
+        _windowService.SetSlashSearchEnabled(ShowSearchShortcut);
         OnPropertyChanged(nameof(IsShopTab));
         OnPropertyChanged(nameof(IsShopTabPlain));
         OnPropertyChanged(nameof(IsSouvenirsTab));
         OnPropertyChanged(nameof(IsAugmentsTab));
+        OnPropertyChanged(nameof(IsHeroTab));
+        OnPropertyChanged(nameof(IsEnhancementTab));
+        OnPropertyChanged(nameof(ShowCodexContent));
         OnPropertyChanged(nameof(IsRouteTab));
         OnPropertyChanged(nameof(IsBonusTab));
         OnPropertyChanged(nameof(IsStagesTab));
@@ -1120,6 +1137,24 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SwitchSection(string? sectionName)
     {
+        _pendingHeroSection = null;
+        if (sectionName == "Build") Builds.EnterWorkshop();
+        if (sectionName is "Enhance" || sectionName?.StartsWith("Hero:", StringComparison.Ordinal) == true)
+        {
+            if (SelectedHero is null)
+            {
+                ActiveSection = OverlayTabSection.Souvenirs;
+                if (sectionName != "Enhance")
+                {
+                    _pendingHeroSection = sectionName;
+                    IsHeroPickerOpen = true;
+                }
+                return;
+            }
+            ActiveSection = OverlayTabSection.Hero;
+            Codex.FocusHero(SelectedHero.Name, sectionName == "Enhance" ? "Overview" : sectionName[5..]);
+            return;
+        }
         if (sectionName is not null && sectionName.StartsWith("Codex:", StringComparison.Ordinal))
         {
             Codex.SwitchTabCommand.Execute(sectionName["Codex:".Length..]);
@@ -1128,7 +1163,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         }
         if (string.Equals(sectionName, "InGameRoot", StringComparison.Ordinal))
         {
-            if (!IsInGameGroup) ActiveSection = _lastInGameSection;
+            if (!IsInGameGroup) ActiveSection = _lastInGameSection == OverlayTabSection.Hero && !HasHero
+                ? OverlayTabSection.Souvenirs : _lastInGameSection;
             return;
         }
         if (string.Equals(sectionName, "EncyclopediaRoot", StringComparison.Ordinal))
@@ -1380,6 +1416,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             Souvenirs.SyncSelectedHero(target?.Name);
             Augments.SyncSelectedHero(target?.Profile, _lastBuildSnapshot);
             Codex.SyncSelectedHero(target?.Name);
+            if (target is null && IsHeroTab) ActiveSection = OverlayTabSection.Souvenirs;
+            Builds.SyncSelectedHero(target?.Profile);
             Builds.UpdateLive(_lastBuildSnapshot, target?.Profile.InternalName);
             RebuildHeroEquipmentCatalog();
             OnPropertyChanged(nameof(ActiveShopShelfCount));
@@ -1389,7 +1427,15 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             PersistPrefs();
         }
 
+        if (target is not null && IsHeroPickerOpen && _pendingHeroSection is { } section) SwitchSection(section);
         IsHeroPickerOpen = false;
+    }
+
+    partial void OnIsHeroPickerOpenChanged(bool value)
+    {
+        _windowService.SetSlashSearchEnabled(ShowSearchShortcut);
+        OnPropertyChanged(nameof(ShowSearchShortcut));
+        if (!value) _pendingHeroSection = null;
     }
 
     [RelayCommand]
@@ -1720,8 +1766,11 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             Dispatcher.UIThread.Post(() => { if (!_disposed) OperationNotice = $"无法保存战报：{e.Message}"; });
         }
     }
+    private void UpdateCaptureIndicator() =>
+        Reports.OtherCaptureEnabled = AutoCollectPostGame || AutoLookupReports || ReplayVerificationEnabled;
     partial void OnAutoLookupReportsChanged(bool value)
     {
+        UpdateCaptureIndicator();
         Reports.CaptureChanged();
         OnPropertyChanged(nameof(AutoLookupTooltip));
         PersistPrefs();
@@ -2146,7 +2195,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             ApplyReplayMode(Options.VerifyReplaySettlement);
         if (OperationNotice == InvalidShortcutNotice) OperationNotice = "";
         foreach (var group in HudGroups) group.ToggleShortcut = shortcuts.Hud.ToString();
-        _windowService.SetSlashSearchEnabled(shortcuts.EnableSlashSearch && !IsInputPage);
+        _windowService.SetSlashSearchEnabled(ShowSearchShortcut);
+        OnPropertyChanged(nameof(SearchShortcutHint));
         OnPropertyChanged(nameof(Shortcuts));
         OnPropertyChanged(nameof(ShowSearchShortcut));
         OnPropertyChanged(nameof(DrawerShortcutHint));

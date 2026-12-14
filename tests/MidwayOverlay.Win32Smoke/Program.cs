@@ -343,9 +343,15 @@ internal static partial class Program
     private static void CheckBackgroundLayers(nint fixtureGame)
     {
         var data = new EmbeddedFullPackDataProvider();
+        // 使用测试专用组合，避免与已运行的工具箱默认键冲突。
+        var baseline = new OverlayShortcuts(new("Ctrl+Alt+Shift", "F1"), new("Ctrl+Alt+Shift", "F2"),
+            WideMode: new("Ctrl+Alt+Shift", "F3"), Topmost: new("Ctrl+Alt+Shift", "F4"),
+            HudVisibility: new("Ctrl+Alt+Shift", "F5"));
+        var prefs = new InMemoryPreferencesStore();
+        prefs.Save(UserOverlayPrefs.Default with { Shortcuts = baseline });
         using var windows = new Win32WindowOverlayService();
         using var vm = new MainOverlayViewModel(data, new SkiaIconCatalog(data.LoadPack().WebpAssets),
-            windows, new NoOpGsiStateFeed(), new InMemoryPreferencesStore());
+            windows, new NoOpGsiStateFeed(), prefs);
         var session = new OverlayWindowSession(vm, windows);
         var drawer = session.Drawer;
         var game = new Window { Title = "测试用游戏窗口", Width = 500, Height = 400 };
@@ -389,6 +395,25 @@ internal static partial class Program
             Check(drawer.IsVisible,"未识别隔离桌面的模拟游戏窗口");
             var d = drawer.TryGetPlatformHandle()!.Handle;
             var g = game.TryGetPlatformHandle()!.Handle;
+            // 独立桌面没有输入前台。在保存时试注册，验证冲突回滚及成功后立即释放。
+            Check(vm.Shortcuts == baseline && windows.IsShortcutRegistered(baseline.Drawer), "测试组合未生效");
+            var search = new OverlayHotkey("Ctrl+Shift", "F9");
+            bool saved = false;
+            Check(RegisterHotKey(g, 181, 0x4006, 0x78) != 0, "无法保留测试搜索键");
+            try
+            {
+                var blocked = windows.TrySetShortcuts(baseline with { Search = search, Drawer = new("Ctrl", "F8") }, () => saved = true);
+                Check(!saved && blocked?.Contains(search.ToString()) == true, $"占用搜索键检查失败：saved={saved}，提示={blocked}");
+                CheckFree(g, 182, 2, 0x77);
+                CheckOccupied(g, 183, 7, 0x70);
+            }
+            finally { UnregisterHotKey(g, 181); }
+            Check(windows.TrySetShortcuts(baseline with { Search = search }, () => saved = true) is null && saved,
+                "新的搜索键无法保存");
+            CheckFree(g, 182, 6, 0x78);
+            Check(windows.TrySetShortcuts(baseline, () => { }) is null, "默认搜索键未恢复");
+            CheckFree(g, 182, 0, 0xBF);
+            Console.WriteLine("SEARCH_PROBE_CONFLICT_ROLLBACK_OK");
             nint ClickPolicy(nint hwnd) => SendMessageW(hwnd, 0x21, hwnd, (0x201 << 16) | 1);
             bool HasStyle(nint hwnd, uint mask) => ((uint)GetWindowLongPtrW(hwnd,-20) & mask) == mask;
             Check(ClickPolicy(d) == 3, "随游戏置顶时应保持游戏焦点");

@@ -14,6 +14,7 @@ public sealed record WorkshopHeroOption(HeroPoolProfile Hero, IImage? Portrait)
 {
     public string Name => Hero.Name;
     public string InternalName => Hero.InternalName;
+    public bool HasPortrait => Portrait != null;
     public override string ToString() => $"{Hero.Name} ({Hero.PrimaryAttr} · {Hero.AttackType})";
 }
 
@@ -155,11 +156,11 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     [ObservableProperty] private string _planName = "";
     [ObservableProperty] private string _compactPane = "sockets"; // sockets | tooltip | library
     [ObservableProperty] private bool _showTotalsPane;
-    [ObservableProperty] private string _libraryMode = "affix"; // affix | equip
+    [ObservableProperty] private string _libraryMode = "equip";
     [ObservableProperty] private string _affixTab = "item_socket"; // item_socket | hero_skill | souvenir_affix | event | eldritch
     [ObservableProperty] private int _paletteTier = 4;
     [ObservableProperty] private string _paletteQuery = "";
-    [ObservableProperty] private string _equipTab = "hero_shop"; // hero_shop | hero_antique | lto | all_shop | all_antique
+    [ObservableProperty] private string _equipTab = "hero_shop";
     [ObservableProperty] private string _equipQuery = "";
     [ObservableProperty] private bool _isGearLedgerOpen;
     [ObservableProperty] private bool _isStatSheetOpen;
@@ -248,6 +249,11 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     public bool ShowEditor => !IsShareOpen && !IsImportOpen;
     public bool ShowMainSection => IsWideLayout || !IsCompactLibrary;
     public bool ShowSocketsSection => IsWideLayout || IsCompactSockets;
+    public int HeroColumns => IsWideLayout ? 7 : 3;
+    public bool ShowCompactNav => !IsWideLayout && ShowWorkbench;
+    public bool CompactEquip => IsCompactLibrary && IsEquipLibrary;
+    public bool CompactSouvenir => IsCompactLibrary && IsSouvenirLibrary;
+    public bool CompactAffix => IsCompactLibrary && IsAffixLibrary;
     public bool ShowTooltipSection => IsWideLayout || IsCompactTooltip;
     public bool ShowLibrarySection => IsWideLayout || IsCompactLibrary;
     public bool IsAffixLibrary => LibraryMode == "affix";
@@ -264,8 +270,6 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     public bool IsEquipHeroShop => EquipTab == "hero_shop";
     public bool IsEquipHeroAntique => EquipTab == "hero_antique";
     public bool IsEquipLto => EquipTab == "lto";
-    public bool IsEquipAllShop => EquipTab == "all_shop";
-    public bool IsEquipAllAntique => EquipTab == "all_antique";
     public bool HasCdrSummary => EquipmentCdrSummary.Length > 0;
     public bool HasActiveBoostSummary => ActiveBoostSummary.Length > 0;
     public bool HasGearLedger => GearLedgerRows.Count > 0;
@@ -284,6 +288,25 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     public bool HasImportRevisionNotice => ImportRevisionNotice.Length > 0;
     public string LevelBadgeText => $"{HeroLevel} 级";
     public string QuickSummaryText => $"{SelectedHero.Name} · {HeroLevel} 级 · {EquippedCountText} 格 · {TotalGoldText}";
+    public string EquipDestination
+    {
+        get
+        {
+            int target = HasActiveItem ? Array.FindIndex(_slots, s => s is null) : _activeSlot;
+            string add = target < 0 ? "已满" : $"装入第 {target + 1} 格";
+            return $"{SelectedHero.Name} · {add}" + (HasActiveItem ? $" · 替换第 {_activeSlot + 1} 格" : "");
+        }
+    }
+    public string AffixDestination
+    {
+        get
+        {
+            if (_slots[_activeSlot] is not { } slot) return "先在装备页选一件装备";
+            int index = _targetSocket ?? slot.Sockets.IndexOf(null);
+            return ActiveSlotHeading + (index >= 0 ? $" → 孔 {index + 1}" :
+                slot.MaxSockets == 6 ? " · 已满" : $" → 新增孔 {slot.MaxSockets + 1}");
+        }
+    }
 
     internal byte[]? CurrentPreviewPng { get; private set; }
 
@@ -292,13 +315,17 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         ActivityCatalog catalog,
         IIconCatalog? icons,
         Func<HeroPoolProfile, BuildLoadout, string?, string?, bool, BuildPlan?> saveCallback,
-        Action<string, bool> feedbackCallback)
+        Action<string, bool> feedbackCallback, HeroPoolProfile? mainHero = null,
+        Func<IReadOnlyDictionary<string,int>>? readBlessings = null, Action<string>? selectInitialHero = null)
     {
         _pack = pack;
         _catalog = catalog;
         _icons = icons;
         _saveCallback = saveCallback;
         _feedbackCallback = feedbackCallback;
+        _readBlessings = readBlessings;
+        _selectInitialHero = selectInitialHero;
+        _souvenirs = (pack.Souvenirs ?? []).ToDictionary(s => s.Id);
         _equipByKey = pack.Equipment.ToDictionary(e => e.Key, StringComparer.Ordinal);
         _affixById = (pack.WebAffixes ?? []).ToDictionary(a => a.Id, StringComparer.Ordinal);
 
@@ -306,13 +333,15 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             .Select(h => new WorkshopHeroOption(h, icons?.GetIcon(h.IconKey)))
             .ToArray();
 
-        var (defHero, defLoadout) = BuildWorkshopCalculator.CreateDefaultShowcase(pack);
-        _selectedHero = WorkshopHeroes.FirstOrDefault(h => h.Hero.InternalName == defHero.InternalName) ?? WorkshopHeroes[0];
-        ApplyLoadoutInternal(defHero, defLoadout, "", null);
+        _selectedHero = WorkshopHeroes.FirstOrDefault(h => h.Hero == mainHero) ?? WorkshopHeroes[0];
+        _pool = new(pack, _selectedHero.Hero);
+        HasWorkshopHero = mainHero != null;
+        RecalculateAll();
     }
 
     public BuildLoadout CurrentLoadout =>
-        new(Math.Clamp(HeroLevel, 1, BuildWorkshopCalculator.MaxHeroLevel), [.. _slots]);
+        new(Math.Clamp(HeroLevel, 1, BuildWorkshopCalculator.MaxHeroLevel), [.. _slots],
+            HasSouvenirs ? [.. _selectedIds] : null, _treeMode, _treeDepths);
 
     internal BuildReportOrigin? SourceOrigin { get; private set; }
     public bool HasSourceReport => SourceOrigin is not null;
@@ -320,18 +349,23 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     internal BuildPlan CurrentSharePlan()
     {
         var goals=BuildShareCodec.DeriveGoalsFromLoadout(_pack,_catalog,CurrentLoadout);
-        if(goals.IsDefaultOrEmpty)throw new InvalidOperationException("请先放入装备。");
+        if(goals.IsDefaultOrEmpty)throw new InvalidOperationException("请先添加装备或纪念品。");
         return new BuildPlan(Guid.NewGuid().ToString("N"),1,string.IsNullOrWhiteSpace(PlanName)?SelectedHero.Name:PlanName,
             SelectedHero.Hero.InternalName,goals,CurrentLoadout,SourceOrigin,BuildShareCodec.CurrentRevision(_pack));
     }
     public void LoadFromPlan(BuildPlan plan)
     {
-        var hero = (!string.IsNullOrEmpty(plan.HeroKey)
-            ? _pack.Heroes.FirstOrDefault(h => h.InternalName == plan.HeroKey)
-            : null) ?? SelectedHero.Hero;
+        var specific = _pack.Heroes.FirstOrDefault(h => h.InternalName == plan.HeroKey);
+        if (specific is null && !HasWorkshopHero)
+        {
+            _pendingGeneric = plan;
+            _feedbackCallback("请先选择模拟配装的英雄。", false);
+            return;
+        }
+        var hero = specific ?? SelectedHero.Hero;
         var loadout = BuildShareCodec.BuildLoadoutFromPlan(_pack, plan);
         var projected = BuildShareCodec.DeriveGoalsFromLoadout(_pack, _catalog, loadout);
-        bool sameGoals = plan.Loadout is not null && projected.Length == plan.Goals.Length &&
+        bool sameGoals = specific != null && plan.Loadout is not null && projected.Length == plan.Goals.Length &&
             projected.Zip(plan.Goals).All(pair => pair.First.Kind == pair.Second.Kind &&
                 pair.First.Quantity == pair.Second.Quantity && pair.First.MinLevel == pair.Second.MinLevel &&
                 pair.First.CarrierKey == pair.Second.CarrierKey && pair.First.Keys.SequenceEqual(pair.Second.Keys));
@@ -353,6 +387,21 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         try
         {
             SelectedHero = WorkshopHeroes.FirstOrDefault(h => h.Hero.InternalName == hero.InternalName) ?? WorkshopHeroes[0];
+            _pendingGeneric = null;
+            _shareAfterChoice = false;
+            _drafts.Remove(SelectedHero.InternalName);
+            HasWorkshopHero = true;
+            ChoosingHero = ShowDetails = false;
+            _selectedIds.Clear();
+            _selectedIds.AddRange(loadout.SouvenirIds ?? []);
+            _treeMode = loadout.TreeMode;
+            _treeDepths = loadout.TreeDepths;
+            EquipQuery = PaletteQuery = SouvenirQuery = "";
+            ShowFlex = SelectedOnly = false;
+            EquipTab = "hero_shop";
+            AffixTab = "item_socket";
+            LibraryMode = "equip";
+            CompactPane = "sockets";
             HeroLevel = Math.Clamp(loadout.Level, 1, BuildWorkshopCalculator.MaxHeroLevel);
             PlanName = name;
             _linkedPlanId = linkedPlanId;
@@ -373,6 +422,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     partial void OnSelectedHeroChanged(WorkshopHeroOption value)
     {
+        _pool = new(_pack, value.Hero);
         if (_suppressRecalc) return;
         _paletteLimit = 36;
         _equipLimit = 36;
@@ -389,6 +439,10 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     partial void OnIsWideLayoutChanged(bool value)
     {
+        OnPropertyChanged(nameof(ShowSaveBar));
+        OnPropertyChanged(nameof(ShowCompactNav));
+        OnPropertyChanged(nameof(HeroColumns));
+        OnPropertyChanged(nameof(ShowLevelSlider));
         OnPropertyChanged(nameof(ShowMainSection));
         OnPropertyChanged(nameof(ShowSocketsSection));
         OnPropertyChanged(nameof(ShowTooltipSection));
@@ -397,6 +451,8 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     partial void OnCompactPaneChanged(string value)
     {
+        OnPropertyChanged(nameof(ShowSaveBar));
+        NotifyLibraryTabs();
         OnPropertyChanged(nameof(ShowMainSection));
         OnPropertyChanged(nameof(IsCompactSockets));
         OnPropertyChanged(nameof(IsCompactTooltip));
@@ -408,8 +464,17 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     partial void OnLibraryModeChanged(string value)
     {
+        NotifyLibraryTabs();
         OnPropertyChanged(nameof(IsAffixLibrary));
         OnPropertyChanged(nameof(IsEquipLibrary));
+        OnPropertyChanged(nameof(IsSouvenirLibrary));
+    }
+
+    private void NotifyLibraryTabs()
+    {
+        OnPropertyChanged(nameof(CompactEquip));
+        OnPropertyChanged(nameof(CompactSouvenir));
+        OnPropertyChanged(nameof(CompactAffix));
     }
 
     partial void OnAffixTabChanged(string value)
@@ -432,7 +497,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     partial void OnEquipTabChanged(string value)
     {
         _equipLimit = 36;
-        foreach (var p in new[] { nameof(IsEquipHeroShop), nameof(IsEquipHeroAntique), nameof(IsEquipLto), nameof(IsEquipAllShop), nameof(IsEquipAllAntique) })
+        foreach (var p in new[] { nameof(IsEquipHeroShop), nameof(IsEquipHeroAntique), nameof(IsEquipLto) })
             OnPropertyChanged(p);
         RebuildEquipPicker();
     }
@@ -450,7 +515,12 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     partial void OnImportRevisionNoticeChanged(string value) => OnPropertyChanged(nameof(HasImportRevisionNotice));
 
     [RelayCommand] private void SetCompactPane(string pane) => CompactPane = pane;
-    [RelayCommand] private void SetLibraryMode(string mode) => LibraryMode = mode;
+    [RelayCommand] private void SetLibraryMode(string mode)
+    {
+        _feedbackCallback("", false);
+        LibraryMode = mode;
+        CompactPane = "library";
+    }
     [RelayCommand] private void SetAffixTab(string tab) => AffixTab = tab;
     [RelayCommand] private void SetPaletteTier(string tierStr) { if (int.TryParse(tierStr, out int t)) PaletteTier = Math.Clamp(t, 1, 4); }
     [RelayCommand] private void SetEquipTab(string tab) => EquipTab = tab;
@@ -503,8 +573,8 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     private void EquipItemCore(string? itemKey, bool replaceCurrent)
     {
-        if (string.IsNullOrEmpty(itemKey) || !_equipByKey.TryGetValue(itemKey, out var eq) || !BuildWorkshopCalculator.IsEquippableInBuild(eq))
-            return;
+        if (!HasWorkshopHero || string.IsNullOrEmpty(itemKey) || !_equipByKey.TryGetValue(itemKey, out var eq) || !_pool.CanEquip(eq))
+        { _feedbackCallback("该装备不在当前英雄的可选池内。", true); return; }
 
         static BuildSlotConfig NewSlot(string key) => new(key, 3, [null, null, null]);
 
@@ -517,7 +587,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             ShowTotalsPane = false;
             _targetSocket = null;
             _shrinkUndo = null;
-            LibraryMode = "affix";
+            if (!IsWideLayout) LibraryMode = "affix";
             CompactPane = "sockets";
             _feedbackCallback("", false);
             RecalculateAll();
@@ -534,7 +604,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         _slots[emptyIdx] = NewSlot(itemKey);
         _activeSlot = emptyIdx;
         _targetSocket = 0;
-        LibraryMode = "affix";
+        if (!IsWideLayout) LibraryMode = "affix";
         ShowTotalsPane = false;
         _shrinkUndo = null;
         CompactPane = "sockets";
@@ -592,7 +662,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     {
         var sl = _slots[_activeSlot];
         if (sl is null || idx < 0 || idx >= sl.Sockets.Length) return;
-        _targetSocket = _targetSocket == idx ? null : idx;
+        _targetSocket = idx;
         LibraryMode = "affix";
         if (_targetSocket.HasValue && !IsWideLayout) CompactPane = "library";
         RecalculateAll();
@@ -608,6 +678,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             return;
         }
         if (string.IsNullOrEmpty(affixId) || !_affixById.TryGetValue(affixId, out var item)) return;
+        if (!_pool.CanSocket(item)) { _feedbackCallback("该强化不在当前英雄的可选池内。", true); return; }
         int effTier = BuildWorkshopCalculator.NormalizeTier(item, PaletteTier);
 
         var list = sl.Sockets.ToList();
@@ -641,7 +712,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, maxSocks, [.. list]);
         int nextEmpty = list.FindIndex(s => s is null);
         _targetSocket = nextEmpty >= 0 ? nextEmpty : null;
-        CompactPane = "sockets";
+        if (nextEmpty < 0 || IsWideLayout) CompactPane = "sockets";
         _shrinkUndo = null;
         _feedbackCallback("", false);
         RecalculateAll();
@@ -655,7 +726,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         if (parts.Length != 2 || !int.TryParse(parts[0], out int idx) || !int.TryParse(parts[1], out int tier)) return;
         var sl = _slots[_activeSlot];
         if (sl is null || idx < 0 || idx >= sl.Sockets.Length || sl.Sockets[idx] is not { } sock) return;
-        if (!_affixById.TryGetValue(sock.AffixId, out var affix)) return;
+        if (!_affixById.TryGetValue(sock.AffixId, out var affix) || !_pool.CanSocket(affix)) return;
         if (!BuildWorkshopCalculator.IsTierAllowed(affix, tier)) return;
         var list = sl.Sockets.ToList();
         list[idx] = sock with { Tier = tier };
@@ -684,6 +755,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     {
         var sl = _slots[_activeSlot];
         if (sl is null || idx < 0 || idx >= sl.Sockets.Length || sl.Sockets[idx] is not { } sock) return;
+        if (!_affixById.TryGetValue(sock.AffixId, out var affix) || !_pool.CanSocket(affix)) return;
         var list = sl.Sockets.ToList();
         int empty = list.FindIndex(s => s is null);
         int maxSocks = sl.MaxSockets;
@@ -724,16 +796,8 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     [RelayCommand]
     public void ClearWorkshop()
     {
-        SourceOrigin=null;
-        _slots = new BuildSlotConfig?[BuildWorkshopCalculator.MaxBuildSlots];
-        _activeSlot = 0;
-        _targetSocket = null;
-        _shrinkUndo = null;
-        _linkedPlanId = null;
-        PlanName = "";
-        LibraryMode = "equip";
-        RecalculateAll();
-        _feedbackCallback("已清空 6 格装备栏。", false);
+        ApplyLoadoutInternal(SelectedHero.Hero, new(1, [null, null, null, null, null, null]), "", null);
+        _feedbackCallback("已清空当前草稿。", false);
     }
 
     [RelayCommand]
@@ -763,7 +827,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         ShareSubtitle = $"{loadout.Level} 级 · {SelectedHero.Hero.PrimaryAttr} · {SelectedHero.Hero.AttackType} · {totals.TotalGold:N0} 金";
         SharePortrait = SelectedHero.Portrait;
         ShareCode = BuildShareCodec.PackBuildCode(_pack, SelectedHero.Hero, loadout);
-        ShareLink = $"{BuildShareCodec.GuideUrl}#view=builder&b={ShareCode}";
+        ShareLink = BuildShareCodec.PackBuildLink(_pack, SelectedHero.Hero, loadout);
         ShareStatus = "";
         IsImportOpen = false;
         IsShareOpen = true;
@@ -773,7 +837,14 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     public void OpenShareForPlan(BuildPlan plan)
     {
         LoadFromPlan(plan);
+        if (_pendingGeneric != null) { _shareAfterChoice = true; return; }
         OpenShare();
+    }
+
+    internal void CancelPendingPlan()
+    {
+        _pendingGeneric = null;
+        _shareAfterChoice = false;
     }
 
     [RelayCommand]
@@ -886,6 +957,10 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             lines.Add($"槽 {i + 1} · {eq.Name}{(tail.Length > 0 ? " — " + tail : "（空孔）")}");
         }
         if (lines.Count == 0) lines.Add("（空装备栏）");
+        if (_decodedImport.Loadout.SouvenirIds is { } ids)
+            lines.Add("纪念品：" + string.Join("、", ids.Select(id => Describe(id).Name)));
+        if (_decodedImport.Loadout.TreeMode is { } tree)
+            lines.Add("永久升级：" + (tree == "full" ? "满级" : "方案进度快照"));
         ImportPreviewSlots = lines;
         HasImportPreview = true;
     }
@@ -897,7 +972,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         ApplyLoadoutInternal(_decodedImport.Hero, _decodedImport.Loadout, $"{_decodedImport.Hero.Name} 分享方案", null);
         IsImportOpen = false;
         _decodedImport = null;
-        _feedbackCallback("已载入分享方案到 6 格工坊，原有方案库未改动。", false);
+        _feedbackCallback("已载入配装，尚未保存。", false);
     }
 
     [RelayCommand]
@@ -1077,20 +1152,16 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
         RebuildPalette();
         RebuildEquipPicker();
+        OnPropertyChanged(nameof(EquipDestination));
+        OnPropertyChanged(nameof(AffixDestination));
+        RefreshSelections();
     }
 
     private void RebuildPalette()
     {
-        var hero = SelectedHero.Hero;
-        var all = _pack.WebAffixes ?? [];
-        IEnumerable<WebAffixEntry> pool = AffixTab switch
-        {
-            "item_socket" => all.Where(a => a.Category == "item_socket"),
-            "hero_skill" => all.Where(a => a.Category == "hero_skill" && string.Equals(a.Hero, hero.Name, StringComparison.Ordinal)),
-            "souvenir_affix" => all.Where(a => a.Category == "souvenir_affix" && BuildWorkshopCalculator.IsHeroInSouvenirAffixPool(a, hero)),
-            "event" => all.Where(a => a.Category == "event"),
-            _ => all.Where(a => a.Category == "eldritch"),
-        };
+        if (_suppressRecalc) return;
+        var pool = (_pack.WebAffixes ?? []).Where(a => a.Category == AffixTab && _pool.CanSocket(a));
+        if (IsTabSouvenir && SelectedOnly) pool = pool.Where(a => a.RefSouvenirId != null && _selectedIds.Contains(a.RefSouvenirId));
 
         var tokens = PaletteQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (tokens.Length > 0)
@@ -1117,20 +1188,20 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     private void RebuildEquipPicker()
     {
+        if (_suppressRecalc) return;
         var hero = SelectedHero.Hero;
         var heroShopSet = new HashSet<string>(hero.ShopItems, StringComparer.Ordinal);
         var heroAntiqueSet = new HashSet<string>(hero.Antiques, StringComparer.Ordinal);
         foreach (var ex in hero.ExtraAntiques) heroAntiqueSet.Add(ex.Key);
         var heroLtoSet = new HashSet<string>(hero.LtoAntiques ?? [], StringComparer.Ordinal);
 
-        IEnumerable<EquipmentEntry> pool = EquipTab switch
+        var pool = _pack.Equipment.Where(e => _pool.CanEquip(e) && (EquipTab switch
         {
-            "hero_shop" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && heroShopSet.Contains(e.Key)),
-            "hero_antique" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && heroAntiqueSet.Contains(e.Key)),
-            "lto" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && (e.IsLto || heroLtoSet.Contains(e.Key))),
-            "all_shop" => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && !e.IsAntique),
-            _ => _pack.Equipment.Where(e => BuildWorkshopCalculator.IsEquippableInBuild(e) && e.IsAntique),
-        };
+            "hero_shop" => heroShopSet.Contains(e.Key),
+            "hero_antique" => heroAntiqueSet.Contains(e.Key) || heroLtoSet.Contains(e.Key),
+            "lto" => e.IsLto,
+            _ => false
+        })).OrderByDescending(e => e.Key.StartsWith("item_dc_", StringComparison.Ordinal)).DistinctBy(e => e.Name);
 
         var tokens = EquipQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (tokens.Length > 0)
@@ -1146,7 +1217,8 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         EquipItems = (HasMoreEquipItems ? matched[.._equipLimit] : matched)
             .Select(e =>
             {
-                string kindTag = e.AvailabilityLabel() ?? (e.IsLto ? "8折特惠" : e.IsAntique ? "古董" : "商店");
+                string kindTag = heroLtoSet.Contains(e.Key) ? "特惠合成" : hero.ExtraAntiques.FirstOrDefault(a => a.Key == e.Key)?.ViaLabel
+                    ?? (IsEquipLto ? "通用特惠" : e.IsAntique ? "古董" : "商店");
                 string statPrev = string.Join(" · ", e.Stats.Take(3).Select(s => $"{s.Label} {s.DisplayValue}"));
                 return new WorkshopEquipChoice(e.Key, e.Name, e.FormatCost(), kindTag, statPrev, _icons?.GetIcon(e.IconKey));
             }).ToArray();

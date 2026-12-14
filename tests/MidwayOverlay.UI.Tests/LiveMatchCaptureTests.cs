@@ -177,7 +177,10 @@ public sealed class LiveMatchCaptureTests
                 using var r = await post.PostAsync($"http://127.0.0.1:{feed.Port}/",body);
                 r.EnsureSuccessStatusCode(); Dispatcher.UIThread.RunJobs();
             }
+            drawer.UpdateLayout();
             var toggle = drawer.FindControl<CheckBox>("ReportsReplayCapture")!;
+            Assert.False(drawer.FindControl<ScrollViewer>("ReportCapturePanel")!.IsEffectivelyVisible);
+            HudGroupsAndWindowControlsTests.Click(drawer, drawer.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReportCaptureButton"));
             Assert.True(toggle.IsEffectivelyVisible && toggle.IsChecked==true);
             Assert.Equal("录像采集(beta)",toggle.Content);
             HudGroupsAndWindowControlsTests.Click(drawer,toggle);

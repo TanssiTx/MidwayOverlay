@@ -512,6 +512,7 @@ public sealed class BackendTests
         using var windows = new NoOpWindowOverlayService();
         using var vm = CreateVm(windows, new NoOpGsiStateFeed(), store);
         Assert.Equal(("Alt+[", "Alt+]"), (vm.Shortcuts.Drawer.ToString(), vm.Shortcuts.Hud.ToString()));
+        Assert.Equal("/", vm.Shortcuts.EffectiveSearch.ToString());
         vm.SwitchSectionCommand.Execute("Options");
         var o = vm.Options;
         o.DrawerModifier = "Ctrl+Shift"; o.DrawerKey = "F8";
@@ -530,6 +531,11 @@ public sealed class BackendTests
         Assert.Null(restarted.SelectedHero);
         Assert.Null(restarted.SelectedEquipment);
         Assert.Equal(new OverlayShortcuts(new("Ctrl+Shift", "F8"), new("Alt+Shift", "H"), false), restarted.Shortcuts);
+        restarted.Options.EnableSlashSearch = true;
+        restarted.Options.RecordCommand.Execute("Search");
+        Assert.True(restarted.Options.Capture(new("无", ";")));
+        restarted.Options.SaveCommand.Execute(null);
+        Assert.Equal(";", new FileUserPreferencesStore(path).Load().Shortcuts!.EffectiveSearch.ToString());
         Assert.Contains("Alt+Shift+H", restarted.PinnedHud.LockStatusText);
         restarted.Options.RestoreDefaultsCommand.Execute(null);
         Assert.NotEqual(OverlayShortcuts.Default, store.Load().Shortcuts);

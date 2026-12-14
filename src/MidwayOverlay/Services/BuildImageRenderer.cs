@@ -88,6 +88,13 @@ public sealed class BuildImageDocument : IDisposable
         if (emptySlots.Count > 0)
             groups.Add(($"空装备位　{string.Join(" / ", emptySlots)}", null, [($"已装备 {6 - emptySlots.Count} / 6 格", true)]));
 
+        if (loadout.SouvenirIds is { Length: > 0 } ids)
+            groups.Add(($"纪念品　{ids.Length} / 12", null,
+                [(string.Join("、", ids.Select(id => pack.Souvenirs?.FirstOrDefault(s => s.Id == id)?.Name ?? "未收录")), false)]));
+        if (loadout.TreeMode is not null)
+            groups.Add(("永久升级", null, [(loadout.TreeMode == "full" ? "全部满级" :
+                "各路线阶数：" + string.Join(" / ", loadout.TreeDepths!.ToCharArray()), false)]));
+
         using var measure = Paint(22, Light);
         var page = new Page();
         _pages.Add(page);

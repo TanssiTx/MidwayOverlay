@@ -56,8 +56,8 @@ public partial class OverlayDrawerWindow : Window
         Opened += OnWindowOpened;
         TitleBarDragArea.PointerPressed += OnTitleBarPointerPressed;
         ShopDetailScroll.DataContextChanged += (_, _) => ShopDetailScroll.ScrollToHome();
-        QuickComponentsScroll.AddHandler(PointerWheelChangedEvent, OnQuickComponentsWheel, RoutingStrategies.Tunnel);
-        OwnedUpgradesScroll.AddHandler(PointerWheelChangedEvent, OnOwnedUpgradesWheel, RoutingStrategies.Tunnel);
+        foreach (var strip in new[] { QuickComponentsScroll, OwnedUpgradesScroll, HeroSectionScroll })
+            strip.AddHandler(PointerWheelChangedEvent, OnHorizontalWheel, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnAnyPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(GotFocusEvent, OnAnyGotFocus, RoutingStrategies.Bubble);
         AddHandler(LostFocusEvent, OnAnyLostFocus, RoutingStrategies.Bubble);
@@ -67,6 +67,13 @@ public partial class OverlayDrawerWindow : Window
         foreach (var pane in new Control[] { OptionsPane, BuildPane, ReportsPane, CodexPane })
             pane.AddHandler(PointerPressedEvent, (_, _) => EnablePageInput(), RoutingStrategies.Tunnel);
         SizeChanged += (_, e) => ViewModel?.UpdateWindowWidth(e.NewSize.Width);
+        PanelShellBorder.SizeChanged += (_, e) =>
+        {
+            // 按内容缩放后的实际可用宽度折叠标题文字，保留按钮与状态指示。
+            bool roomy = e.NewSize.Width >= 330;
+            GsiStatusLabel.IsVisible = HeroSummaryLabel.IsVisible = FooterVersion.IsVisible = roomy;
+            ModeTitleLabel.IsVisible = FollowTitleLabel.IsVisible = e.NewSize.Width >= 300;
+        };
         if (viewModel is not null)
         {
             viewModel.PropertyChanged += OnSectionChanged;
@@ -123,7 +130,7 @@ public partial class OverlayDrawerWindow : Window
 
     private void EnablePageInput()
     {
-        if (_hwnd == 0 || !_windowService.IsSupported || !IsVisible) return;
+        if (!ViewModel.IsInputPage || _hwnd == 0 || !_windowService.IsSupported || !IsVisible) return;
         _windowService.SetNoActivate(_hwnd, false);
         if (!IsActive) Activate();
     }
@@ -135,21 +142,11 @@ public partial class OverlayDrawerWindow : Window
     private void OnOpenOnlineGuideClick(object? sender, RoutedEventArgs e)
         => CodexBrowserView.LaunchGuide(sender as Button);
 
-    private void OnQuickComponentsWheel(object? sender, PointerWheelEventArgs e)
+    private static void OnHorizontalWheel(object? sender, PointerWheelEventArgs e)
     {
-        if (Math.Abs(e.Delta.Y) < 0.001 || QuickComponentsScroll.Extent.Width <= QuickComponentsScroll.Viewport.Width) return;
-        double maxOffset = Math.Max(0, QuickComponentsScroll.Extent.Width - QuickComponentsScroll.Viewport.Width);
-        double nextX = Math.Clamp(QuickComponentsScroll.Offset.X - e.Delta.Y * 42d, 0, maxOffset);
-        QuickComponentsScroll.Offset = new Avalonia.Vector(nextX, QuickComponentsScroll.Offset.Y);
-        e.Handled = true;
-    }
-
-    private void OnOwnedUpgradesWheel(object? sender, PointerWheelEventArgs e)
-    {
-        if (Math.Abs(e.Delta.Y) < 0.001 || OwnedUpgradesScroll.Extent.Width <= OwnedUpgradesScroll.Viewport.Width) return;
-        double maxOffset = Math.Max(0, OwnedUpgradesScroll.Extent.Width - OwnedUpgradesScroll.Viewport.Width);
-        double nextX = Math.Clamp(OwnedUpgradesScroll.Offset.X - e.Delta.Y * 42d, 0, maxOffset);
-        OwnedUpgradesScroll.Offset = new Avalonia.Vector(nextX, OwnedUpgradesScroll.Offset.Y);
+        if (sender is not ScrollViewer strip || Math.Abs(e.Delta.Y) < 0.001 || strip.Extent.Width <= strip.Viewport.Width) return;
+        double nextX = Math.Clamp(strip.Offset.X - e.Delta.Y * 42d, 0, strip.Extent.Width - strip.Viewport.Width);
+        strip.Offset = new Avalonia.Vector(nextX, strip.Offset.Y);
         e.Handled = true;
     }
     private async void CopyGsiLaunchOption()
@@ -227,6 +224,7 @@ public partial class OverlayDrawerWindow : Window
 
     public void BeginEquipmentSearch()
     {
+        if (!ViewModel.ShowSearchShortcut || IsAnyTextBoxFocused || ViewModel.IsHeroPickerOpen || ViewModel.Options.Updates.DialogOpen) return;
         if (_hwnd != 0 && _windowService.IsSupported)
         {
             _windowService.SetNoActivate(_hwnd, false);
@@ -276,13 +274,19 @@ public partial class OverlayDrawerWindow : Window
     private void OnAnyGotFocus(object? sender, GotFocusEventArgs e)
     {
         if (_hwnd != 0 && e.Source is TextBox)
+        {
+            _windowService.SetSlashSearchEnabled(false);
             _windowService.SetNoActivate(_hwnd, false);
+        }
     }
 
     private void OnAnyLostFocus(object? sender, RoutedEventArgs e)
     {
         if (_hwnd != 0 && e.Source is TextBox && !ViewModel.IsInputPage)
+        {
+            _windowService.SetSlashSearchEnabled(ViewModel.ShowSearchShortcut);
             RestoreClickPolicy();
+        }
     }
 
     private void OnDrawerKeyDown(object? sender, KeyEventArgs e)
@@ -325,8 +329,10 @@ public partial class OverlayDrawerWindow : Window
         {
             if (e.Key == Key.Escape && !this.GetVisualDescendants().OfType<ComboBox>().Any(c => c.IsDropDownOpen))
             {
-                ViewModel.SwitchSectionCommand.Execute("Shop");
                 e.Handled = true;
+                if (ViewModel.IsBuildTab && ViewModel.Builds.CloseSubpage() ||
+                    ViewModel.IsReportsTab && ViewModel.Reports.CloseSubpage()) return;
+                ViewModel.SwitchSectionCommand.Execute("Shop");
             }
             return;
         }
@@ -350,8 +356,8 @@ public partial class OverlayDrawerWindow : Window
             }
             return;
         }
-        if (ViewModel.Shortcuts.EnableSlashSearch && e.KeyModifiers == KeyModifiers.None && e.Key == Key.OemQuestion &&
-            !IsAnyTextBoxFocused)
+        if (ViewModel.ShowSearchShortcut && !IsAnyTextBoxFocused && !ViewModel.IsHeroPickerOpen &&
+            OverlayHotkey.TryFromInput(e.KeyModifiers, e.Key, out var search) && search == ViewModel.Shortcuts.EffectiveSearch)
         {
             BeginEquipmentSearch();
             e.Handled = true;

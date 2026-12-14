@@ -43,7 +43,7 @@ internal sealed class BuildLibraryStore(string? directory)
     private static bool ValidLoadout(BuildLoadout? l)
     {
         if (l is null) return true;
-        if (l.Level is < 1 or > 30 || l.Slots.IsDefault || l.Slots.Length != 6) return false;
+        if (l.Level is < 1 or > 30 || l.Slots.IsDefault || l.Slots.Length != 6 || !l.ValidExtras()) return false;
         foreach (var sl in l.Slots)
         {
             if (sl is null) continue;

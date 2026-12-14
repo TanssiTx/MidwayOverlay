@@ -33,13 +33,23 @@ public partial class CodexBrowserView : UserControl
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_vm is not null && e.PropertyName == nameof(CodexBrowserViewModel.IsWideLayout))
+        if (_vm is not null && e.PropertyName is nameof(CodexBrowserViewModel.IsWideLayout) or nameof(CodexBrowserViewModel.IsHeroFocus))
             SyncHeroLayout(_vm.IsWideLayout);
+        if (e.PropertyName is nameof(CodexBrowserViewModel.SelectedHero) or nameof(CodexBrowserViewModel.HeroSectionFilter)
+            or nameof(CodexBrowserViewModel.IsHeroFocus)) HeroesDetailScroll.Offset = default;
     }
 
     private void SyncHeroLayout(bool wide)
     {
-        if (wide)
+        if (_vm?.IsHeroFocus == true)
+        {
+            HeroesSplitGrid.ColumnDefinitions = new ColumnDefinitions("*");
+            HeroesSplitGrid.RowDefinitions = new RowDefinitions("*");
+            Grid.SetRow(HeroesDetailScroll, 0);
+            Grid.SetColumn(HeroesDetailScroll, 0);
+            HeroesDetailScroll.Margin = new Thickness(0);
+        }
+        else if (wide)
         {
             HeroesSplitGrid.ColumnDefinitions = new ColumnDefinitions("236,10,*");
             HeroesSplitGrid.RowDefinitions = new RowDefinitions("*");

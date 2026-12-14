@@ -536,6 +536,8 @@ public static partial class BuildWorkshopCalculator
             }
         }
 
+        if (loadout.TreeMode != null && pack.BlessingsTree is { } tree)
+            CollectBlessings(tree, loadout, hero, statBuckets, statOrder, otherEffects);
         var finalizedStats = FinalizeEquipmentStats(statBuckets, statOrder);
         var orderedStats = statOrder.Select(k => finalizedStats[k]).ToArray();
         double cdr = finalizedStats.TryGetValue("冷却时间减少%", out var cdrEntry) ? cdrEntry.Sum : 0;
@@ -559,11 +561,72 @@ public static partial class BuildWorkshopCalculator
             finalizedStats,
             orderedStats,
             otherEffects,
-            cdr > 0 ? $"装备通用冷却缩减：{GearNumber(cdr)}%" : "",
+            cdr > 0 ? $"通用冷却缩减：{GearNumber(cdr)}%" : "",
             FinalizeGroups("skill"),
             FinalizeGroups("souvenir"),
             FinalizeGroups("other"),
             eldritchList);
+    }
+
+    // 同 web/src/gear-stats.js。按线路顺序读取快照，不能按 bl-* 的编号推断解锁顺序。
+    private static void CollectBlessings(BlessingsTreeData tree, BuildLoadout loadout, HeroPoolProfile hero,
+        Dictionary<string, MutableGearStatEntry> table, List<string> order, List<GearOtherEffect> effects)
+    {
+        for (var i = 0; i < tree.Tracks.Count; i++)
+        {
+            var track = tree.Tracks[i];
+            int depth = loadout.TreeMode == "full" ? track.Nodes.Count :
+                loadout.TreeDepths is { } depths && i < depths.Length ? depths[i] - '0' : 0;
+            foreach (var node in track.Nodes.Take(depth))
+            {
+                void Add(string label, int value, bool pct = false)
+                {
+                    string id = label + (pct ? "%" : "");
+                    if (!table.TryGetValue(id, out var entry))
+                    {
+                        table[id] = entry = new(id, label, pct);
+                        order.Add(id);
+                    }
+                    entry.Sources.Add(new(-1, node.ItemId, node.Name, node.ItemId, value, 1, value, "", 0,
+                        $"{track.Name} 第{node.Col + 1}阶", ""));
+                }
+                switch (node.ItemId)
+                {
+                    case "bl-9": Add("每级生命值", 3); break;
+                    case "bl-10": Add("每级魔法值", 3); break;
+                    case "bl-14": Add("每级魔法值", 6); break;
+                    case "bl-15": Add("每级生命值", 6); break;
+                    case "bl-17" or "bl-18" or "bl-21":
+                        if (hero.BaseStats?.Primary == "all") { Add("力量", 1); Add("敏捷", 1); Add("智力", 1); }
+                        else Add(hero.BaseStats?.Primary switch { "agi" => "敏捷", "int" => "智力", _ => "力量" }, 3);
+                        break;
+                    case "bl-19": Add("全属性", 2); break;
+                    case "bl-23": Add("全属性", 3); break;
+                    case "bl-41": Add("直接魔法抗性", 2, true); break;
+                    case "bl-42" or "bl-45" or "bl-47": Add("移动速度", 4); break;
+                    case "bl-43": Add("护甲", 2); break;
+                    case "bl-44": Add("闪避", 4, true); break;
+                    case "bl-46": Add("直接魔法抗性", 4, true); break;
+                    case "bl-48": Add("移动速度", 5, true); break;
+                    case "bl-49": Add("攻击力", 4); break;
+                    case "bl-50": Add("攻击速度", 5); break;
+                    case "bl-51": Add("攻击力", 3); break;
+                    case "bl-52": Add("攻击距离", (hero.BaseStats?.AttackType ?? hero.AttackType) == "近战" ? 40 : 80); break;
+                    case "bl-53": Add("攻击速度", 10); break;
+                    case "bl-54": Add("攻击力", 8); break;
+                    case "bl-55": Add("攻击速度", 5, true); break;
+                    case "bl-56": Add("攻击吸血", 8, true); break;
+                    case "bl-57" or "bl-59": Add("施法距离", 40); break;
+                    case "bl-58" or "bl-61" or "bl-63": Add("技能增强", 2, true); break;
+                    case "bl-60": Add("冷却时间减少", 5, true); break;
+                    case "bl-62": Add("作用范围", 50); break;
+                    case "bl-64": Add("法术吸血", 8, true); break;
+                    default:
+                        if (node.Description.Length > 0) effects.Add(new(-1, $"永久升级 · {track.Name}", node.Name, node.Description));
+                        break;
+                }
+            }
+        }
     }
 
     private static string EquipmentGroup(EquipmentEntry eq, string label, bool isPct)
@@ -770,17 +833,18 @@ public static partial class BuildWorkshopCalculator
         double attackAura = 1.0 + Bonus("基础攻击力增幅%") / 100.0;
         int attackMin = (int)Math.Floor((s.AttackMin + attackAttr) * attackAura + Bonus("攻击力"));
         int attackMax = (int)Math.Floor((s.AttackMax + attackAttr) * attackAura + Bonus("攻击力"));
-        double attackPoints = Math.Min(700.0, Math.Max(s.AttackSpeed - 80.0, s.AttackSpeed + wAgi + Bonus("攻击速度")));
+        double attackPoints = Math.Min(700.0, Math.Max(s.AttackSpeed - 80.0,
+            (s.AttackSpeed + wAgi + Bonus("攻击速度")) * (1 + Bonus("攻击速度%") / 100)));
         double armorExact = s.Armor + wAgi / 6.0 + Bonus("护甲");
-        double? baseMagic = s.MagicResistance is { } mr ? ClampPercent(mr + wInt * 0.125) : null;
+        double? baseMagic = s.MagicResistance is { } mr ? ClampPercent(mr + wInt * 0.125 + Bonus("直接魔法抗性%")) : null;
         double hpAmp = Bonus("生命恢复增强%");
         double mpAmp = Bonus("魔法恢复增强%");
-        int mp = (int)Math.Floor(s.Mp + wInt * 12 + Bonus("魔法值"));
+        int mp = (int)Math.Floor(s.Mp + wInt * 12 + Bonus("魔法值") + Bonus("每级魔法值") * level);
         double mpFlat = s.MpRegen + wInt * 0.05 + Bonus("魔法恢复");
         double mpRegen = mpFlat * (1.0 + mpAmp / 100.0);
         double conversion = Bonus("魔力转为额外生命%") / 100.0;
         double hpFlat = s.HpRegen + wStr * 0.1 + Bonus("生命恢复") + mpRegen * conversion;
-        int hp = (int)Math.Floor(s.Hp + wStr * 20 + Bonus("生命值") + mp * conversion);
+        int hp = (int)Math.Floor(s.Hp + wStr * 20 + Bonus("生命值") + Bonus("每级生命值") * level + mp * conversion);
         double hpRegen = hpFlat * (1.0 + hpAmp / 100.0);
         double lifesteal = Bonus("攻击吸血%") * (1.0 + hpAmp / 100.0);
         double spellLifesteal = Bonus("法术吸血%") * (1.0 + hpAmp / 100.0);
@@ -886,7 +950,8 @@ public static partial class BuildWorkshopCalculator
         string lbl = withLabel ? $"{entry.Label} " : "";
         string calc = Math.Abs(s.Mult - 1.0) > 1e-6 ? $"{GearNumber(s.Raw)}{unit} × {GearNumber(s.Mult)} = " : "";
         string reason = string.IsNullOrEmpty(s.Reason) ? "" : $"（未计入：{s.Reason}）";
-        return $"槽 {s.Slot + 1} {s.ItemName}{note} · {lbl}{calc}{SignedGear(s.Value, unit)}{reason}";
+        var source = s.Slot < 0 ? "永久升级" : $"槽 {s.Slot + 1}";
+        return $"{source} {s.ItemName}{note} · {lbl}{calc}{SignedGear(s.Value, unit)}{reason}";
     }
 
     private static double?[] RowNumbers(HeroPanelValues v, string key) => key switch
@@ -990,7 +1055,7 @@ public static partial class BuildWorkshopCalculator
         return key switch
         {
             "attack" => $"固有攻击 {GearNumber(s.AttackMin)}–{GearNumber(s.AttackMax)}，属性提供 {GearNumber(v.AttackAttr)}。这部分受基础攻击力增幅 {Eff("基础攻击力增幅%")}% 影响，再加装备攻击力 {Eff("攻击力")}，结果取整。",
-            "attackPoints" => $"基础 {GearNumber(s.AttackSpeed)} + 敏捷 {v.WholeAgi} + 装备与光环 {Eff("攻击速度")} = {GearNumber(s.AttackSpeed + v.WholeAgi + B("攻击速度"))} 点；{(Math.Abs(v.AttackPoints - 700) < 1e-6 ? "已达上限，实际按 700 点计算。" : "常规上限 700 点。")}",
+            "attackPoints" => $"（基础 {GearNumber(s.AttackSpeed)} + 敏捷 {v.WholeAgi} + 固定加成 {Eff("攻击速度")}）×（1 + {Eff("攻击速度%")}%），常规上限 700 点。",
             "attackRate" => $"有效攻速 {GearNumber(v.AttackPoints)} ÷ 100 ÷ 基础攻击间隔 {GearNumber(s.AttackTime)} = {v.AttackRate:0.00} 次/秒。",
             "interval" => $"该英雄的基础攻击间隔 {GearNumber(s.AttackTime)} 秒 × 100 ÷ 有效攻速 {GearNumber(v.AttackPoints)} = {v.Interval:0.00} 秒/次。",
             "range" => $"{s.AttackType}攻击：基础距离 {GearNumber(s.Range)} + 适用的装备与光环 {Eff("攻击距离")}。",
@@ -999,13 +1064,13 @@ public static partial class BuildWorkshopCalculator
             "physical" => $"物理抗性 = 0.06 × 护甲 ÷（1 + 0.06 × |护甲|）。以未取整的护甲折算，100 点物理伤害剩 {Ret(v.Physical)} 点，不含格挡。",
             "magic" => v.BaseMagic is null || s.MagicResistance is null
                 ? "此版本的英雄快照未收录基础魔抗，无法得出总魔抗。"
-                : $"固有 {GearNumber(s.MagicResistance.Value)}% + {v.WholeInt} 智力 × 0.125 个百分点 = {GearNumber(s.MagicResistance.Value + v.WholeInt * 0.125)}% 基础魔抗{(s.MagicResistance.Value + v.WholeInt * 0.125 > 100 ? "（按 100% 封顶）" : "")}。装备与光环再减免剩余伤害的 {Eff("魔法抗性%")}%；100 点魔法伤害剩 {Ret(v.Magic ?? 0)} 点。",
+                : $"固有 {GearNumber(s.MagicResistance.Value)}% + {v.WholeInt} 智力 × 0.125 + 永久升级 {Eff("直接魔法抗性%")} 个百分点，基础魔抗 {GearNumber(v.BaseMagic.Value)}%。装备与光环再减免剩余伤害的 {Eff("魔法抗性%")}%；100 点魔法伤害剩 {Ret(v.Magic ?? 0)} 点。",
             "status" => $"受状态抗性影响的 5 秒负面状态持续 {GearNumber(5 * (1 - v.Status / 100))} 秒；不等于减速幅度减少。",
             "slow" => $"原本 50% 的移速减缓，作用于此英雄时变为 {GearNumber(50 * (1 - v.Slow / 100))}%。",
             "evasion" => $"各有效来源对余下的命中概率依次生效；不计克敌机先时，普通攻击命中率 {Ret(v.Evasion)}%。",
             "spellAmp" => $"100 点可被技能增强放大的基础伤害，计算目标抗性前为 {GearNumber(100 + v.SpellAmp)} 点；敌方易伤不在这里叠加。",
-            "hp" => $"基础 {GearNumber(s.Hp)} + {v.WholeStr} 力量 × 20 + 固定生命 {Eff("生命值")}{(B("魔力转为额外生命%") > 0 ? $" + 魔力转化 {v.Mp}" : "")}，取整。",
-            "mp" => $"基础 {GearNumber(s.Mp)} + {v.WholeInt} 智力 × 12 + 固定魔法 {Eff("魔法值")}，取整。",
+            "hp" => $"基础 {GearNumber(s.Hp)} + {v.WholeStr} 力量 × 20 + 固定生命 {Eff("生命值")} + 每级 {Eff("每级生命值")} × {level}{(B("魔力转为额外生命%") > 0 ? $" + 魔力转化 {GearNumber(v.Mp * B("魔力转为额外生命%") / 100)}" : "")}，取整。",
+            "mp" => $"基础 {GearNumber(s.Mp)} + {v.WholeInt} 智力 × 12 + 固定魔法 {Eff("魔法值")} + 每级 {Eff("每级魔法值")} × {level}，取整。",
             "hpRegen" => $"（基础 {GearNumber(s.HpRegen)} + 力量回复 {GearNumber(v.WholeStr * 0.1)} + 装备与光环 {Eff("生命恢复")}{(B("魔力转为额外生命%") > 0 ? $" + 魔力转化 {GearNumber(v.MpRegen)}" : "")}）×（1 + {GearNumber(v.HpAmp)}%）= {GearNumber(v.HpRegen)} 点/秒。",
             "mpRegen" => $"（基础 {GearNumber(s.MpRegen)} + 智力回复 {GearNumber(v.WholeInt * 0.05)} + 装备与光环 {Eff("魔法恢复")}）×（1 + {GearNumber(v.MpAmp)}%）= {GearNumber(v.MpRegen)} 点/秒。",
             "hpAmp" => $"生命恢复及两类吸血均乘以 {GearNumber(1 + v.HpAmp / 100)}。同组散华效果只取最高，不同有效来源按剩余比例叠加。",
@@ -1038,9 +1103,9 @@ public static partial class BuildWorkshopCalculator
         string[] agi = [.. shared, "敏捷"];
         string[] intel = [.. shared, "智力"];
         string[] armor = [.. agi, "护甲"];
-        string[] speed = [.. agi, "攻击速度"];
-        List<string> hp = ["生命值", .. str];
-        string[] mp = ["魔法值", .. intel];
+        string[] speed = [.. agi, "攻击速度", "攻击速度%"];
+        List<string> hp = ["生命值", "每级生命值", .. str];
+        string[] mp = ["魔法值", "每级魔法值", .. intel];
         string[] mpRegen = [.. intel, "魔法恢复", "魔法恢复增强%"];
         List<string> hpRegen = [.. str, "生命恢复", "生命恢复增强%"];
         if (totals.StatTotals.ContainsKey("魔力转为额外生命%"))
@@ -1064,7 +1129,7 @@ public static partial class BuildWorkshopCalculator
             ["attackPoints"] = speed, ["attackRate"] = speed, ["interval"] = speed,
             ["range"] = ["攻击距离"], ["move"] = ["移动速度", "移动速度%"],
             ["armorExact"] = armor, ["physical"] = armor,
-            ["magic"] = [.. intel, "魔法抗性%"],
+            ["magic"] = [.. intel, "直接魔法抗性%", "魔法抗性%"],
             ["status"] = ["状态抗性%"], ["slow"] = ["减速抗性%"], ["evasion"] = ["闪避%"],
             ["spellAmp"] = ["技能增强%"], ["hpAmp"] = ["生命恢复增强%"], ["mpAmp"] = ["魔法恢复增强%"],
             ["lifesteal"] = ["攻击吸血%", "生命恢复增强%"], ["creepLife"] = ["攻击吸血%", "生命恢复增强%"],

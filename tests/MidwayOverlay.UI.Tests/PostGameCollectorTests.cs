@@ -1,6 +1,7 @@
 using System.Text;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using MidwayOverlay.Models;
 using MidwayOverlay.Services;
 using MidwayOverlay.ViewModels;
@@ -173,16 +174,21 @@ public sealed class PostGameCollectorTests
         try
         {
             drawer.Show(); vm.SwitchSectionCommand.Execute("Reports");
+            drawer.UpdateLayout();
             var box = drawer.FindControl<CheckBox>("ReportsPostGameCapture")!;
+            Assert.False(drawer.FindControl<ScrollViewer>("ReportCapturePanel")!.IsEffectivelyVisible);
+            HudGroupsAndWindowControlsTests.Click(drawer, drawer.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReportCaptureButton"));
             Assert.True(box.IsEffectivelyVisible && box.IsEnabled);
             HudGroupsAndWindowControlsTests.Click(drawer,box);
             Assert.True(box.IsChecked == true && prefs.Load().AutoCollectPostGame);
+            Assert.True(vm.Reports.ShowCaptureIndicator);
             vm.PostGameStatus = "已检查已有缓存，本次导入 1 场。等待新的赛后详情。";
             OverlayUiVisualTests.RenderAndSave(drawer, Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
                 "../../../../../artifacts/screenshots/postgame-collector.png")));
             Assert.False(prefs.Load().VerifyReplaySettlement || prefs.Load().AutoCaptureGameCache || prefs.Load().AutoLookupReports);
             HudGroupsAndWindowControlsTests.Click(drawer,box);
             Assert.False(prefs.Load().AutoCollectPostGame);
+            Assert.False(vm.Reports.ShowCaptureIndicator);
         }
         finally { drawer.Close(); }
     }

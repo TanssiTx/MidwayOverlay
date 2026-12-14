@@ -10,7 +10,7 @@ public sealed partial class ShortcutBindingViewModel(string id, string label, Ac
 {
     public string Id { get; } = id;
     public string Label { get; } = label;
-    public IReadOnlyList<string> Modifiers { get; } = id == "FullScreen"
+    public IReadOnlyList<string> Modifiers { get; } = id is "FullScreen" or "Search"
         ? [OverlayHotkey.NoModifier, .. OverlayHotkey.ModifierNames] : OverlayHotkey.ModifierNames;
     public IReadOnlyList<string> Keys => OverlayHotkey.KeyNames;
     public string ModifierName => $"{Label}的修饰键";
@@ -35,7 +35,8 @@ public sealed partial class OverlayOptionsViewModel : ObservableObject
     {
         _apply = apply;
         Bindings = [Row("Drawer", "显示或收起主窗口"), Row("Hud", "锁定或解锁挂件"), Row("Wide", "切换紧凑与宽屏"),
-            Row("Topmost", "切换窗口置顶"), Row("FullScreen", "进入或退出全屏（宽屏）"), Row("HudVisibility", "隐藏或显示全部挂件")];
+            Row("Search", "快速搜索装备"), Row("Topmost", "切换窗口置顶"), Row("FullScreen", "进入或退出全屏（宽屏）"),
+            Row("HudVisibility", "隐藏或显示全部挂件")];
         ShortcutBindingViewModel Row(string id, string label) => new(id, label, () =>
         { SetFeedback(""); SaveCommand.NotifyCanExecuteChanged(); });
     }
@@ -149,8 +150,8 @@ public sealed partial class OverlayOptionsViewModel : ObservableObject
         {
             OverlayHotkey? Optional(int index, OverlayHotkey defaultKey) => Bindings[index].Chord == defaultKey ? null : Bindings[index].Chord;
             return new(Bindings[0].Chord, Bindings[1].Chord, EnableSlashSearch, Optional(2, OverlayShortcuts.DefaultWideMode),
-                Optional(3, OverlayShortcuts.DefaultTopmost), Optional(4, OverlayShortcuts.DefaultFullScreen),
-                Optional(5, OverlayShortcuts.DefaultHudVisibility));
+                Optional(4, OverlayShortcuts.DefaultTopmost), Optional(5, OverlayShortcuts.DefaultFullScreen),
+                Optional(6, OverlayShortcuts.DefaultHudVisibility), Optional(3, OverlayShortcuts.DefaultSearch));
         }
     }
     private static int Number(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : -1;
@@ -195,12 +196,13 @@ public sealed partial class OverlayOptionsViewModel : ObservableObject
         Topmost = s.EffectiveTopmost == OverlayShortcuts.DefaultTopmost ? null : s.EffectiveTopmost,
         FullScreen = s.EffectiveFullScreen == OverlayShortcuts.DefaultFullScreen ? null : s.EffectiveFullScreen,
         HudVisibility = s.EffectiveHudVisibility == OverlayShortcuts.DefaultHudVisibility ? null : s.EffectiveHudVisibility,
+        Search = s.EffectiveSearch == OverlayShortcuts.DefaultSearch ? null : s.EffectiveSearch,
     };
 
     private void SetDraft(OverlayShortcuts shortcuts, OverlayAnchorSide anchor, OverlayStyleSettings style, OverlayWindowSizes sizes)
     {
-        OverlayHotkey[] chords = [shortcuts.Drawer, shortcuts.Hud, shortcuts.EffectiveWideMode, shortcuts.EffectiveTopmost,
-            shortcuts.EffectiveFullScreen, shortcuts.EffectiveHudVisibility];
+        OverlayHotkey[] chords = [shortcuts.Drawer, shortcuts.Hud, shortcuts.EffectiveWideMode, shortcuts.EffectiveSearch,
+            shortcuts.EffectiveTopmost, shortcuts.EffectiveFullScreen, shortcuts.EffectiveHudVisibility];
         for (int i = 0; i < chords.Length; i++) Bindings[i].Set(chords[i]);
         EnableSlashSearch = shortcuts.EnableSlashSearch;
         Anchor = anchor;
@@ -275,11 +277,16 @@ public sealed partial class OverlayOptionsViewModel : ObservableObject
         foreach (var row in Bindings) row.IsRecording = row.Id == value;
         SaveCommand.NotifyCanExecuteChanged();
     }
-    internal void InvalidRecording() => SetFeedback(Recording == "FullScreen"
-        ? "请使用组合键，或单独按 F1 至 F11。" : "请使用 Ctrl、Alt 或 Shift 加上下拉框中的一个按键。", true);
+    internal void InvalidRecording() => SetFeedback(Recording switch
+    {
+        "Search" => "请按组合键、单个标点或 F1 至 F11。",
+        "FullScreen" => "请使用组合键，或单独按 F1 至 F11。",
+        _ => "请使用 Ctrl、Alt 或 Shift 加上下拉框中的一个按键。"
+    }, true);
     public bool Capture(OverlayHotkey key)
     {
-        if (!IsRecording || !key.Valid) return false;
+        if (!IsRecording) return false;
+        if (!(Recording == "Search" ? key.ValidForSearch : key.Valid)) { InvalidRecording(); return true; }
         var row = Bindings.FirstOrDefault(r => r.Id == Recording);
         if (row is null) return false;
         if (!row.Modifiers.Contains(key.Modifier)) { InvalidRecording(); return true; }

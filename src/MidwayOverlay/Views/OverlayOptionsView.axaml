@@ -84,6 +84,7 @@
         <StackPanel Spacing="9" IsVisible="{Binding IsKeys}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="快捷键绑定" FontSize="17" FontWeight="SemiBold" />
+            <CheckBox Grid.Column="1" x:Name="SlashSearchBox" Content="启用快速搜索键" IsChecked="{Binding EnableSlashSearch, Mode=TwoWay}" FontSize="13" />
           </Grid>
           <Border Classes="dota-tooltip" Padding="10,9">
             <ItemsControl ItemsSource="{Binding Bindings}" MaxWidth="620" HorizontalAlignment="Stretch">
@@ -106,7 +107,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </Border>
-          <CheckBox x:Name="SlashSearchBox" Content="用 / 搜索装备" IsChecked="{Binding EnableSlashSearch, Mode=TwoWay}" FontSize="14" />
+          <TextBlock Text="默认按 / 搜索，可改为组合键、单个标点或 F1 至 F11。输入文字时不触发。" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
           <TextBlock Text="全屏键只在宽屏窗口可见、且游戏或工具箱在前台时生效。双击标题栏可最大化窗口，保留任务栏。" Classes="muted" FontSize="12.5" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Spacing="9" IsVisible="{Binding IsWindows}">

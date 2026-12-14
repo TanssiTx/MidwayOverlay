@@ -156,6 +156,17 @@ public sealed class WideDesktopAndOverviewTests
                 var shareBtn = drawer.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ShareButton");
                 Assert.True(shareBtn.IsEffectivelyVisible && shareBtn.IsEffectivelyEnabled);
 
+                // 切换队员后，六格装备不仅要占据布局空间，还必须能直接点击、展开。
+                RenderAndSave(drawer, "wide-04-report-roster.png");
+                var tiles = drawer.GetVisualDescendants().OfType<Button>()
+                    .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("r-tile")).ToArray();
+                Assert.Equal(6, tiles.Length);
+                var second = Assert.IsType<ReportItemCard>(tiles[1].DataContext);
+                bool expanded = second.Expanded;
+                HudGroupsAndWindowControlsTests.Click(drawer, tiles[1]);
+                Assert.All(tiles, t => Assert.True(t.Bounds.Width > 0 && t.Bounds.Height > 0));
+                Assert.Equal(!expanded, second.Expanded);
+
                 // 点击载体跳转芯片展开对应装备
                 vm.Reports.JumpToCarrierCommand.Execute(locket.CarrierLinks.First().ItemRecordIndex);
                 Assert.Contains(venom.MainItems, i => i.Expanded && i.Highlighted);

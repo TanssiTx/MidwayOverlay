@@ -4,124 +4,164 @@
     x:DataType="vm:ReportsViewModel">
   <UserControl.Resources>
     <DataTemplate x:Key="AffixFactTemplate" x:DataType="vm:ReportAffixRow">
-      <Border Classes="r-rule" Padding="2,7"><Grid ColumnDefinitions="32,*,Auto" ColumnSpacing="9">
-        <Panel Width="32" Height="32" VerticalAlignment="Top">
-          <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="Uniform"/>
-          <PathIcon IsVisible="{Binding !HasIcon}" Data="{StaticResource Icon.BuildGrid}" Width="16" Height="16" Foreground="{StaticResource Brush.Muted}"/>
-        </Panel>
-        <StackPanel Grid.Column="1" Spacing="3">
-          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock Classes="r-sub" Text="{Binding BaseValues}" IsVisible="{Binding HasBaseValues}"/>
-          <TextBlock Text="{Binding EffectiveValues}" IsVisible="{Binding HasEffectiveValues}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Accent}"/>
-          <TextBlock Text="{Binding Extra}" IsVisible="{Binding HasExtra}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Danger}"/>
-          <TextBlock Classes="r-sub" Text="{Binding CarrierPosition}"/>
-        </StackPanel>
-        <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Top">
-          <Border Classes="rar-chip" Classes.rar-uncommon="{Binding IsUncommon}" Classes.rar-rare="{Binding IsRare}" Classes.rar-legendary="{Binding IsLegendary}" Classes.rar-eldritch="{Binding IsEldritch}"><TextBlock FontSize="11" Text="{Binding RankBadge}" ToolTip.Tip="{Binding Detail}"/></Border>
-          <TextBlock Classes="gold" FontSize="11.5" Text="{Binding BonusBadge}" IsVisible="{Binding HasBonusPct}"/>
-        </StackPanel>
-      </Grid></Border>
-    </DataTemplate>
-    <DataTemplate x:Key="OverviewGroupTemplate" x:DataType="vm:ReportEffectGroup">
-      <Border Classes="r-card" Padding="8,4" Margin="0,0,0,5"><StackPanel Spacing="4">
-        <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="2,3">
-          <Expander.Header><Grid ColumnDefinitions="30,*,Auto" ColumnSpacing="8">
-            <Panel Width="30" Height="30"><Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}"/><PathIcon IsVisible="{Binding !HasIcon}" Data="{StaticResource Icon.BuildGrid}" Width="15" Height="15"/></Panel>
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding CountLabel}" Classes="r-sub"/>
-          </Grid></Expander.Header>
-          <StackPanel Spacing="4">
-            <ItemsControl ItemsSource="{Binding CarrierLinks}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ReportCarrierLink"><Button Classes="quiet-btn" Margin="0,2,4,0" Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).JumpToCarrierCommand}" CommandParameter="{Binding ItemRecordIndex}" ToolTip.Tip="查看承载此强化的装备"><StackPanel Orientation="Horizontal" Spacing="5"><Image IsVisible="{Binding HasIcon}" Width="24" Height="18" Source="{Binding Icon}"/><TextBlock Text="{Binding DisplayLabel}"/></StackPanel></Button></DataTemplate>
-            </ItemsControl.ItemTemplate></ItemsControl>
-            <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource AffixFactTemplate}"/>
+      <Border Classes="r-rule" Padding="2,6">
+        <Grid ColumnDefinitions="30,*,Auto" ColumnSpacing="8">
+          <Panel Width="30" Height="30" VerticalAlignment="Top">
+            <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="Uniform"/>
+            <PathIcon IsVisible="{Binding !HasIcon}" Data="{StaticResource Icon.BuildGrid}" Width="15" Height="15" Foreground="{StaticResource Brush.Muted}"/>
+          </Panel>
+          <StackPanel Grid.Column="1" Spacing="2">
+            <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Classes="r-sub" Text="{Binding BaseValues}" IsVisible="{Binding HasBaseValues}"/>
+            <TextBlock Text="{Binding EffectiveValues}" IsVisible="{Binding HasEffectiveValues}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Accent}"/>
+            <TextBlock Text="{Binding Extra}" IsVisible="{Binding HasExtra}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Danger}"/>
+            <TextBlock Classes="r-sub" FontSize="11.5" Text="{Binding CarrierPosition}"/>
           </StackPanel>
-        </Expander>
-        <ItemsControl ItemsSource="{Binding AggregatedTotals}" IsVisible="{Binding HasAggregatedTotals}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:ReportStatTotal"><StackPanel Orientation="Horizontal" Spacing="4" Margin="4,0,10,3"><TextBlock Classes="r-sub" Text="{Binding Label}"/><TextBlock Classes="mono" Foreground="{DynamicResource Brush.Accent}" Text="{Binding Value}"/><TextBlock Classes="r-sub" Text="含未确认档位" IsVisible="{Binding Partial}"/></StackPanel></DataTemplate>
-        </ItemsControl.ItemTemplate></ItemsControl>
-      </StackPanel></Border>
+          <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Top" HorizontalAlignment="Right">
+            <Border Classes="rar-chip" Classes.rar-uncommon="{Binding IsUncommon}" Classes.rar-rare="{Binding IsRare}" Classes.rar-legendary="{Binding IsLegendary}" Classes.rar-eldritch="{Binding IsEldritch}">
+              <TextBlock FontSize="11" Text="{Binding RankBadge}" ToolTip.Tip="{Binding Detail}"/>
+            </Border>
+            <TextBlock Classes="gold" FontSize="11" HorizontalAlignment="Right" Text="{Binding BonusBadge}" IsVisible="{Binding HasBonusPct}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="OverviewGroupTemplate" x:DataType="vm:ReportEffectGroup">
+      <Border Classes="r-card" Padding="8,4" Margin="0,0,0,5">
+        <StackPanel Spacing="4">
+          <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="2,3">
+            <Expander.Header>
+              <Grid ColumnDefinitions="28,*,Auto" ColumnSpacing="7">
+                <Panel Width="28" Height="28">
+                  <Image IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="Uniform"/>
+                  <PathIcon IsVisible="{Binding !HasIcon}" Data="{StaticResource Icon.BuildGrid}" Width="14" Height="14" Foreground="{StaticResource Brush.Muted}"/>
+                </Panel>
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"/>
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding CountLabel}" Classes="r-sub" FontSize="11.5"/>
+              </Grid>
+            </Expander.Header>
+            <StackPanel Spacing="4">
+              <ItemsControl ItemsSource="{Binding CarrierLinks}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReportCarrierLink">
+                    <Button Classes="quiet-btn" Padding="6,2" MinHeight="22" Margin="0,2,4,2"
+                            Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).JumpToCarrierCommand}"
+                            CommandParameter="{Binding ItemRecordIndex}"
+                            ToolTip.Tip="定位并高亮承载此强化的装备">
+                      <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <Image IsVisible="{Binding HasIcon}" Width="22" Height="16" Source="{Binding Icon}" Stretch="Uniform"/>
+                        <TextBlock Text="{Binding DisplayLabel}" FontSize="11.5"/>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource AffixFactTemplate}"/>
+            </StackPanel>
+          </Expander>
+          <ItemsControl ItemsSource="{Binding AggregatedTotals}" IsVisible="{Binding HasAggregatedTotals}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReportStatTotal">
+                <WrapPanel Orientation="Horizontal" Margin="4,0,10,3">
+                  <TextBlock Classes="r-sub" FontSize="11.5" Text="{Binding Label}" Margin="0,0,4,0"/>
+                  <TextBlock Classes="mono" FontSize="12" Foreground="{DynamicResource Brush.Accent}" Text="{Binding Value}" Margin="0,0,4,0"/>
+                  <TextBlock Classes="r-sub" FontSize="11" Text="含未确认档位" IsVisible="{Binding Partial}"/>
+                </WrapPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
     </DataTemplate>
   </UserControl.Resources>
 
   <UserControl.Styles>
-    <Style Selector="TextBlock.r-title"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="TextBlock.r-sub"><Setter Property="FontSize" Value="12.5"/><Setter Property="Foreground" Value="{StaticResource Brush.Muted}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
-    <Style Selector="TextBlock.r-h"><Setter Property="FontSize" Value="14.5"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.r-title"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TextBlock.r-outcome"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Foreground" Value="{StaticResource Brush.Ink}"/></Style>
+    <Style Selector="TextBlock.r-outcome.won"><Setter Property="Foreground" Value="{StaticResource Brush.Success}"/></Style>
+    <Style Selector="TextBlock.r-outcome.lost"><Setter Property="Foreground" Value="{StaticResource Brush.Danger}"/></Style>
+    <Style Selector="TextBlock.r-sub"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{StaticResource Brush.Muted}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TextBlock.r-h"><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="Button.r-tool"><Setter Property="Padding" Value="7,3"/><Setter Property="MinHeight" Value="24"/><Setter Property="FontSize" Value="12"/></Style>
     <Style Selector="Button.r-row"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Background" Value="{DynamicResource Brush.Paper2}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="9,7"/></Style>
     <Style Selector="Button.r-row:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Brush.Paper3}"/></Style>
     <Style Selector="Border.r-card"><Setter Property="Background" Value="{DynamicResource Brush.Paper2}"/><Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}"/></Style>
-    <Style Selector="Border.r-card.highlighted"><Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/></Style>
+    <Style Selector="Border.r-card.highlighted"><Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="Background" Value="{DynamicResource Brush.DtHeadBg}"/></Style>
+    <Style Selector="Button.r-tile.highlighted"><Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/><Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}"/></Style>
     <Style Selector="Border.r-rule"><Setter Property="BorderBrush" Value="{DynamicResource Brush.Rule}"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
     <Style Selector="TextBlock.r-error"><Setter Property="Foreground" Value="{StaticResource Brush.Danger}"/></Style>
     <Style Selector="Expander"><Setter Property="Padding" Value="8,4"/><Setter Property="MinHeight" Value="28"/></Style>
-    <Style Selector="StackPanel.player-card.wide"><Setter Property="Orientation" Value="Horizontal"/><Setter Property="Spacing" Value="8"/></Style>
+    <Style Selector="StackPanel.player-card.wide"><Setter Property="Orientation" Value="Horizontal"/><Setter Property="Spacing" Value="7"/></Style>
+    <Style Selector="StackPanel.player-card.wide StackPanel.player-meta"><Setter Property="MaxWidth" Value="132"/></Style>
+    <Style Selector="ProgressBar.r-bar"><Setter Property="Height" Value="4"/><Setter Property="MinHeight" Value="4"/><Setter Property="MinWidth" Value="0"/><Setter Property="CornerRadius" Value="2"/><Setter Property="Background" Value="{DynamicResource Brush.Rule}"/><Setter Property="BorderThickness" Value="0"/></Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,Auto,*">
-    <Grid Margin="12,7,12,5" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
-      <Button x:Name="HistoryButton" Classes="quiet-btn" Classes.active="{Binding ShowHistory}" Content="{Binding HistoryButton}" Command="{Binding OpenHistoryCommand}"/>
-      <Button Grid.Column="2" x:Name="TopRefreshButton" Classes="quiet-btn" IsVisible="{Binding ShowTopRefreshButton}"
-              Content="立即刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}" Margin="4,0,0,0"
-              ToolTip.Tip="立即向 OpenDota 查询最新活动详情"/>
-      <Button Grid.Column="3" x:Name="ImportButton" Classes="quiet-btn" Classes.active="{Binding ShowImport}" Content="查询 / 导入" Command="{Binding OpenImportCommand}" Margin="4,0"/>
-      <Button Grid.Column="4" x:Name="ShareButton" Classes="quiet-btn" Classes.active="{Binding ShowShare}" Content="分享战报"
-              AutomationProperties.Name="分享战报" Command="{Binding OpenShareCommand}" IsEnabled="{Binding HasRun}"/>
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- 顶部紧凑工具栏：历史、当前对局摘要（宽窗）、刷新、导入、采集开关、分享 -->
+    <Grid Grid.Row="0" Margin="10,6,10,4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+      <Button x:Name="HistoryButton" Grid.Column="0" Classes="quiet-btn r-tool"
+              Classes.active="{Binding ShowHistory}"
+              Content="{Binding HistoryButton}"
+              Command="{Binding OpenHistoryCommand}"
+              ToolTip.Tip="查看与切换全部战报历史"/>
+      <TextBlock Grid.Column="1"
+                 IsVisible="{Binding ShowWideToolbarCaption}"
+                 Text="{Binding CurrentRunToolbarLabel}"
+                 Classes="muted" FontSize="12"
+                 TextTrimming="CharacterEllipsis"
+                 VerticalAlignment="Center"/>
+      <WrapPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="TopRefreshButton" Classes="quiet-btn r-tool" Margin="0,0,4,0"
+                IsVisible="{Binding ShowTopRefreshButton}"
+                Content="刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}"
+                ToolTip.Tip="立即向 OpenDota 查询最新活动详情"/>
+        <Button x:Name="ImportButton" Classes="quiet-btn r-tool" Margin="0,0,4,0"
+                Classes.active="{Binding ShowImport}"
+                Content="导入" Command="{Binding OpenImportCommand}"
+                ToolTip.Tip="按比赛编号查询或导入本地录像 / JSON"/>
+        <Button x:Name="ReportCaptureButton" Classes="quiet-btn r-tool" Margin="0,0,4,0"
+                Classes.active="{Binding IsCaptureExpanded}"
+                Command="{Binding ToggleCapturePanelCommand}"
+                ToolTip.Tip="展开或收起战报采集设置"
+                AutomationProperties.Name="战报采集设置">
+          <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Ellipse Width="6" Height="6" VerticalAlignment="Center"
+                     Fill="{StaticResource Brush.Success}"
+                     IsVisible="{Binding ShowCaptureIndicator}"/>
+            <TextBlock Text="采集" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="ShareButton" Classes="quiet-btn r-tool"
+                Classes.active="{Binding ShowShare}"
+                Content="分享"
+                AutomationProperties.Name="分享战报"
+                Command="{Binding OpenShareCommand}"
+                IsEnabled="{Binding HasRun}"
+                ToolTip.Tip="分享图片、摘要链接或发布作品"/>
+      </WrapPanel>
     </Grid>
 
-    <!-- 查询与录像历史快捷切换条（常驻可见，点击即可重复浏览） -->
-    <Border Grid.Row="1" x:Name="RecentHistoryBar" IsVisible="{Binding ShowRecentHistoryStrip}"
-            Margin="12,0,12,5" Padding="8,5"
-            Background="{DynamicResource Brush.Paper2}" BorderBrush="{DynamicResource Brush.Rule}"
-            BorderThickness="1" CornerRadius="{DynamicResource Radius.Chip}">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-        <TextBlock Grid.Column="0" Text="历史记录" FontSize="12" FontWeight="SemiBold"
-                   Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center" />
-        <ScrollViewer Grid.Column="1" Classes="slim-hscroll">
-          <ItemsControl ItemsSource="{Binding History}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="5"/></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ReportHistoryRow">
-                <Button Classes="quiet-btn" Classes.active="{Binding IsSelected}" Padding="7,3" MinHeight="24"
-                        Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).SelectHistoryCommand}"
-                        CommandParameter="{Binding}"
-                        ToolTip.Tip="{Binding Meta}">
-                  <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{StaticResource Brush.Success}" IsVisible="{Binding IsDetailed}"/>
-                    <Ellipse Width="6" Height="6" VerticalAlignment="Center" Fill="{DynamicResource Brush.Accent}" IsVisible="{Binding IsPending}"/>
-                    <TextBlock Text="{Binding ShortLabel}" FontSize="12" Foreground="{StaticResource Brush.Ink}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{Binding SourceBadge}" FontSize="10.5" Classes="muted" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-      </Grid>
-    </Border>
+    <TextBlock Grid.Row="1" Classes="r-sub" Classes.r-error="{Binding FeedbackIsError}" IsVisible="{Binding HasFeedback}"
+               Margin="10,0,10,5" Text="{Binding Feedback}"/>
 
-    <TextBlock Grid.Row="2" Classes="r-sub" Classes.r-error="{Binding FeedbackIsError}" IsVisible="{Binding HasFeedback}"
-               Margin="12,0,12,6" Text="{Binding Feedback}" />
-
-    <!-- 查询、导入及本地补全 -->
-    <ScrollViewer Grid.Row="3" IsVisible="{Binding ShowImport}" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="12,8,12,14" Spacing="10" MaxWidth="560" HorizontalAlignment="Stretch">
-        <TextBlock IsVisible="{Binding CaptureActive}" Text="{Binding CaptureStatusText}" TextWrapping="Wrap"
-                   FontSize="13" Foreground="{DynamicResource Brush.Accent}"/>
-        <Border Classes="dota-tooltip" Padding="14">
+    <!-- ==================== 1. 查询、导入及本地补全 ==================== -->
+    <ScrollViewer x:Name="ImportScroll" Grid.Row="2" IsVisible="{Binding ShowImport}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="10,6,10,14" Spacing="10" MaxWidth="600" HorizontalAlignment="Stretch">
+        <Border Classes="dota-tooltip" Padding="12">
           <StackPanel Spacing="9">
             <TextBlock Classes="r-title" Text="导入对局战报"/>
             <TextBlock Classes="r-sub" Text="输入迷乱奇境比赛编号查询 OpenDota，或导入本地录像 / 赛后元数据 / JSON 文件。"/>
-            <TextBlock Classes="r-h" Text="按比赛编号查询" Margin="0,4,0,0"/>
+            <TextBlock Classes="r-h" Text="按比赛编号查询" Margin="0,2,0,0"/>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-              <TextBox x:Name="MatchIdBox" Classes="search-input" Padding="10,6" FontSize="14.5" Watermark="例如 9124305336" AutomationProperties.Name="比赛编号"
+              <TextBox x:Name="MatchIdBox" Classes="search-input" Padding="10,6" FontSize="14" Watermark="例如 9124305336" AutomationProperties.Name="比赛编号"
                        Text="{Binding MatchNumber, Mode=TwoWay}" IsEnabled="{Binding !Busy}"/>
               <Button Grid.Column="1" x:Name="QueryReportButton" Classes="primary-btn" Content="查询战报" IsEnabled="{Binding !Busy}" Command="{Binding QueryCommand}"/>
             </Grid>
-            <Border Classes="r-rule" Height="6"/>
+            <Border Classes="r-rule" Height="4"/>
             <TextBlock Classes="r-h" Text="本地补全或离线导入"/>
             <TextBlock Classes="r-sub" Text="可导入已结束的录像（.dem）、赛后元数据，或来自录像采集、OpenDota 和图鉴的战报 JSON。"/>
             <WrapPanel>
@@ -134,27 +174,29 @@
             <TextBlock Classes="r-h" Text="预览分享的战报摘要链接"/>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <TextBox Classes="search-input" Padding="10,5" FontSize="13" Watermark="粘贴战报摘要链接或分享码"
-                       Text="{Binding SharedSummaryInput, Mode=TwoWay}" />
+                       Text="{Binding SharedSummaryInput, Mode=TwoWay}"/>
               <Button Grid.Column="1" Classes="quiet-btn" Content="预览摘要" Command="{Binding ImportSummaryLinkCommand}"/>
             </Grid>
             <Border IsVisible="{Binding HasSummaryPreview}" Classes="dt-box" Padding="9">
               <StackPanel Spacing="6">
                 <TextBlock Classes="r-h" Text="{Binding SummaryPreview.Title, StringFormat='队伍摘要 · {0}'}"/>
-                <TextBlock Classes="r-sub" Text="{Binding SummaryPreview.Difficulty}"/>
+                <TextBlock Classes="r-sub" Text="{Binding SummaryPreview.Difficulty}" IsVisible="{Binding SummaryPreview.HasDifficulty}"/>
                 <TextBlock Classes="r-sub" Text="{Binding SummaryPreview.Duration, StringFormat='对局时长 {0}'}"/>
                 <ItemsControl ItemsSource="{Binding SummaryPreview.Players}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ReportPlayerCard">
                       <Border Classes="r-card" Classes.highlighted="{Binding IsSelected}" Padding="7,5" Margin="0,0,0,4">
                         <StackPanel Spacing="3">
-                          <TextBlock FontWeight="SemiBold" Text="{Binding RosterCaption}"/>
+                          <TextBlock FontWeight="SemiBold" Text="{Binding RosterCaption}" TextWrapping="Wrap"/>
                           <ItemsControl ItemsSource="{Binding Metrics}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ReportMetric">
-                              <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,9,1">
-                                <TextBlock Classes="r-sub" Text="{Binding Label}"/><TextBlock FontSize="12.5" Text="{Binding Value}"/>
-                              </StackPanel>
-                            </DataTemplate></ItemsControl.ItemTemplate>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:ReportMetric">
+                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,9,1">
+                                  <TextBlock Classes="r-sub" Text="{Binding Label}"/><TextBlock FontSize="12" Text="{Binding Value}"/>
+                                </StackPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
                           </ItemsControl>
                         </StackPanel>
                       </Border>
@@ -166,79 +208,53 @@
           </StackPanel>
         </Border>
 
-        <!-- 本地数据获取指引（录像路径 / 元数据 / OpenDota JSON） -->
+        <!-- 本地数据获取指引 -->
         <Expander Header="在哪里找到录像和 JSON？" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <StackPanel Spacing="7">
             <StackPanel Spacing="3">
-              <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="1. Dota 2 本地录像（.dem，数据最全）" />
-              <TextBlock Classes="r-sub" Text="在游戏内赛后界面点击「下载录像」，下载完成后目录里会出现 &lt;比赛编号&gt;.dem 文件：" />
+              <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="1. Dota 2 本地录像（.dem，数据最全）"/>
+              <TextBlock Classes="r-sub" Text="在游戏内赛后界面点击「下载录像」，下载完成后目录里会出现 &lt;比赛编号&gt;.dem 文件："/>
               <Border Classes="dt-box" Padding="7,5">
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                  <TextBlock Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" Text="{Binding ReplayDirectoryPath}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="复制路径" Click="CopyReplayPath" />
-                  <Button Grid.Column="2" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="打开目录" IsVisible="{Binding HasDetectedReplayDirectory}" Click="OpenReplayFolder" />
+                  <TextBlock Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" Text="{Binding ReplayDirectoryPath}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="复制路径" Click="CopyReplayPath"/>
+                  <Button Grid.Column="2" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="打开目录" IsVisible="{Binding HasDetectedReplayDirectory}" Click="OpenReplayFolder"/>
                 </Grid>
               </Border>
             </StackPanel>
             <StackPanel Spacing="3">
-              <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="2. OpenDota / 网页图鉴 JSON（.json）" />
-              <TextBlock Classes="r-sub" Text="将下方地址中的比赛编号换成实际数字，在浏览器中另存为 .json。也可以从图鉴的「分享战报」导出 JSON，然后在浏览器下载目录或自己选的保存位置找到文件。" />
+              <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="2. OpenDota / 网页图鉴 JSON（.json）"/>
+              <TextBlock Classes="r-sub" Text="将下方地址中的比赛编号换成实际数字，在浏览器中另存为 .json。也可以从图鉴的「分享战报」导出 JSON，然后在浏览器下载目录或自己选的保存位置找到文件。"/>
               <Border Classes="dt-box" Padding="7,5">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                  <TextBlock Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" Text="{Binding OpenDotaUrlTemplate}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="复制地址" Click="CopyOpenDotaTemplate" />
+                  <TextBlock Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" Text="{Binding OpenDotaUrlTemplate}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Classes="quiet-btn" Padding="6,2" MinHeight="22" Content="复制地址" Click="CopyOpenDotaTemplate"/>
                 </Grid>
               </Border>
             </StackPanel>
             <StackPanel Spacing="2">
-              <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="3. 赛后元数据（.meta / .meta.bz2 / .meta.zst）" />
-              <TextBlock Classes="r-sub" Text="自动采集归档或 Valve 录像元数据文件可直接选择导入，即可补全逐件词条、输出来源与逐关明细。" />
+              <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="3. 赛后元数据（.meta / .meta.bz2 / .meta.zst）"/>
+              <TextBlock Classes="r-sub" Text="自动采集归档或 Valve 录像元数据文件可直接选择导入，即可补全逐件词条、输出来源与逐关明细。"/>
             </StackPanel>
           </StackPanel>
         </Expander>
 
-        <!-- 自动游戏缓存采集实验开关（与选项 → 采集实时同步，未检测启动项时置灰） -->
-        <Border Classes="dota-tooltip" Padding="12,10">
-          <StackPanel Spacing="6">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Classes="r-h" Text="自动采集游戏缓存结果（实验功能）" VerticalAlignment="Center" />
-              <Border Classes="badge-tag dc" VerticalAlignment="Center">
-                <TextBlock Text="Beta" FontSize="10.5" Foreground="{StaticResource Brush.DcInk}" />
-              </Border>
-            </StackPanel>
-            <ToggleSwitch x:Name="ReportsAutoCaptureSwitch" HorizontalAlignment="Left"
-                          IsEnabled="{Binding CanChangeCapture}"
-                          ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding AutoCaptureTooltip}"
-                          OnContent="自动采集游戏缓存结果(beta)" OffContent="自动采集游戏缓存结果(beta)"
-                          IsChecked="{Binding AutoCaptureGameCache, Mode=TwoWay}"
-                          AutomationProperties.Name="战报页自动采集游戏缓存结果" FontSize="13.5" />
-            <TextBlock IsVisible="{Binding ShowGsiUnavailableHint}" Text="{Binding GsiUnavailableReason}"
-                       Foreground="{DynamicResource Brush.Accent}" FontSize="12" TextWrapping="Wrap" />
-            <TextBlock Classes="r-sub" Text="对局结束或重开工具箱时，自动从本机 Steam 赛后缓存或同场录像归档完整战报；与「选项 → 采集」同步。" />
-            <WrapPanel IsVisible="{Binding CaptureActive}">
-              <Button Classes="quiet-btn" Padding="7,3" MinHeight="24" Content="打开采集目录" Command="{Binding OpenCaptureFolderCommand}" Margin="0,0,5,0" />
-              <Button Classes="quiet-btn" Padding="7,3" MinHeight="24" Content="重试已停止的任务"
-                      IsEnabled="{Binding IsGsiLaunchAvailable}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding AutoCaptureTooltip}"
-                      Command="{Binding RetryCaptureCommand}" />
-            </WrapPanel>
-          </StackPanel>
-        </Border>
       </StackPanel>
     </ScrollViewer>
 
-    <!-- 历史对局列表 -->
-    <ScrollViewer Grid.Row="3" IsVisible="{Binding ShowHistory}" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="12,8,12,14" Spacing="8" MaxWidth="680">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Classes="r-title" Text="查询与录像历史"/>
+    <!-- ==================== 2. 历史对局列表（整合原固定历史条） ==================== -->
+    <ScrollViewer x:Name="HistoryScroll" Grid.Row="2" IsVisible="{Binding ShowHistory}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="10,6,10,14" Spacing="8" MaxWidth="720">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock Classes="r-title" Text="战报历史"/>
           <Button Grid.Column="1" IsVisible="{Binding HasRun}" Classes="quiet-btn" Content="返回当前战报" Command="{Binding BackToReportCommand}"/>
         </Grid>
         <Border IsVisible="{Binding NeedsDeleteHistoryConfirm}" Classes="dota-tooltip" Padding="10,8">
           <StackPanel Spacing="6">
-            <TextBlock Text="{Binding DeleteHistoryPrompt}" FontSize="13" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding DeleteHistoryPrompt}" FontSize="13" TextWrapping="Wrap"/>
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Classes="quiet-btn" Content="取消" Command="{Binding CancelDeleteHistoryCommand}" />
-              <Button Classes="primary-btn" Content="确认删除" Command="{Binding ConfirmDeleteHistoryCommand}" />
+              <Button Classes="quiet-btn" Content="取消" Command="{Binding CancelDeleteHistoryCommand}"/>
+              <Button Classes="primary-btn" Content="确认删除" Command="{Binding ConfirmDeleteHistoryCommand}"/>
             </StackPanel>
           </StackPanel>
         </Border>
@@ -251,19 +267,19 @@
                   <Button Grid.Column="0" Classes="r-row" Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).SelectHistoryCommand}" CommandParameter="{Binding}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <StackPanel Spacing="3">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Classes="r-h" Text="{Binding Title}"/>
+                        <WrapPanel Orientation="Horizontal">
+                          <TextBlock Classes="r-h" Text="{Binding Title}" Margin="0,0,6,0"/>
                           <Border Classes="badge-tag" VerticalAlignment="Center">
                             <TextBlock FontSize="11" Foreground="{StaticResource Brush.Ink2}" Text="{Binding SourceBadge}"/>
                           </Border>
-                        </StackPanel>
+                        </WrapPanel>
                         <TextBlock Classes="r-sub" Text="{Binding Meta}"/>
                       </StackPanel>
                       <Border Grid.Column="1" Classes="badge-tag" Classes.success="{Binding IsDetailed}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                           <Ellipse Width="5" Height="5" VerticalAlignment="Center" Fill="{StaticResource Brush.Success}" IsVisible="{Binding IsDetailed}"/>
                           <Ellipse Width="5" Height="5" VerticalAlignment="Center" Fill="{DynamicResource Brush.Accent}" IsVisible="{Binding IsPending}"/>
-                          <TextBlock FontSize="12" Foreground="{StaticResource Brush.Ink2}" Text="{Binding Status}"/>
+                          <TextBlock FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" Text="{Binding Status}"/>
                         </StackPanel>
                       </Border>
                     </Grid>
@@ -271,7 +287,7 @@
                   <Button Grid.Column="1" Classes="quiet-btn" BorderThickness="0" Margin="2,0,4,0" Padding="6,4" MinHeight="24" VerticalAlignment="Center"
                           ToolTip.Tip="删除此条本地历史记录" AutomationProperties.Name="删除历史记录"
                           Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).RequestDeleteHistoryCommand}" CommandParameter="{Binding}">
-                    <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10" />
+                    <PathIcon Data="{StaticResource Icon.Close}" Width="10" Height="10"/>
                   </Button>
                 </Grid>
               </Border>
@@ -281,136 +297,153 @@
       </StackPanel>
     </ScrollViewer>
 
-    <!-- 战报详情区（窄版单栏 / 宽版双栏自适应） -->
-    <ScrollViewer x:Name="DetailScroll" Grid.Row="3" IsVisible="{Binding ShowDetail}" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="12,6,12,14" Spacing="10">
-        <!-- 1. 对局摘要卡 -->
-        <Border Classes="dota-tooltip" Padding="11,9">
-          <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-              <TextBlock Text="{Binding Current.StatusLabel}" Classes="r-sub"/>
-              <TextBlock Grid.Column="1" HorizontalAlignment="Right" Classes="r-sub" Text="{Binding Current.Source}"/>
-              <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock Classes="r-title" FontSize="22" Text="{Binding Current.Title}" TextWrapping="Wrap"/>
-                <Border IsVisible="{Binding Current.RoundsBadge, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                        Classes="badge-tag" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Current.RoundsBadge}" Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" />
-                </Border>
-              </StackPanel>
-              <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Classes="mono" FontWeight="SemiBold" FontSize="18" Text="{Binding Current.Duration}"/>
-              <TextBlock Grid.Row="2" Classes="r-sub" Text="{Binding Current.Difficulty}"/>
-              <TextBlock Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right" Classes="gold" FontSize="12.5" IsVisible="{Binding HasPlayer}" Text="{Binding SelectedPlayer.CogsLabel}"/>
-            </Grid>
+    <!-- ==================== 3. 战报详情区（单一主滚动，窄窗分段 / 宽窗左右双栏） ==================== -->
+    <ScrollViewer x:Name="DetailScroll" Grid.Row="2" IsVisible="{Binding ShowDetail}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="10,4,10,14" Spacing="8">
+        <!-- 3.1 对局摘要与队员切换卡（首屏优先呈现胜负、时长、难度与 4 队员） -->
+        <Border Classes="dota-tooltip" Padding="10,8">
+          <StackPanel Spacing="7">
+            <StackPanel Spacing="3">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding Current.StatusLabel}" Classes="r-sub" FontSize="11.5"/>
+                <TextBlock Grid.Column="1" HorizontalAlignment="Right" Classes="r-sub" FontSize="11.5" Text="{Binding Current.Source}"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <TextBlock Classes="r-outcome" Classes.won="{Binding Current.Won}" Classes.lost="{Binding Current.IsLost}"
+                             Text="{Binding Current.Title}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                  <Border IsVisible="{Binding Current.HasRoundsBadge}" Classes="badge-tag" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Current.RoundsBadge}" Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}"/>
+                  </Border>
+                </WrapPanel>
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" Classes="mono" FontWeight="SemiBold" FontSize="18"
+                           Foreground="{StaticResource Brush.Ink}" Text="{Binding Current.Duration}"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock IsVisible="{Binding Current.HasDifficulty}" Classes="r-sub" Text="{Binding Current.Difficulty}"/>
+                <TextBlock Grid.Column="1" HorizontalAlignment="Right" Classes="gold" FontSize="12"
+                           IsVisible="{Binding HasPlayer}" Text="{Binding SelectedPlayer.CogsLabel}"/>
+              </Grid>
+            </StackPanel>
 
             <TextBlock Classes="r-sub" IsVisible="{Binding ShowNotice}" Text="{Binding Current.Notice}"/>
+
             <Border x:Name="PendingStatusCard" IsVisible="{Binding NeedsDetail}" Background="{DynamicResource Brush.DtBoxBg}" BorderBrush="{DynamicResource Brush.Accent}"
-                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Chip}" Padding="9,8">
-              <StackPanel Spacing="6">
+                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Chip}" Padding="9,7">
+              <StackPanel Spacing="5">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                   <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
-                  <TextBlock Grid.Column="1" Text="{Binding PendingStatusTitle}" FontSize="13.5" FontWeight="SemiBold"
-                             Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="1" Text="{Binding PendingStatusTitle}" FontSize="13" FontWeight="SemiBold"
+                             Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                   <Border Grid.Column="2" IsVisible="{Binding IsCurrentAutoPolling}" Classes="badge-tag" VerticalAlignment="Center">
-                    <TextBlock Text="自动检测中…" FontSize="11" Foreground="{DynamicResource Brush.Accent}"/>
+                    <TextBlock Text="自动检测中…" FontSize="10.5" Foreground="{DynamicResource Brush.Accent}"/>
                   </Border>
                 </Grid>
                 <TextBlock Classes="r-sub" Text="{Binding PendingNotice}"/>
                 <TextBlock IsVisible="{Binding HasAutoPollStatus}" Text="{Binding AutoPollStatusText}"
                            Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap"/>
                 <WrapPanel>
-                  <Button x:Name="PendingRefreshButton" Classes="primary-btn" Padding="10,4" MinHeight="26"
-                          Content="立即刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}" Margin="0,0,6,0"/>
-                  <Button Classes="quiet-btn" Content="选择本地录像…" Click="PickFile" IsEnabled="{Binding !Busy}" Margin="0,0,6,0"/>
+                  <Button x:Name="PendingRefreshButton" Classes="primary-btn" Padding="9,4" MinHeight="26"
+                          Content="立即刷新" Command="{Binding RefreshCommand}" IsEnabled="{Binding CanRefresh}" Margin="0,0,6,2"/>
+                  <Button Classes="quiet-btn" Content="选择本地录像…" Click="PickFile" IsEnabled="{Binding !Busy}" Margin="0,0,6,2"/>
                   <Button Classes="quiet-btn" IsVisible="{Binding Busy}" Content="取消" Command="{Binding CancelJobCommand}"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
 
-            <!-- 2. 本局 4 人小队切换栏 -->
-            <ItemsControl IsVisible="{Binding HasPlayer}" ItemsSource="{Binding Current.Players}">
+            <!-- 小队成员切换：窄窗 2×2（非满员自适应），宽窗单行 4 列；严格保留 36 DIP Uniform 头像 -->
+            <ItemsControl x:Name="RosterItemsControl" IsVisible="{Binding HasPlayer}" ItemsSource="{Binding Current.Players}">
               <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
+                <ItemsPanelTemplate><UniformGrid Columns="{Binding RosterColumns}"/></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ReportPlayerCard">
-                  <Button Classes="quiet-btn" Classes.active="{Binding IsSelected}" Margin="0,0,4,0" Padding="4,4"
+                  <Button Classes="quiet-btn" Classes.active="{Binding IsSelected}" Margin="0,0,4,4" Padding="6,5"
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                           Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).PickPlayerCommand}" CommandParameter="{Binding}"
                           AutomationProperties.Name="{Binding RosterCaption}">
-                    <StackPanel Classes="player-card" Classes.wide="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).IsWideLayout}" HorizontalAlignment="Center">
-                      <Border Width="64" Height="36" HorizontalAlignment="Center" CornerRadius="2" ClipToBounds="True" Background="{DynamicResource Brush.Paper}" IsVisible="{Binding HasPortrait}">
+                    <StackPanel Classes="player-card" Classes.wide="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).UseSideBySideLoadout}"
+                                HorizontalAlignment="Center" Spacing="3">
+                      <Border Width="64" Height="36" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="2" ClipToBounds="True"
+                              Background="{DynamicResource Brush.Paper}" IsVisible="{Binding HasPortrait}">
                         <Image Classes="roster-portrait" Source="{Binding Portrait}" Stretch="Uniform"/>
                       </Border>
-                      <StackPanel VerticalAlignment="Center" Spacing="1">
-                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                        <TextBlock FontSize="12.5" FontWeight="SemiBold" TextAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Name}"/>
-                        <TextBlock IsVisible="{Binding HasLevel}" FontSize="10.5" Classes="mono muted" VerticalAlignment="Center" Text="{Binding LevelBadge}"/>
-                      </StackPanel>
-                      <TextBlock FontSize="10.5" Classes="muted" TextAlignment="Center" TextTrimming="CharacterEllipsis"
-                                 IsVisible="{Binding TeamDamageShareText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                                 Text="{Binding TeamDamageShareText}"/>
+                      <StackPanel Classes="player-meta" VerticalAlignment="Center" Spacing="1">
+                        <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                          <TextBlock FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Text="{Binding Name}" Margin="0,0,4,0"/>
+                          <TextBlock IsVisible="{Binding HasLevel}" FontSize="10.5" Classes="mono muted" VerticalAlignment="Center" Text="{Binding LevelBadge}"/>
+                        </WrapPanel>
+                        <TextBlock FontSize="10.5" Classes="muted" TextAlignment="Center" TextWrapping="Wrap"
+                                   IsVisible="{Binding TeamDamageShareText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   Text="{Binding TeamDamageShareText}"/>
                       </StackPanel>
                     </StackPanel>
                   </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-
-            <!-- 3. 当前英雄核心指标条（参考 midwaymadness.org 顶部 KPI，保持本地 Dota 风格） -->
-            <StackPanel IsVisible="{Binding HasPlayer}" Spacing="6">
-              <ItemsControl ItemsSource="{Binding SelectedPlayer.Metrics}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ReportMetric">
-                    <Border Classes="kpi-card" Margin="0,0,4,4">
-                      <StackPanel Spacing="1">
-                        <TextBlock Classes="muted" FontSize="11" Text="{Binding Label}" />
-                        <TextBlock Classes="mono" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Text="{Binding Value}" />
-                        <TextBlock IsVisible="{Binding HasSub}" Classes="muted" FontSize="10.5" Text="{Binding Sub}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <!-- 装备纪念品与神杖/魔晶标签 -->
-              <WrapPanel>
-                <Border IsVisible="{Binding SelectedPlayer.HasScepterEffect}" Classes="badge-tag gold" Margin="0,0,5,3">
-                  <TextBlock Text="阿哈利姆神杖" FontSize="11.5" Foreground="{StaticResource Brush.DtGold}" />
-                </Border>
-                <Border IsVisible="{Binding SelectedPlayer.HasShardEffect}" Classes="badge-tag dc" Margin="0,0,5,3">
-                  <TextBlock Text="阿哈利姆魔晶" FontSize="11.5" Foreground="{StaticResource Brush.DcInk}" />
-                </Border>
-                <Border IsVisible="{Binding SelectedPlayer.HasBlessingPoints}" Classes="badge-tag" Margin="0,0,5,3">
-                  <TextBlock Text="{Binding SelectedPlayer.BlessingPointsBadge}" FontSize="11.5" Foreground="{DynamicResource Brush.Accent}" />
-                </Border>
-                <Border IsVisible="{Binding SelectedPlayer.HasAccolades}" Classes="badge-tag" Margin="0,0,5,3">
-                  <TextBlock Text="{Binding SelectedPlayer.Accolades}" FontSize="11.5" Foreground="{StaticResource Brush.Ink2}" />
-                </Border>
-              </WrapPanel>
-            </StackPanel>
           </StackPanel>
         </Border>
 
-        <!-- 4. 子视图切换胶囊 -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-          <WrapPanel>
-            <Button Classes="filter-pill" Margin="0,0,4,2" Classes.active="{Binding ShowItems}" Content="强化与配装" Command="{Binding PickSectionCommand}" CommandParameter="Items" IsEnabled="{Binding HasPlayer}"/>
-            <Button Classes="filter-pill" Margin="0,0,4,2" Classes.active="{Binding ShowStats}" Content="输出与治疗" Command="{Binding PickSectionCommand}" CommandParameter="Stats" IsEnabled="{Binding HasPlayer}"/>
-            <Button Classes="filter-pill" Margin="0,0,4,2" Classes.active="{Binding ShowRounds}" Content="逐关战绩" Command="{Binding PickSectionCommand}" CommandParameter="Rounds" IsEnabled="{Binding HasPlayer}"/>
-            <Button Classes="filter-pill" Margin="0,0,4,2" Classes.active="{Binding ShowTimeline}" Content="实况记录" Command="{Binding PickSectionCommand}" CommandParameter="Timeline"/>
+        <!-- 3.2 当前英雄 KPI 与荣誉/升级徽章（随正文滚动，不挤占短窗首屏胜负与队员区） -->
+        <StackPanel IsVisible="{Binding HasPlayer}" Spacing="5">
+          <ItemsControl ItemsSource="{Binding SelectedPlayer.Metrics}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Columns="{Binding KpiColumns}"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReportMetric">
+                <Border Classes="kpi-card" Padding="8,6" Margin="0,0,4,4">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="muted" FontSize="11" Text="{Binding Label}" TextWrapping="Wrap"/>
+                    <TextBlock Classes="mono" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Text="{Binding Value}" TextWrapping="Wrap"/>
+                    <TextBlock IsVisible="{Binding HasSub}" Classes="muted" FontSize="10.5" Text="{Binding Sub}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <WrapPanel Orientation="Horizontal">
+            <Border IsVisible="{Binding SelectedPlayer.HasScepterEffect}" Classes="badge-tag gold" Margin="0,0,5,3">
+              <TextBlock Text="阿哈利姆神杖" FontSize="11" Foreground="{StaticResource Brush.DtGold}"/>
+            </Border>
+            <Border IsVisible="{Binding SelectedPlayer.HasShardEffect}" Classes="badge-tag dc" Margin="0,0,5,3">
+              <TextBlock Text="阿哈利姆魔晶" FontSize="11" Foreground="{StaticResource Brush.DcInk}"/>
+            </Border>
+            <Border IsVisible="{Binding SelectedPlayer.HasBlessingPoints}" Classes="badge-tag" Margin="0,0,5,3">
+              <TextBlock Text="{Binding SelectedPlayer.BlessingPointsBadge}" FontSize="11" Foreground="{DynamicResource Brush.Accent}"/>
+            </Border>
+            <ItemsControl IsVisible="{Binding SelectedPlayer.HasAccolades}" ItemsSource="{Binding SelectedPlayer.AccoladeList}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Border Classes="badge-tag" Margin="0,0,5,3">
+                    <TextBlock Text="{Binding}" FontSize="11" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap"/>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </WrapPanel>
-          <Button Grid.Column="1" Classes="quiet-btn" Content="导入为 Build" IsEnabled="{Binding CanSaveAsBuild}" Command="{Binding SaveAsBuildCommand}" VerticalAlignment="Top"/>
+        </StackPanel>
+
+        <!-- 3.3 子视图切换胶囊 + 导入为 Build -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="filter-pill" Margin="0,0,4,3" Classes.active="{Binding ShowItems}" Content="强化与配装" Command="{Binding PickSectionCommand}" CommandParameter="Items" IsEnabled="{Binding HasPlayer}"/>
+            <Button Classes="filter-pill" Margin="0,0,4,3" Classes.active="{Binding ShowStats}" Content="输出与治疗" Command="{Binding PickSectionCommand}" CommandParameter="Stats" IsEnabled="{Binding HasPlayer}"/>
+            <Button Classes="filter-pill" Margin="0,0,4,3" Classes.active="{Binding ShowRounds}" Content="逐关战绩" Command="{Binding PickSectionCommand}" CommandParameter="Rounds" IsEnabled="{Binding HasPlayer}"/>
+            <Button Classes="filter-pill" Margin="0,0,4,3" Classes.active="{Binding ShowTimeline}" Content="实况记录" Command="{Binding PickSectionCommand}" CommandParameter="Timeline"/>
+          </WrapPanel>
+          <Button Grid.Column="1" Classes="quiet-btn r-tool" Content="导入为 Build" IsEnabled="{Binding CanSaveAsBuild}" Command="{Binding SaveAsBuildCommand}" VerticalAlignment="Top"/>
         </Grid>
 
-        <!-- ==================== SECTION A: 强化总览 + 装备与强化 ==================== -->
+        <!-- ==================== SECTION A: 强化与配装（窄窗分段 / 宽窗左右并排） ==================== -->
         <StackPanel IsVisible="{Binding ShowItems}" Spacing="8">
           <!-- 纪念品横条 -->
           <Border IsVisible="{Binding SelectedPlayer.HasSouvenirs}" Classes="section-card" Padding="9,7">
             <StackPanel Spacing="5">
-              <TextBlock Text="持有纪念品" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+              <TextBlock Text="持有纪念品" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"/>
               <ItemsControl ItemsSource="{Binding SelectedPlayer.Souvenirs}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate><WrapPanel Orientation="Horizontal"/></ItemsPanelTemplate>
@@ -422,9 +455,9 @@
                             ToolTip.Tip="{Binding TooltipText}">
                       <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Border IsVisible="{Binding HasIcon}" Width="22" Height="22" CornerRadius="3" ClipToBounds="True">
-                          <Image Source="{Binding Icon}" Stretch="Uniform" />
+                          <Image Source="{Binding Icon}" Stretch="Uniform"/>
                         </Border>
-                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource Brush.Ink}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Border>
                   </DataTemplate>
@@ -433,73 +466,121 @@
             </StackPanel>
           </Border>
 
-          <!-- 只展示一种分组，避免重复铺开两套明细。 -->
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <!-- 窄窗分组切换条（宽窗两栏并排时隐藏） -->
+          <Grid IsVisible="{Binding ShowGroupingToggle}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <WrapPanel>
               <Button Classes="filter-pill" Margin="0,0,4,0" Classes.active="{Binding !GroupByEffect}" Content="按装备看" Command="{Binding PickGroupingCommand}" CommandParameter="Item"/>
               <Button Classes="filter-pill" Classes.active="{Binding GroupByEffect}" Content="按效果看" Command="{Binding PickGroupingCommand}" CommandParameter="Effect"/>
             </WrapPanel>
-            <Button Grid.Column="1" Classes="quiet-btn" Padding="7,3" MinHeight="24" Content="展开 / 收起全部" Command="{Binding ExpandAllItemsCommand}"
+            <Button Grid.Column="1" Classes="quiet-btn r-tool" Content="展开 / 收起全部" Command="{Binding ExpandAllItemsCommand}"
                     IsVisible="{Binding ShowCarrierPane}"/>
           </Grid>
 
-          <!-- 两种分组共用同一阅读区域。 -->
+          <!-- 窄窗单列二选一 / 宽窗左右双栏（左：装备载体与词条 / 右：强化总览） -->
           <Grid x:Name="LoadoutSplitGrid" ColumnDefinitions="*">
-            <!-- 左/切换栏：强化总览（纪念品强化 / 英雄技能 / 其他强化+CDR / 邪异） -->
-            <StackPanel x:Name="OverviewPane" Grid.Column="0" IsVisible="{Binding ShowOverviewPane}" Spacing="8">
-              <TextBlock Classes="r-h" Text="强化总览" Foreground="{DynamicResource Brush.Accent}" />
+            <!-- 左/切换栏：装备载体与逐件词条 -->
+            <StackPanel x:Name="CarrierPane" Grid.Column="0" IsVisible="{Binding ShowCarrierPane}" Spacing="6">
+              <Grid IsVisible="{Binding UseSideBySideLoadout}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBlock Classes="r-h" Text="装备与词条" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Classes="quiet-btn r-tool" Content="展开 / 收起全部" Command="{Binding ExpandAllItemsCommand}"/>
+              </Grid>
+              <ItemsControl x:Name="EquipmentTiles" ItemsSource="{Binding SelectedPlayer.MainItems}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding EquipmentColumns}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReportItemCard">
+                    <Button Classes="quiet-btn r-tile" Classes.active="{Binding Expanded}" Classes.highlighted="{Binding Highlighted}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="4,6" Margin="0,0,4,4"
+                            Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).ToggleItemCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding Name}">
+                      <StackPanel Spacing="3">
+                        <Panel Width="44" Height="32" HorizontalAlignment="Center">
+                          <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" Stretch="Uniform"/>
+                          <TextBlock IsVisible="{Binding !HasIcon}" Text="{Binding Sigil}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Panel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding AffixCount}" Classes="r-sub" FontSize="11" TextAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl x:Name="CarrierItemsList" ItemsSource="{Binding SelectedPlayer.MainItems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReportItemCard">
+                    <Border IsVisible="{Binding Expanded}" Classes="r-card" Classes.highlighted="{Binding Highlighted}" Padding="9,8" Margin="0,0,0,6">
+                      <StackPanel Spacing="5">
+                        <Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="8">
+                          <Image Width="34" Height="26" Source="{Binding Icon}" Stretch="Uniform"/>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock FontWeight="Bold" Text="{Binding Name}" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding Location}" Classes="r-sub"/>
+                          </StackPanel>
+                          <Button Grid.Column="2" Classes="quiet-btn r-tool" Content="图鉴" IsVisible="{Binding CanInspectEquipment}"
+                                  Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).InspectEquipmentCommand}" CommandParameter="{Binding ItemKey}"/>
+                        </Grid>
+                        <TextBlock Classes="r-sub" Text="{Binding Description}" IsVisible="{Binding InlineDescription}"/>
+                        <ItemsControl ItemsSource="{Binding Affixes}" ItemTemplate="{StaticResource AffixFactTemplate}"/>
+                        <Expander Header="物品说明" IsVisible="{Binding MoreDescription}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                          <TextBlock Classes="r-sub" Text="{Binding Description}"/>
+                        </Expander>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- 右/切换栏：强化总览（纪念品强化 / 英雄技能 / 其他强化+CDR / 邪异） -->
+            <StackPanel x:Name="OverviewPane" Grid.Column="0" IsVisible="{Binding ShowOverviewPane}" Spacing="7">
+              <TextBlock Classes="r-h" Text="强化总览" Foreground="{DynamicResource Brush.Accent}"/>
               <TextBlock Classes="r-sub" IsVisible="{Binding !SelectedPlayer.HasEffects}" Text="当前战报暂未包含可汇总的强化明细。"/>
 
-              <!-- 纪念品强化 -->
               <StackPanel IsVisible="{Binding SelectedPlayer.HasSouvenirOverview}" Spacing="4">
-                <TextBlock Text="纪念品强化" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}" />
-                <ItemsControl ItemsSource="{Binding SelectedPlayer.SouvenirOverview}" ItemTemplate="{StaticResource OverviewGroupTemplate}" />
+                <TextBlock Text="纪念品强化" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}"/>
+                <ItemsControl ItemsSource="{Binding SelectedPlayer.SouvenirOverview}" ItemTemplate="{StaticResource OverviewGroupTemplate}"/>
               </StackPanel>
 
-              <!-- 英雄技能强化 -->
               <StackPanel IsVisible="{Binding SelectedPlayer.HasSkillOverview}" Spacing="4">
-                <TextBlock Text="英雄技能" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}" />
-                <ItemsControl ItemsSource="{Binding SelectedPlayer.SkillOverview}" ItemTemplate="{StaticResource OverviewGroupTemplate}" />
+                <TextBlock Text="英雄技能" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}"/>
+                <ItemsControl ItemsSource="{Binding SelectedPlayer.SkillOverview}" ItemTemplate="{StaticResource OverviewGroupTemplate}"/>
               </StackPanel>
 
-              <!-- 其他强化与装备冷却缩减 -->
               <StackPanel IsVisible="{Binding SelectedPlayer.HasOtherOverview}" Spacing="4">
-                <TextBlock Text="其他强化" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}" />
+                <TextBlock Text="其他强化" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}"/>
                 <Border IsVisible="{Binding SelectedPlayer.HasEquipmentCdr}" Classes="kpi-card" Margin="0,0,0,4">
-                  <TextBlock Text="{Binding SelectedPlayer.EquipmentCdrSummary}" FontSize="12.5" Foreground="{StaticResource Brush.DtMana}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding SelectedPlayer.EquipmentCdrSummary}" FontSize="12" Foreground="{StaticResource Brush.DtMana}" TextWrapping="Wrap"/>
                 </Border>
-                <ItemsControl ItemsSource="{Binding SelectedPlayer.OtherOverview}" ItemTemplate="{StaticResource OverviewGroupTemplate}" />
+                <ItemsControl ItemsSource="{Binding SelectedPlayer.OtherOverview}" ItemTemplate="{StaticResource OverviewGroupTemplate}"/>
               </StackPanel>
 
-              <!-- 邪异代价汇总 -->
               <Border Classes="dota-tooltip" Padding="9,8">
                 <StackPanel Spacing="6">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="邪异" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Danger}" />
-                    <Border Classes="rar-chip rar-eldritch">
-                      <TextBlock Text="{Binding SelectedPlayer.EldritchCountLabel}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
+                    <TextBlock Text="邪异" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Danger}" VerticalAlignment="Center"/>
+                    <Border Grid.Column="1" Classes="rar-chip rar-eldritch" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding SelectedPlayer.EldritchCountLabel}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}"/>
                     </Border>
                   </Grid>
-                  <TextBlock IsVisible="{Binding !SelectedPlayer.HasEldritch}" Classes="r-sub" Text="无邪异代价" />
+                  <TextBlock IsVisible="{Binding !SelectedPlayer.HasEldritch}" Classes="r-sub" Text="无邪异代价"/>
                   <ItemsControl IsVisible="{Binding SelectedPlayer.HasEldritch}" ItemsSource="{Binding SelectedPlayer.EldritchItems}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:ReportEldritchItem">
                         <Border Classes="affix-bar rar-eldritch" Margin="0,0,0,4">
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                              <Border Classes="badge-tag" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding SourceKind}" FontSize="10.5" Foreground="{StaticResource Brush.Danger}" />
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                              <Border Classes="badge-tag" VerticalAlignment="Center" Margin="0,0,6,2">
+                                <TextBlock Text="{Binding SourceKind}" FontSize="10.5" Foreground="{StaticResource Brush.Danger}"/>
                               </Border>
-                              <TextBlock Text="{Binding Name}" FontSize="12.5" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Classes="quiet-btn" Padding="5,2" MinHeight="22"
+                              <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{StaticResource Brush.Ink}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </WrapPanel>
+                            <Button Grid.Column="1" Classes="quiet-btn" Padding="5,2" MinHeight="22" VerticalAlignment="Center"
                                     Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).JumpToCarrierCommand}"
                                     CommandParameter="{Binding ItemRecordIndex}">
                               <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                                 <Border IsVisible="{Binding HasIcon}" Width="16" Height="12" CornerRadius="2" ClipToBounds="True" VerticalAlignment="Center">
-                                  <Image Source="{Binding CarrierIcon}" Stretch="Uniform" />
+                                  <Image Source="{Binding CarrierIcon}" Stretch="Uniform"/>
                                 </Border>
-                                <TextBlock Text="{Binding CarrierName}" FontSize="11" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding CarrierName}" FontSize="11" VerticalAlignment="Center"/>
                               </StackPanel>
                             </Button>
                           </Grid>
@@ -509,30 +590,6 @@
                   </ItemsControl>
                 </StackPanel>
               </Border>
-            </StackPanel>
-
-            <!-- 右/切换栏：装备与强化（按载体槽位逐件展开） -->
-            <StackPanel x:Name="CarrierPane" Grid.Column="0" IsVisible="{Binding ShowCarrierPane}" Spacing="6">
-              <ItemsControl ItemsSource="{Binding SelectedPlayer.MainItems}">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding EquipmentColumns}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ReportItemCard">
-                  <Button Classes="quiet-btn" Classes.active="{Binding Expanded}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="4,7" Margin="0,0,4,4" Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).ToggleItemCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}">
-                    <StackPanel Spacing="3"><Panel Width="48" Height="34"><Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}"/><TextBlock IsVisible="{Binding !HasIcon}" Text="{Binding Sigil}" HorizontalAlignment="Center"/></Panel>
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextAlignment="Center" TextWrapping="Wrap"/>
-                      <TextBlock Text="{Binding AffixCount}" Classes="r-sub" TextAlignment="Center"/>
-                    </StackPanel>
-                  </Button>
-                </DataTemplate></ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <ItemsControl x:Name="CarrierItemsList" ItemsSource="{Binding SelectedPlayer.MainItems}"><ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ReportItemCard"><Border IsVisible="{Binding Expanded}" Classes="r-card" Padding="10" Margin="0,0,0,6">
-                  <StackPanel Spacing="5"><Grid ColumnDefinitions="34,*,Auto" ColumnSpacing="8"><Image Width="34" Height="26" Source="{Binding Icon}"/><StackPanel Grid.Column="1"><TextBlock FontWeight="Bold" Text="{Binding Name}"/><TextBlock Text="{Binding Location}" Classes="r-sub"/></StackPanel>
-                    <Button Grid.Column="2" Classes="quiet-btn" Content="图鉴" IsVisible="{Binding CanInspectEquipment}" Command="{Binding #ReportRoot.((vm:ReportsViewModel)DataContext).InspectEquipmentCommand}" CommandParameter="{Binding ItemKey}"/></Grid>
-                    <TextBlock Classes="r-sub" Text="{Binding Description}" IsVisible="{Binding InlineDescription}"/>
-                    <ItemsControl ItemsSource="{Binding Affixes}" ItemTemplate="{StaticResource AffixFactTemplate}"/>
-                    <Expander Header="物品说明" IsVisible="{Binding MoreDescription}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"><TextBlock Classes="r-sub" Text="{Binding Description}"/></Expander>
-                  </StackPanel>
-                </Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
             </StackPanel>
           </Grid>
         </StackPanel>
@@ -554,18 +611,16 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ReportBreakdown">
                   <StackPanel Margin="0,4" Spacing="3">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                      <Image Width="30" Height="26" IsVisible="{Binding HasIcon}" Source="{Binding Icon}"/>
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
+                      <Image Width="28" Height="24" IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="Uniform"/>
                       <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Title}" FontSize="13" TextWrapping="Wrap" />
-                        <TextBlock IsVisible="{Binding HasSubtitle}" Classes="muted" FontSize="11.5" Text="{Binding Subtitle}" />
+                        <TextBlock Text="{Binding Title}" FontSize="12.5" TextWrapping="Wrap"/>
+                        <TextBlock IsVisible="{Binding HasSubtitle}" Classes="muted" FontSize="11" Text="{Binding Subtitle}" TextWrapping="Wrap"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="2" IsVisible="{Binding HasShare}" Classes="mono muted" FontSize="12" VerticalAlignment="Center" Text="{Binding ShareText}" />
-                      <TextBlock Grid.Column="3" Classes="gold" FontSize="13" VerticalAlignment="Center" Text="{Binding Value}" />
+                      <TextBlock Grid.Column="2" IsVisible="{Binding HasShare}" Classes="mono muted" FontSize="11.5" VerticalAlignment="Center" Text="{Binding ShareText}"/>
+                      <TextBlock Grid.Column="3" Classes="gold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Value}"/>
                     </Grid>
-                    <Border Height="3" CornerRadius="2" Background="{DynamicResource Brush.Rule}">
-                      <Border HorizontalAlignment="Left" Width="{Binding BarWidth}" CornerRadius="2" Background="{DynamicResource Brush.Accent}" />
-                    </Border>
+                    <ProgressBar Classes="r-bar" Minimum="0" Maximum="100" Value="{Binding SharePercent}" Foreground="{DynamicResource Brush.Accent}"/>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -577,18 +632,16 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ReportBreakdown">
                   <StackPanel Margin="0,4" Spacing="3">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                      <Image Width="30" Height="26" IsVisible="{Binding HasIcon}" Source="{Binding Icon}"/>
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
+                      <Image Width="28" Height="24" IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="Uniform"/>
                       <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Title}" FontSize="13" TextWrapping="Wrap" />
-                        <TextBlock IsVisible="{Binding HasSubtitle}" Classes="muted" FontSize="11.5" Text="{Binding Subtitle}" />
+                        <TextBlock Text="{Binding Title}" FontSize="12.5" TextWrapping="Wrap"/>
+                        <TextBlock IsVisible="{Binding HasSubtitle}" Classes="muted" FontSize="11" Text="{Binding Subtitle}" TextWrapping="Wrap"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="2" IsVisible="{Binding HasShare}" Classes="mono muted" FontSize="12" VerticalAlignment="Center" Text="{Binding ShareText}" />
-                      <TextBlock Grid.Column="3" Classes="gold" FontSize="13" VerticalAlignment="Center" Text="{Binding Value}" />
+                      <TextBlock Grid.Column="2" IsVisible="{Binding HasShare}" Classes="mono muted" FontSize="11.5" VerticalAlignment="Center" Text="{Binding ShareText}"/>
+                      <TextBlock Grid.Column="3" Classes="gold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Value}"/>
                     </Grid>
-                    <Border Height="3" CornerRadius="2" Background="{DynamicResource Brush.Rule}">
-                      <Border HorizontalAlignment="Left" Width="{Binding BarWidth}" CornerRadius="2" Background="{StaticResource Brush.Success}" />
-                    </Border>
+                    <ProgressBar Classes="r-bar" Minimum="0" Maximum="100" Value="{Binding SharePercent}" Foreground="{StaticResource Brush.Success}"/>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -600,18 +653,16 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ReportBreakdown">
                   <StackPanel Margin="0,4" Spacing="3">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                      <Image Width="30" Height="26" IsVisible="{Binding HasIcon}" Source="{Binding Icon}"/>
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="7">
+                      <Image Width="28" Height="24" IsVisible="{Binding HasIcon}" Source="{Binding Icon}" Stretch="Uniform"/>
                       <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding Title}" FontSize="13" TextWrapping="Wrap" />
-                        <TextBlock IsVisible="{Binding HasSubtitle}" Classes="muted" FontSize="11.5" Text="{Binding Subtitle}" />
+                        <TextBlock Text="{Binding Title}" FontSize="12.5" TextWrapping="Wrap"/>
+                        <TextBlock IsVisible="{Binding HasSubtitle}" Classes="muted" FontSize="11" Text="{Binding Subtitle}" TextWrapping="Wrap"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="2" IsVisible="{Binding HasShare}" Classes="mono muted" FontSize="12" VerticalAlignment="Center" Text="{Binding ShareText}" />
-                      <TextBlock Grid.Column="3" Classes="gold" FontSize="13" VerticalAlignment="Center" Text="{Binding Value}" />
+                      <TextBlock Grid.Column="2" IsVisible="{Binding HasShare}" Classes="mono muted" FontSize="11.5" VerticalAlignment="Center" Text="{Binding ShareText}"/>
+                      <TextBlock Grid.Column="3" Classes="gold" FontSize="12.5" VerticalAlignment="Center" Text="{Binding Value}"/>
                     </Grid>
-                    <Border Height="3" CornerRadius="2" Background="{DynamicResource Brush.Rule}">
-                      <Border HorizontalAlignment="Left" Width="{Binding BarWidth}" CornerRadius="2" Background="{StaticResource Brush.Danger}" />
-                    </Border>
+                    <ProgressBar Classes="r-bar" Minimum="0" Maximum="100" Value="{Binding SharePercent}" Foreground="{StaticResource Brush.Danger}"/>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -621,7 +672,7 @@
 
         <!-- ==================== SECTION C: 逐关战绩 ==================== -->
         <StackPanel IsVisible="{Binding ShowRounds}" Spacing="6">
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBlock Classes="r-h" Text="逐关记录"/>
             <TextBlock Grid.Column="1" Classes="r-sub" Text="个人金币对应当前选中英雄"/>
           </Grid>
@@ -631,14 +682,14 @@
                 <Border Classes="r-card" Padding="9,7" Margin="0,0,0,5">
                   <StackPanel Spacing="3">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                      <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" Width="32" Height="24"/>
-                      <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" FontSize="13.5" FontWeight="SemiBold"/>
-                      <TextBlock Grid.Column="2" Classes="gold" FontSize="12.5" Text="{Binding Stars}"/>
+                      <Image Source="{Binding Icon}" IsVisible="{Binding HasIcon}" Width="30" Height="22" Stretch="Uniform"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Grid.Column="2" Classes="gold" FontSize="12" Text="{Binding Stars}"/>
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                      <TextBlock Classes="r-sub" Text="{Binding PersonalGold, StringFormat='个人 {0} 金'}"/>
+                    <WrapPanel Orientation="Horizontal">
+                      <TextBlock Classes="r-sub" Margin="0,0,12,0" Text="{Binding PersonalGold, StringFormat='个人 {0} 金'}"/>
                       <TextBlock Classes="r-sub" Text="{Binding TeamGold, StringFormat='全队 {0} 金'}"/>
-                    </StackPanel>
+                    </WrapPanel>
                     <TextBlock Classes="r-sub" Foreground="{StaticResource Brush.Ink2}" Text="{Binding Objective}" IsVisible="{Binding HasObjective}"/>
                   </StackPanel>
                 </Border>
@@ -668,10 +719,10 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ReportTimelineRow">
                 <Border Classes="r-rule" Padding="0,5">
-                  <Grid ColumnDefinitions="54,*">
-                    <TextBlock Classes="gold" FontSize="12.5" Text="{Binding When}"/>
+                  <Grid ColumnDefinitions="50,*" ColumnSpacing="6">
+                    <TextBlock Classes="gold" FontSize="12" Text="{Binding When}"/>
                     <StackPanel Grid.Column="1" Spacing="2">
-                      <TextBlock FontSize="13" Text="{Binding Title}"/>
+                      <TextBlock FontSize="12.5" Text="{Binding Title}" TextWrapping="Wrap"/>
                       <TextBlock Classes="r-sub" Text="{Binding Detail}"/>
                     </StackPanel>
                   </Grid>
@@ -683,33 +734,35 @@
       </StackPanel>
     </ScrollViewer>
 
-    <!-- ==================== 多渠道战报分享面板（与 Web 版对齐） ==================== -->
-    <ScrollViewer Grid.Row="3" IsVisible="{Binding ShowShare}" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="12,8,12,14" Spacing="10">
+    <!-- ==================== 4. 多渠道战报分享面板 ==================== -->
+    <ScrollViewer x:Name="ShareScroll" Grid.Row="2" IsVisible="{Binding ShowShare}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="10,6,10,14" Spacing="10">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Classes="r-title" Text="分享战报"/>
           <Button Grid.Column="1" Classes="quiet-btn" Content="返回详情" Command="{Binding BackToReportCommand}"/>
         </Grid>
-        <Border Classes="r-card" Padding="10" IsVisible="{Binding HasPlayer}"><StackPanel Spacing="5">
-          <TextBlock Classes="r-h" Text="网站作品"/>
-          <TextBlock Classes="r-sub" Text="生成可复盘的匿名链接，或申请展示在方案广场。不传比赛号，无固定到期日。"/>
-          <Button Classes="primary-btn" HorizontalAlignment="Left" Content="发布到网站" Click="PublishWebsite"/>
-        </StackPanel></Border>
+        <Border Classes="r-card" Padding="10" IsVisible="{Binding HasPlayer}">
+          <StackPanel Spacing="5">
+            <TextBlock Classes="r-h" Text="网站作品"/>
+            <TextBlock Classes="r-sub" Text="生成可复盘的匿名链接，或申请展示在方案广场。不传比赛号，无固定到期日。"/>
+            <Button Classes="primary-btn" HorizontalAlignment="Left" Content="发布到网站" Click="PublishWebsite"/>
+          </StackPanel>
+        </Border>
 
         <!-- 1. 队伍摘要链接 -->
-        <Border IsVisible="{Binding HasSummaryShareLink}" Classes="section-card" Padding="11,9">
+        <Border IsVisible="{Binding HasSummaryShareLink}" Classes="section-card" Padding="10,9">
           <StackPanel Spacing="6">
             <TextBlock Classes="r-h" Text="队伍摘要链接"/>
             <TextBlock Classes="r-sub" Text="包含胜负、难度与队员数据，不含比赛号或玩家身份；对方在网页图鉴或工具箱均可直接预览。"/>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-              <TextBox Classes="search-input" Padding="8,5" FontSize="12" IsReadOnly="True" Text="{Binding SummaryShareLink, Mode=OneWay}" />
-              <Button Grid.Column="1" Classes="primary-btn" Content="复制链接" Click="CopySummaryLink" />
+              <TextBox Classes="search-input" Padding="8,5" FontSize="12" IsReadOnly="True" Text="{Binding SummaryShareLink, Mode=OneWay}"/>
+              <Button Grid.Column="1" Classes="primary-btn" Content="复制链接" Click="CopySummaryLink"/>
             </Grid>
           </StackPanel>
         </Border>
 
         <!-- 2. 导出完整离线战报 JSON 与在线图鉴入口 -->
-        <Border IsVisible="{Binding CanShareCurrent}" Classes="section-card" Padding="11,9">
+        <Border IsVisible="{Binding CanShareCurrent}" Classes="section-card" Padding="10,9">
           <StackPanel Spacing="6">
             <TextBlock Classes="r-h" Text="分享完整战报"/>
             <TextBlock Classes="r-sub" Text="离线战报 JSON 含比赛编号和已取得的结算明细；与不含比赛号的网站作品分开保存。"/>
@@ -721,7 +774,7 @@
         </Border>
 
         <!-- 3. 分享长图（PNG / WebP） -->
-        <Border Classes="section-card" Padding="11,9">
+        <Border Classes="section-card" Padding="10,9">
           <StackPanel Spacing="8">
             <TextBlock Classes="r-h" Text="分享长图"/>
             <WrapPanel>
@@ -730,13 +783,13 @@
               <Button Classes="filter-pill" Margin="0,0,4,3" Classes.active="{Binding PlayerImage}" IsEnabled="{Binding HasPlayer}" Content="当前英雄配装" Command="{Binding PickImageScopeCommand}" CommandParameter="Player"/>
               <Button Classes="filter-pill" Margin="0,0,0,3" Classes.active="{Binding RoundImage}" IsEnabled="{Binding HasPlayer}" Content="逐关记录" Command="{Binding PickImageScopeCommand}" CommandParameter="Rounds"/>
             </WrapPanel>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <WrapPanel Orientation="Horizontal">
+              <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,10,3">
                 <Button Classes="filter-pill" Classes.active="{Binding IsPngFormat}" Content="PNG · 无损" Command="{Binding PickImageFormatCommand}" CommandParameter="png"/>
                 <Button Classes="filter-pill" Classes.active="{Binding IsWebpFormat}" Content="WebP · 体积小" Command="{Binding PickImageFormatCommand}" CommandParameter="webp"/>
               </StackPanel>
-              <CheckBox Grid.Column="1" HorizontalAlignment="Right" IsChecked="{Binding IncludeMatchId}" FontSize="12.5" Content="显示比赛编号"/>
-            </Grid>
+              <CheckBox IsChecked="{Binding IncludeMatchId}" FontSize="12" VerticalAlignment="Center" Content="显示比赛编号"/>
+            </WrapPanel>
             <WrapPanel>
               <Button x:Name="SaveImageButton" Classes="primary-btn" Content="{Binding SaveImageButtonLabel}" Click="SaveImage" IsEnabled="{Binding CanExport}" Margin="0,0,5,2"/>
               <Button x:Name="CopyImageButton" Classes="quiet-btn" Content="复制图片" Click="CopyImage" IsEnabled="{Binding CanExport}" Margin="0,0,5,2"/>

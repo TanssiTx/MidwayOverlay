@@ -70,14 +70,31 @@ public static partial class BuildShareCodec
         return Convert.ToBase64String(buffer.WrittenSpan).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }
 
-    public static string PackBuildLink(OverlayDataPack pack, HeroPoolProfile hero, BuildLoadout loadout) =>
-        $"{GuideUrl}#view=builder&b={PackBuildCode(pack, hero, loadout)}";
+    public static string PackBuildLink(OverlayDataPack pack, HeroPoolProfile hero, BuildLoadout loadout)
+    {
+        var link = $"{GuideUrl}#view=builder&b={PackBuildCode(pack, hero, loadout)}";
+        if (loadout.SouvenirIds is { Length: > 0 } ids)
+            link += "&sv=" + Uri.EscapeDataString(string.Join(",", ids));
+        return link + (loadout.TreeMode switch
+        {
+            "full" => "&tm=full",
+            "custom" => "&tm=custom&td=" + loadout.TreeDepths,
+            _ => ""
+        });
+    }
 
     public static bool TryUnpackBuildLink(string? rawInput, OverlayDataPack pack, out DecodedBuildShare? decoded, out string error)
     {
         decoded = null;
         error = "";
-        string code = ExtractCode(rawInput);
+        string input = (rawInput ?? "").Trim();
+        if (input.Length > 12288) { error = "分享链接过长。"; return false; }
+        int sep = input.IndexOf('#');
+        if (sep < 0) sep = input.IndexOf('?');
+        var parts = input[(sep + 1)..].Split('&');
+        string? Read(string key) => parts.FirstOrDefault(p => p.StartsWith(key + "=", StringComparison.Ordinal)) is { } part
+            ? Uri.UnescapeDataString(part[(key.Length + 1)..]) : null;
+        string code = Read("b")?.Trim() ?? input;
         if (code.Length == 0 || code.Length > 8192 || !Base64UrlRegex().IsMatch(code))
         {
             error = "分享码为空、过长或已损坏。";
@@ -205,7 +222,13 @@ public static partial class BuildShareCodec
                 slots.Add(new BuildSlotConfig(itemKey, sockCount, socks.MoveToImmutable()));
             }
 
-            var loadout = new BuildLoadout(level, slots.MoveToImmutable());
+            var loadout = new BuildLoadout(level, slots.MoveToImmutable(),
+                Read("sv") is { Length: > 0 } sv ? [.. sv.Split(',')] : null, Read("tm"), Read("td"));
+            if (!loadout.ValidExtras() || loadout.SouvenirIds?.Any(id => !(pack.Souvenirs ?? []).Any(s => s.Id == id)) == true)
+            {
+                error = "分享链接中的纪念品或永久升级进度无效。";
+                return false;
+            }
             decoded = new DecodedBuildShare(hero, loadout, revision, !string.Equals(revision, CurrentRevision(pack), StringComparison.Ordinal));
             return true;
         }
@@ -237,6 +260,12 @@ public static partial class BuildShareCodec
             }
         }
 
+        if (loadout.SouvenirIds is { Length: > 0 } ids)
+        {
+            var keys = BuildHeroPool.SouvenirKeys(pack);
+            foreach (var id in ids)
+                if (keys.TryGetValue(id, out var key)) Add(BuildGoalKind.Souvenir, key);
+        }
         var goals = ImmutableArray.CreateBuilder<BuildGoal>(counts.Count);
         foreach (var (k, qty) in counts)
             goals.Add(new BuildGoal(k.Kind, [k.Key], qty, k.Level, k.Carrier));
@@ -338,14 +367,26 @@ public static partial class BuildShareCodec
         if (skippedAffixes > 0) details.Add($"{skippedAffixes} 条未匹配或超过六孔的强化");
         if (attached > 0) details.Add($"{attached} 条附属邪异");
         note = details.Count == 0 ? "" : string.Join("、", details) + "保留在原战报，不计入六格模拟。";
-        if (!any) return null;
+        var souvenirs = SouvenirIds(pack, (player.Items ?? []).Where(i => i.IsSouvenir)
+            .Select(i => !string.IsNullOrEmpty(i.Key) ? i.Key : i.ItemId is int id ? catalog.FindItem(id)?.Key : null));
+        if (!any && souvenirs is null) return null;
         int level = Math.Clamp(player.Level ?? 1, 1, BuildWorkshopCalculator.MaxHeroLevel);
-        return new BuildLoadout(level, [.. slots]);
+        return new BuildLoadout(level, [.. slots], souvenirs);
+    }
+
+    private static ImmutableArray<string>? SouvenirIds(OverlayDataPack pack, IEnumerable<string?> keys)
+    {
+        var mapping = BuildHeroPool.SouvenirKeys(pack).ToDictionary(p => p.Value, p => p.Key);
+        var ids = keys.OfType<string>().Where(mapping.ContainsKey).Select(k => mapping[k])
+            .Distinct().Take(BuildLoadout.MaxSouvenirs).ToImmutableArray();
+        return ids.IsEmpty ? null : ids;
     }
 
     public static BuildLoadout BuildLoadoutFromPlan(OverlayDataPack pack, BuildPlan plan)
     {
-        if (plan.Loadout is { } existing) return existing;
+        var souvenirs = plan.Loadout?.SouvenirIds ??
+            SouvenirIds(pack, plan.Goals.Where(g => g.Kind == BuildGoalKind.Souvenir).Select(g => g.Keys.FirstOrDefault()));
+        if (plan.Loadout is { } existing) return existing with { SouvenirIds = souvenirs };
 
         var equipByKey = pack.Equipment.ToDictionary(e => e.Key, StringComparer.Ordinal);
         var actKeyToAffix = new Dictionary<string, WebAffixEntry>(StringComparer.Ordinal);
@@ -395,33 +436,7 @@ public static partial class BuildShareCodec
             while (socks.Count < maxSockets) socks.Add(null);
             slots[i] = new BuildSlotConfig(itemKey, maxSockets, [.. socks]);
         }
-        return new BuildLoadout(1, [.. slots]);
-    }
-
-    private static string ExtractCode(string? raw)
-    {
-        string text = (raw ?? "").Trim();
-        if (text.Length == 0) return "";
-        int hashIdx = text.IndexOf('#');
-        string fragment = hashIdx >= 0 ? text[(hashIdx + 1)..] : text;
-        if (fragment.Contains("b=", StringComparison.Ordinal))
-        {
-            foreach (string part in fragment.Split('&', StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (part.StartsWith("b=", StringComparison.Ordinal))
-                    return Uri.UnescapeDataString(part[2..]).Trim();
-            }
-        }
-        int qIdx = text.IndexOf('?');
-        if (qIdx >= 0)
-        {
-            foreach (string part in text[(qIdx + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (part.StartsWith("b=", StringComparison.Ordinal))
-                    return Uri.UnescapeDataString(part[2..]).Trim();
-            }
-        }
-        return text;
+        return new BuildLoadout(1, [.. slots], souvenirs);
     }
 
     [GeneratedRegex(@"^[A-Za-z0-9_-]+$")]

@@ -290,10 +290,10 @@ public sealed class LiveFeedbackImprovementsTests
         Assert.True(ReportsViewModel.IsEligibleForAutoPoll(vm.Current!.Run));
         Assert.Contains("等待 OpenDota", vm.PendingStatusTitle);
         Assert.Contains("自动刷新", vm.AutoPollStatusText);
-        Assert.True(vm.ShowRecentHistoryStrip);
+        Assert.Equal("历史 2", vm.HistoryButton);
         Assert.Equal(2, vm.History.Length);
 
-        // 渲染并截图：展示等待数据更新状态卡 + 立即刷新按钮 + 常驻历史查询条。
+        // 渲染并截图：展示等待数据更新状态卡 + 刷新/历史/采集按钮（历史整合进历史面板，不再固定占用首屏）。
         var view = new ReportsView { DataContext = vm };
         var window = new Window { Width = 980, Height = 680, Background = Avalonia.Media.Brush.Parse("#080e18"), Content = view };
         vm.IsWideLayout = true;
@@ -301,7 +301,10 @@ public sealed class LiveFeedbackImprovementsTests
         {
             window.Show();
             Layout(window);
-            Assert.True(view.FindControl<Border>("RecentHistoryBar")!.IsEffectivelyVisible);
+            Assert.True(view.FindControl<Button>("HistoryButton")!.IsEffectivelyVisible);
+            Assert.Null(view.FindControl<Control>("RecentHistoryBar"));
+            Assert.True(view.FindControl<Button>("ReportCaptureButton")!.IsEffectivelyVisible);
+            Assert.False(vm.IsCaptureExpanded);
             Assert.True(view.FindControl<Border>("PendingStatusCard")!.IsEffectivelyVisible);
             Assert.True(view.FindControl<Button>("TopRefreshButton")!.IsEffectivelyVisible);
             Capture(window, "26-reports-pending-and-history.png");
@@ -324,16 +327,23 @@ public sealed class LiveFeedbackImprovementsTests
             Assert.Equal(pollsAtCompletion, handler.Count(9124305336));
             Assert.Equal(1, handler.Count(9124305399));
 
-            // 3. 通过历史切换条在两场已保存对局间重复切换浏览。
+            // 3. 通过历史面板在两场已保存对局间重复切换浏览。
+            vm.OpenHistoryCommand.Execute(null);
+            Layout(window);
+            Assert.True(vm.ShowHistory);
             var otherRow = vm.History.Single(h => h.Meta.Contains("9124305399"));
             vm.SelectHistoryCommand.Execute(otherRow);
             Layout(window);
+            Assert.True(vm.ShowDetail);
             Assert.Equal(9124305399UL, vm.Current!.Run.MatchId);
             Assert.True(vm.History.Single(h => h.Id == otherRow.Id).IsSelected);
 
+            vm.OpenHistoryCommand.Execute(null);
+            Layout(window);
             var detailedRow = vm.History.Single(h => h.Meta.Contains("9124305336"));
             vm.SelectHistoryCommand.Execute(detailedRow);
             Layout(window);
+            Assert.True(vm.ShowDetail);
             Assert.Equal(9124305336UL, vm.Current!.Run.MatchId);
             Assert.True(vm.Current.Detailed);
             Assert.True(vm.History.Single(h => h.Id == detailedRow.Id).IsSelected);

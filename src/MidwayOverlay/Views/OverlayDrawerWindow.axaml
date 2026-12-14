@@ -40,6 +40,20 @@
       </Button>
     </DataTemplate>
   </Window.Resources>
+  <Window.Styles>
+    <Style Selector="Border#HeroSelectionBar">
+      <Setter Property="Padding" Value="10,7"/>
+    </Style>
+    <Style Selector="Border#HeroSelectionBar.workspace">
+      <Setter Property="Padding" Value="10,2"/>
+    </Style>
+    <Style Selector="Border#HeroSelectionBar Button.hero-switch">
+      <Setter Property="Padding" Value="6,5"/>
+    </Style>
+    <Style Selector="Border#HeroSelectionBar.workspace Button.hero-switch">
+      <Setter Property="Padding" Value="6,1"/>
+    </Style>
+  </Window.Styles>
   <Grid>
   <LayoutTransformControl x:Name="ContentScale" IsEnabled="{Binding !Options.Updates.DialogOpen}">
   <Border x:Name="PanelShellBorder" Classes="panel-shell" Margin="4">
@@ -79,7 +93,7 @@
                 <Ellipse Width="6" Height="6" VerticalAlignment="Center"
                          Fill="{StaticResource Brush.Success}"
                          IsVisible="{Binding IsGsiSynchronized}" />
-                <TextBlock Text="{Binding GsiStatusText}" FontSize="11" Foreground="{StaticResource Brush.Ink2}" VerticalAlignment="Center" />
+                <TextBlock x:Name="GsiStatusLabel" Text="{Binding GsiStatusText}" FontSize="11" Foreground="{StaticResource Brush.Ink2}" VerticalAlignment="Center" />
                 <PathIcon Data="{StaticResource Icon.ChevronDown}" Width="8" Height="8" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
@@ -94,14 +108,14 @@
               <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                 <PathIcon IsVisible="{Binding !IsWideMode}" Data="{StaticResource Icon.WideMode}" Width="11" Height="11" VerticalAlignment="Center" />
                 <PathIcon IsVisible="{Binding IsWideMode}" Data="{StaticResource Icon.NarrowMode}" Width="11" Height="11" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding WideModeButtonLabel}" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock x:Name="ModeTitleLabel" Text="{Binding WideModeButtonLabel}" FontSize="12" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="WindowModeButton" Classes="title-btn" Classes.active="{Binding NormalWindow}"
                     Command="{Binding ToggleWindowModeCommand}" ToolTip.Tip="{Binding WindowModeTip}" AutomationProperties.Name="{Binding WindowModeTip}">
               <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                 <PathIcon Data="{StaticResource Icon.Dock}" Width="11" Height="11" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding WindowModeLabel}" FontSize="12" VerticalAlignment="Center" />
+                <TextBlock x:Name="FollowTitleLabel" Text="{Binding WindowModeLabel}" FontSize="12" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button x:Name="HudLockButton"
@@ -150,19 +164,17 @@
       </Border>
 
       <!-- 2. 当前英雄锁与实时金钱条 + 内联英雄快选抽屉 -->
-      <Border Grid.Row="1" x:Name="HeroSelectionBar"
+      <Border Grid.Row="1" x:Name="HeroSelectionBar" Classes.workspace="{Binding IsWorkspaceTab}"
               Background="{DynamicResource Brush.Paper2}"
               BorderBrush="{DynamicResource Brush.Rule}"
-              BorderThickness="0,0,0,1"
-              Padding="10,7">
+              BorderThickness="0,0,0,1">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
             <Button Grid.Column="0"
-                    Classes="quiet-btn"
+                    Classes="quiet-btn hero-switch"
                     Classes.active="{Binding IsHeroPickerOpen}"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch"
-                    Padding="6,5"
                     Command="{Binding ToggleHeroPickerCommand}">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <Border Grid.Column="0"
@@ -185,7 +197,9 @@
                       <TextBlock Text="{Binding SelectedHero.PrimaryAttr}" FontSize="11" Foreground="{StaticResource Brush.Ink2}" />
                     </Border>
                   </StackPanel>
-                  <TextBlock Text="{Binding HeroSummary}" FontSize="11.5" Foreground="{StaticResource Brush.Muted}" />
+                  <Panel x:Name="HeroSummaryLabel">
+                    <TextBlock IsVisible="{Binding !IsWorkspaceTab}" Text="{Binding HeroSummary}" FontSize="11.5" Foreground="{StaticResource Brush.Muted}" TextTrimming="CharacterEllipsis"/>
+                  </Panel>
                 </StackPanel>
                 <PathIcon Grid.Column="2"
                           Data="{StaticResource Icon.ChevronDown}"
@@ -296,7 +310,7 @@
           </Grid>
         </Border>
 
-        <!-- 窄版次级子栏（局内 4 项 / 图鉴百科统一含关卡与后台） -->
+        <!-- 局内：装备、当前英雄强化、货架。 -->
         <Border IsVisible="{Binding ShowSecondaryNarrowBar}"
                 Background="{DynamicResource Brush.Paper2}"
                 BorderBrush="{DynamicResource Brush.Rule}"
@@ -306,10 +320,8 @@
             <WrapPanel IsVisible="{Binding IsInGameGroup}">
               <Button Classes="filter-pill" Classes.active="{Binding IsShopTabPlain}" Margin="0,0,4,2" Padding="7,2"
                       Command="{Binding SwitchSectionCommand}" CommandParameter="Shop" Content="装备合成" />
-              <Button Classes="filter-pill" Classes.active="{Binding IsSouvenirsTab}" Margin="0,0,4,2" Padding="7,2"
-                      Command="{Binding SwitchSectionCommand}" CommandParameter="Souvenirs" Content="纪念品" />
-              <Button Classes="filter-pill" Classes.active="{Binding IsAugmentsTab}" Margin="0,0,4,2" Padding="7,2"
-                      Command="{Binding SwitchSectionCommand}" CommandParameter="Augments" Content="强化词条" />
+              <Button x:Name="OpenEnhancements" Classes="filter-pill" Classes.active="{Binding IsEnhancementTab}" Margin="0,0,4,2" Padding="12,2"
+                      Command="{Binding SwitchSectionCommand}" CommandParameter="Enhance" Content="强化" />
               <Button Classes="filter-pill" Classes.active="{Binding IsShopShelfOpen}" Margin="0,0,4,2" Padding="7,2"
                       Command="{Binding ToggleShopShelfPanelCommand}" Content="{Binding ShopShelfPillLabel}" />
             </WrapPanel>
@@ -348,26 +360,46 @@
             <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="3">
                 <TextBlock Text="局内工具" FontSize="11.5" FontWeight="SemiBold" Classes="muted" Margin="10,0,0,4" />
-                <Button Classes="rail-nav-btn" Classes.active="{Binding IsShopTab}"
+                <Button Classes="rail-nav-btn" Classes.active="{Binding IsShopTabPlain}"
                         Command="{Binding SwitchSectionCommand}" CommandParameter="Shop">
                   <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <PathIcon Data="{StaticResource Icon.Search}" Width="13" Height="13" VerticalAlignment="Center" />
                     <TextBlock Text="商店与合成" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button Classes="rail-nav-btn" Classes.active="{Binding IsSouvenirsTab}"
-                        Command="{Binding SwitchSectionCommand}" CommandParameter="Souvenirs">
+                <Button x:Name="EnhancementRailButton" Classes="rail-nav-btn" Classes.active="{Binding IsEnhancementTab}"
+                        Command="{Binding SwitchSectionCommand}" CommandParameter="Enhance">
                   <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <PathIcon Data="{StaticResource Icon.HexEmblem}" Width="13" Height="13" VerticalAlignment="Center" />
-                    <TextBlock Text="英雄纪念品" VerticalAlignment="Center" />
+                    <TextBlock Text="强化" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button Classes="rail-nav-btn" Classes.active="{Binding IsAugmentsTab}"
-                        Command="{Binding SwitchSectionCommand}" CommandParameter="Augments">
+                <Button Classes="rail-nav-btn" Classes.active="{Binding IsShopShelfOpen}"
+                        Command="{Binding ToggleShopShelfPanelCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <PathIcon Data="{StaticResource Icon.GoldCoin}" Width="13" Height="13" VerticalAlignment="Center" />
-                    <TextBlock Text="强化词条" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ShopShelfPillLabel}" VerticalAlignment="Center" />
                   </StackPanel>
+                </Button>
+
+                <Border Height="1" Background="{DynamicResource Brush.Rule}" Margin="6,8" />
+                <TextBlock Text="配装与复盘" FontSize="11.5" FontWeight="SemiBold" Classes="muted" Margin="10,0,0,4" />
+                <Button Classes="rail-nav-btn" Classes.active="{Binding IsBuildTab}"
+                        Command="{Binding SwitchSectionCommand}" CommandParameter="Build">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource Icon.BuildGrid}" Width="13" Height="13" VerticalAlignment="Center" />
+                    <TextBlock Text="Build 工坊" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="rail-nav-btn" Classes.active="{Binding IsReportsTab}"
+                        Command="{Binding SwitchSectionCommand}" CommandParameter="Reports">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <PathIcon Data="{StaticResource Icon.Report}" Width="13" Height="13" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="对局战报" VerticalAlignment="Center" />
+                    <Border Grid.Column="2" IsVisible="{Binding HasJournalStatusBadge}" Classes="badge-tag" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding JournalStatusBadge}" FontSize="10.5" Foreground="{DynamicResource Brush.Accent}" />
+                    </Border>
+                  </Grid>
                 </Button>
 
                 <Border Height="1" Background="{DynamicResource Brush.Rule}" Margin="6,8" />
@@ -442,26 +474,6 @@
                     <TextBlock Text="内容更新" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-
-                <Border Height="1" Background="{DynamicResource Brush.Rule}" Margin="6,8" />
-                <TextBlock Text="配装与复盘" FontSize="11.5" FontWeight="SemiBold" Classes="muted" Margin="10,0,0,4" />
-                <Button Classes="rail-nav-btn" Classes.active="{Binding IsBuildTab}"
-                        Command="{Binding SwitchSectionCommand}" CommandParameter="Build">
-                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <PathIcon Data="{StaticResource Icon.BuildGrid}" Width="13" Height="13" VerticalAlignment="Center" />
-                    <TextBlock Text="Build 方案" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-                <Button Classes="rail-nav-btn" Classes.active="{Binding IsReportsTab}"
-                        Command="{Binding SwitchSectionCommand}" CommandParameter="Reports">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <PathIcon Data="{StaticResource Icon.Report}" Width="13" Height="13" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="对局战报" VerticalAlignment="Center" />
-                    <Border Grid.Column="2" IsVisible="{Binding HasJournalStatusBadge}" Classes="badge-tag" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding JournalStatusBadge}" FontSize="10.5" Foreground="{DynamicResource Brush.Accent}" />
-                    </Border>
-                  </Grid>
-                </Button>
               </StackPanel>
             </ScrollViewer>
 
@@ -479,8 +491,8 @@
           </Grid>
         </Border>
 
-        <Grid Grid.Column="1" RowDefinitions="Auto,*">
-          <!-- 宽版局内工具页头快捷横切条（装备合成 / 纪念品 / 强化词条 / 本轮货架） -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
+          <!-- 宽版商店保留当前货架操作。 -->
           <Border Grid.Row="0" IsVisible="{Binding ShowWideInGameTopBar}"
                   Background="{DynamicResource Brush.Paper2}"
                   BorderBrush="{DynamicResource Brush.Rule}"
@@ -490,10 +502,8 @@
               <WrapPanel Grid.Column="0" Orientation="Horizontal">
                 <Button Classes="filter-pill" Classes.active="{Binding IsShopTabPlain}" Margin="0,0,5,0" Padding="8,3"
                         Command="{Binding SwitchSectionCommand}" CommandParameter="Shop" Content="装备合成" />
-                <Button Classes="filter-pill" Classes.active="{Binding IsSouvenirsTab}" Margin="0,0,5,0" Padding="8,3"
-                        Command="{Binding SwitchSectionCommand}" CommandParameter="Souvenirs" Content="英雄纪念品" />
-                <Button Classes="filter-pill" Classes.active="{Binding IsAugmentsTab}" Margin="0,0,5,0" Padding="8,3"
-                        Command="{Binding SwitchSectionCommand}" CommandParameter="Augments" Content="强化词条" />
+                <Button Classes="filter-pill" Classes.active="{Binding IsEnhancementTab}" Margin="0,0,5,0" Padding="8,3"
+                        Command="{Binding SwitchSectionCommand}" CommandParameter="Enhance" Content="强化" />
                 <Button Classes="filter-pill" Classes.active="{Binding IsShopShelfOpen}" Margin="0,0,5,0" Padding="8,3"
                         Command="{Binding ToggleShopShelfPanelCommand}" Content="{Binding ShopShelfPillLabel}" />
               </WrapPanel>
@@ -502,14 +512,34 @@
             </Grid>
           </Border>
 
-        <Grid Grid.Row="1">
+        <ScrollViewer Grid.Row="1" x:Name="HeroSectionScroll" IsVisible="{Binding IsEnhancementTab}" Margin="8,5,4,0"
+                      VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
+        <StackPanel Orientation="Horizontal">
+          <Button Classes="filter-pill" Classes.active="{Binding Codex.IsOverviewActive}" x:Name="HeroOverviewButton"
+                  Content="属性" Padding="7,3" Margin="0,0,4,3" Command="{Binding SwitchSectionCommand}" CommandParameter="Hero:Overview"/>
+          <Button Classes="filter-pill" Classes.active="{Binding Codex.IsAbilitiesActive}" x:Name="HeroAbilitiesButton"
+                  Content="基础技能" Padding="7,3" Margin="0,0,4,3" Command="{Binding SwitchSectionCommand}" CommandParameter="Hero:Abilities"/>
+          <Button Classes="filter-pill" Classes.active="{Binding Codex.IsAugmentsActive}" x:Name="HeroAugmentsButton"
+                  Content="技能强化" Padding="7,3" Margin="0,0,4,3" Command="{Binding SwitchSectionCommand}" CommandParameter="Hero:Augments"/>
+          <Button Classes="filter-pill" Classes.active="{Binding IsSouvenirsTab}" x:Name="HeroSouvenirButton"
+                  Content="纪念品" Padding="7,3" Margin="0,0,4,3" Command="{Binding SwitchSectionCommand}" CommandParameter="Souvenirs"/>
+          <Button Classes="filter-pill" Classes.active="{Binding Codex.IsPoolsActive}" x:Name="HeroPoolsButton"
+                  Content="物品池" Padding="7,3" Margin="0,0,4,3" Command="{Binding SwitchSectionCommand}" CommandParameter="Hero:Pools"/>
+          <Button Classes="filter-pill" Classes.active="{Binding IsAugmentsTab}" x:Name="AllAugmentsButton"
+                  Content="词条库" Padding="7,3" Margin="0,0,0,3" Command="{Binding SwitchSectionCommand}" CommandParameter="Augments"/>
+        </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2">
         <Panel x:Name="SouvenirsPane" IsVisible="{Binding IsSouvenirsTab}"><views:SouvenirsView x:Name="SouvenirsViewControl" DataContext="{Binding Souvenirs}" /></Panel>
         <Panel x:Name="AugmentsPane" IsVisible="{Binding IsAugmentsTab}"><views:AugmentsView x:Name="AugmentsViewControl" DataContext="{Binding Augments}" /></Panel>
         <Panel x:Name="EncountersPane" IsVisible="{Binding IsEncounterGroup}"><views:EncountersView DataContext="{Binding Encounters}" /></Panel>
-        <Panel x:Name="CodexPane" IsVisible="{Binding IsCodexTab}"><views:CodexBrowserView DataContext="{Binding Codex}" /></Panel>
+        <Panel x:Name="CodexPane" IsVisible="{Binding ShowCodexContent}"><views:CodexBrowserView DataContext="{Binding Codex}" /></Panel>
         <Panel x:Name="BuildPane" IsVisible="{Binding IsBuildTab}"><views:BuildWorkspaceView DataContext="{Binding Builds}" /></Panel>
-        <Grid x:Name="ReportsPane" IsVisible="{Binding IsReportsTab}" RowDefinitions="Auto,Auto,*">
-          <WrapPanel Margin="12,2,8,0">
+        <Grid x:Name="ReportsPane" IsVisible="{Binding IsReportsTab}" RowDefinitions="Auto,*">
+          <ScrollViewer x:Name="ReportCapturePanel" MaxHeight="144" IsVisible="{Binding Reports.IsCaptureExpanded}" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="12,2,12,5">
+          <WrapPanel>
           <CheckBox x:Name="ReportsPostGameCapture" FontSize="13" Margin="0,0,12,0" Content="自动采集赛后"
                     IsChecked="{Binding AutoCollectPostGame, Mode=OneWay}" Command="{Binding TogglePostGameCommand}"
                     ToolTip.Tip="导入 Steam 缓存中已有和新打开的迷乱奇境详报，不下载录像。"/>
@@ -519,14 +549,26 @@
                     ToolTip.Tip="{Binding AutoLookupTooltip}"
                     IsChecked="{Binding AutoLookupReports, Mode=TwoWay}"/>
           <CheckBox x:Name="ReportsReplayCapture" FontSize="13" Content="录像采集(beta)"
+                    Margin="0,0,12,0"
                     IsChecked="{Binding ReplayVerificationEnabled, Mode=OneWay}" Command="{Binding ToggleReplayCaptureCommand}"
                     ToolTip.Tip="播放已下载的录像时自动采集结算，不影响实战记录。"/>
+          <CheckBox x:Name="ReportsAutoCaptureSwitch" FontSize="13" Content="自动采集游戏缓存结果(beta)"
+                    IsEnabled="{Binding Reports.CanChangeCapture}" IsChecked="{Binding Reports.AutoCaptureGameCache, Mode=TwoWay}"
+                    ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding Reports.AutoCaptureTooltip}"/>
           </WrapPanel>
-          <StackPanel Grid.Row="1" Margin="12,0">
             <TextBlock IsVisible="{Binding AutoCollectPostGame}" Text="{Binding PostGameStatus}" Classes="muted" TextWrapping="Wrap" FontSize="12"/>
             <TextBlock IsVisible="{Binding ReplayVerificationEnabled}" Text="{Binding Options.ReplayStatus}" Classes="muted" TextWrapping="Wrap" FontSize="12"/>
+            <TextBlock IsVisible="{Binding Reports.ShowGsiUnavailableHint}" Text="{Binding Reports.GsiUnavailableReason}"
+                       Foreground="{DynamicResource Brush.Accent}" FontSize="12" TextWrapping="Wrap"/>
+            <TextBlock IsVisible="{Binding Reports.CaptureActive}" Text="{Binding Reports.CaptureStatusText}" TextWrapping="Wrap" FontSize="12.5"/>
+            <WrapPanel IsVisible="{Binding Reports.CaptureActive}">
+              <Button Classes="quiet-btn" Content="打开采集目录" Command="{Binding Reports.OpenCaptureFolderCommand}" Margin="0,0,5,0"/>
+              <Button Classes="quiet-btn" Content="重试已停止的任务" IsEnabled="{Binding Reports.IsGsiLaunchAvailable}"
+                      ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding Reports.AutoCaptureTooltip}" Command="{Binding Reports.RetryCaptureCommand}"/>
+            </WrapPanel>
           </StackPanel>
-          <views:ReportsView Grid.Row="2" DataContext="{Binding Reports}"/>
+          </ScrollViewer>
+          <views:ReportsView Grid.Row="1" DataContext="{Binding Reports}"/>
         </Grid>
         <Panel IsVisible="{Binding IsOptionsTab}">
           <views:OverlayOptionsView x:Name="OptionsPane" DataContext="{Binding Options}" />
@@ -1047,15 +1089,17 @@
             </StackPanel>
           </Button>
         </StackPanel>
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsWorkspaceTab}">
           <WrapPanel Grid.Column="0">
             <TextBlock IsVisible="{Binding !Options.IsRecording}" Text="{Binding DrawerShortcutHint}" Classes="mono" FontSize="11" Margin="0,0,8,0" Foreground="{StaticResource Brush.Muted}" />
             <TextBlock IsVisible="{Binding !Options.IsRecording}" Text="{Binding HudShortcutHint}" Classes="mono" FontSize="11" Margin="0,0,8,0" Foreground="{StaticResource Brush.Muted}" />
             <TextBlock IsVisible="{Binding !Options.IsRecording}" Text="{Binding WideShortcutHint}" Classes="mono" FontSize="11" Margin="0,0,8,0" Foreground="{StaticResource Brush.Muted}" />
-            <TextBlock IsVisible="{Binding ShowSearchShortcut}" Text="/ 搜索" Classes="mono" FontSize="11" Margin="0,0,6,0" Foreground="{StaticResource Brush.Muted}" />
+            <TextBlock IsVisible="{Binding ShowSearchShortcut}" Text="{Binding SearchShortcutHint}" Classes="mono" FontSize="11" Margin="0,0,6,0" Foreground="{StaticResource Brush.Muted}" />
             <TextBlock IsVisible="{Binding IsOptionsTab}" Text="{Binding Options.EscapeHint}" Classes="mono" FontSize="11" Margin="0,0,6,0" Foreground="{StaticResource Brush.Muted}" />
           </WrapPanel>
-          <TextBlock Grid.Column="1" IsVisible="{Binding !IsOptionsTab}" Text="{Binding DataScopeBadge}" FontSize="11" Foreground="{StaticResource Brush.Muted}" />
+          <Panel x:Name="FooterVersion" Grid.Column="1">
+            <TextBlock IsVisible="{Binding !IsOptionsTab}" Text="{Binding DataScopeBadge}" FontSize="11" Foreground="{StaticResource Brush.Muted}" />
+          </Panel>
         </Grid>
         </StackPanel>
       </Border>

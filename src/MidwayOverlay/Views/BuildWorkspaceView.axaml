@@ -158,7 +158,8 @@
                 <TextBlock Classes="muted" FontSize="12.5" Text="方案名称"/>
                 <TextBlock Grid.Column="1" Classes="muted" FontSize="12.5" Text="适用英雄"/>
                 <TextBox Grid.Row="1" x:Name="BuildName" MaxLength="64" Watermark="例如：剧毒 · 毒蛇挂坠" AutomationProperties.Name="方案名称" Text="{Binding DraftName,Mode=TwoWay}"/>
-                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="BuildHero" AutomationProperties.Name="适用英雄" ItemsSource="{Binding Heroes}" SelectedItem="{Binding DraftHero,Mode=TwoWay}"/>
+                <Button Grid.Row="1" Grid.Column="1" x:Name="BuildHero" Classes="quiet-btn" AutomationProperties.Name="适用英雄" HorizontalAlignment="Stretch"
+                        Content="{Binding DraftHero.Name}" Command="{Binding PickCommand}" CommandParameter="hero"/>
               </Grid>
             </Border>
 
@@ -167,9 +168,12 @@
               <Button Grid.Column="1" x:Name="AddBuildGoal" Classes="quiet-btn active" Content="+ 添加目标" Command="{Binding AddGoalCommand}"/>
             </Grid>
 
-            <Border IsVisible="{Binding EmptyDraft}" Classes="dt-box" Padding="12">
-              <TextBlock Classes="muted body" Text="先选一个成装、纪念品、强化或魔晶 / 神杖目标。"/>
-            </Border>
+            <WrapPanel>
+              <Button Classes="quiet-btn" Margin="0,0,4,3" Content="+ 装备" Command="{Binding QuickAddGoalCommand}" CommandParameter="装备"/>
+              <Button Classes="quiet-btn" Margin="0,0,4,3" Content="+ 纪念品" Command="{Binding QuickAddGoalCommand}" CommandParameter="纪念品"/>
+              <Button Classes="quiet-btn" Margin="0,0,4,3" Content="+ 强化" Command="{Binding QuickAddGoalCommand}" CommandParameter="强化"/>
+              <Button Classes="quiet-btn" Content="+ 升级" Command="{Binding QuickAddGoalCommand}" CommandParameter="魔晶 / A 杖"/>
+            </WrapPanel>
 
             <ItemsControl ItemsSource="{Binding DraftRows}">
               <ItemsControl.ItemTemplate>
@@ -216,8 +220,13 @@
           <StackPanel Spacing="8" MaxWidth="640">
             <Border Classes="dota-tooltip" Padding="10">
               <StackPanel Spacing="8">
-                <TextBlock Classes="muted body" Text="目标类型"/>
-                <ComboBox x:Name="BuildGoalKind" AutomationProperties.Name="目标类型" ItemsSource="{Binding GoalKinds}" SelectedItem="{Binding GoalKindLabel,Mode=TwoWay}"/>
+                <TextBlock Classes="muted body"><Run Text="目标类型："/><Run Text="{Binding GoalKindLabel}"/></TextBlock>
+                <WrapPanel>
+                  <Button Classes="quiet-btn" Margin="0,0,4,3" Content="装备" Command="{Binding ChangeGoalKindCommand}" CommandParameter="装备"/>
+                  <Button Classes="quiet-btn" Margin="0,0,4,3" Content="纪念品" Command="{Binding ChangeGoalKindCommand}" CommandParameter="纪念品"/>
+                  <Button Classes="quiet-btn" Margin="0,0,4,3" Content="强化" Command="{Binding ChangeGoalKindCommand}" CommandParameter="强化"/>
+                  <Button Classes="quiet-btn" Content="升级" Command="{Binding ChangeGoalKindCommand}" CommandParameter="魔晶 / A 杖"/>
+                </WrapPanel>
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="subhead" Text="目标与替代项" VerticalAlignment="Center"/>
                   <Button Grid.Column="1" x:Name="PickBuildTarget" Classes="quiet-btn active" Content="+ 选择" Command="{Binding PickCommand}" CommandParameter="goal"/>

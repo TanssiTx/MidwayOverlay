@@ -68,8 +68,13 @@ public sealed class WorkspaceFlowTests
             Assert.True(vm.IsReportsTab);
             Assert.False(vm.ShowSearchShortcut);
             vm.RefreshGsiReadiness(GsiConfigState.Installed, true);
+            var capture = drawer.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReportCaptureButton");
+            Assert.False(drawer.FindControl<ScrollViewer>("ReportCapturePanel")!.IsEffectivelyVisible);
+            Click(capture);
+            Assert.True(drawer.FindControl<CheckBox>("ReportsAutoCaptureSwitch")!.IsEffectivelyVisible);
             Click(drawer.FindControl<CheckBox>("AutoLookupToggle")!);
             Assert.True(prefs.Load().AutoLookupReports);
+            Click(capture);
             vm.Reports.MatchNumber="9124305336";
             await vm.Reports.QueryCommand.ExecuteAsync(null); Layout();
             Assert.Equal(1,httpSource.Queries);

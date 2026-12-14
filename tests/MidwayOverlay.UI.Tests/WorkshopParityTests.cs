@@ -128,22 +128,48 @@ public sealed class WorkshopParityTests
             w.MouseDown(point,MouseButton.Left); w.MouseMove(point + new Vector(35,0)); w.MouseUp(point + new Vector(35,0),MouseButton.Left);
             Layout(); Assert.True(scroll.Offset.X > 0);
             Capture("compact-shop.png");
-            Click(Named("OpenBuildTabButton")); Click(Named("OpenBuildWorkshop"));
+            Click(Named("OpenBuildTabButton"));
             var ws = vm.Builds.Workshop;
-            Assert.True(vm.Builds.IsWorkshop); Assert.Equal("森海飞霞",ws.SelectedHero.Name);
+            Assert.True(vm.Builds.IsWorkshop); Assert.True(ws.ShowHeroPicker);
+            Capture("compact-heroes.png");
+            Click(w.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible &&
+                b.Command == ws.ChooseHeroCommand && b.CommandParameter is WorkshopHeroOption { Name: "祈求者" }));
+            Assert.Equal("祈求者",ws.SelectedHero.Name);
+            Assert.All(ws.CurrentLoadout.Slots, slot => Assert.Null(slot));
+            Assert.Equal("祈求者", vm.SelectedHero?.Name);
             Capture("compact-workshop.png");
             var tile = w.GetVisualDescendants().OfType<Button>().Single(b=>b.IsEffectivelyVisible && b.Command==ws.SelectSlotCommand && Equals(b.CommandParameter,5));
             Click(tile); Assert.True(ws.IsCompactLibrary && ws.IsEquipLibrary);
+            Capture("compact-equipment.png");
             var pick = w.GetVisualDescendants().OfType<Button>().First(b=>b.IsEffectivelyVisible && b.Command==ws.EquipItemCommand);
             var key = (string)pick.CommandParameter!;
             Click(pick); Assert.Equal(key,ws.CurrentLoadout.Slots[5]?.ItemKey);
             Assert.True(ws.IsCompactSockets);
+            Click(w.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Command == ws.TargetSocketCommand));
+            Assert.True(ws.IsCompactLibrary && ws.IsAffixLibrary);
+            Capture("compact-affixes.png");
+            Click(w.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Command == ws.SocketAffixCommand));
+            Assert.NotNull(ws.CurrentLoadout.Slots[5]!.Sockets[0]);
+            Click(w.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible &&
+                b.Command == ws.SetLibraryModeCommand && Equals(b.CommandParameter, "souvenir")));
+            Click(w.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible && b.Command == ws.ToggleSouvenirCommand));
+            Assert.Single(ws.SelectedSouvenirs);
+            var flex = w.GetVisualDescendants().OfType<Button>().Single(b => b.Command == ws.SetSouvenirTabCommand && Equals(b.CommandParameter, "flex"));
+            Click(flex);
+            Assert.True(ws.ShowFlex);
+            Click(w.GetVisualDescendants().OfType<Button>().Single(b => b.Command == ws.SetSouvenirTabCommand && Equals(b.CommandParameter, "core")));
+            Assert.False(ws.ShowFlex);
+            Capture("compact-souvenirs.png");
             ws.PlanName = "六格配装"; ws.SaveWorkshopPlan();
             Assert.Single(vm.Builds.Plans);
-            vm.ToggleWideModeCommand.Execute(null); w.Width=1180; w.Height=800; Layout();
+            vm.ToggleWideModeCommand.Execute(null); w.Width=1100; w.Height=800; Layout();
             Assert.True(ws.IsWideLayout);
             Assert.True(ws.ShowLibrarySection && ws.ShowSocketsSection);
             Capture("wide-workshop.png");
+            ws.SetLibraryModeCommand.Execute("equip"); Capture("wide-equipment.png");
+            ws.ShowLinkedAffixesCommand.Execute(null); Capture("wide-linked.png");
+            ws.PreviewTreeCommand.Execute("full"); ws.ShowDetails = true;
+            Capture("wide-totals.png");
             Click(Named("WorkshopShareButton"));
             Assert.True(ws.IsShareOpen); Assert.NotNull(ws.SharePreviewBitmap);
             Directory.CreateDirectory(Evidence);
@@ -218,7 +244,10 @@ public sealed class WorkshopParityTests
             store.Save(BuildLibraryStore.Empty with {Plans=[original],Reference=original});
             using(var vm=new BuildWorkspaceViewModel(pack,catalog,dir))
             {
-                vm.OpenPlanInWorkshopCommand.Execute(Assert.Single(vm.Plans));vm.Workshop.SaveWorkshopPlan();
+                vm.OpenPlanInWorkshopCommand.Execute(Assert.Single(vm.Plans));
+                Assert.True(vm.Workshop.ShowHeroPicker);
+                vm.Workshop.ChooseHero(vm.Workshop.WorkshopHeroes.Single(h => h.Name == "剧毒术士"));
+                vm.Workshop.SaveWorkshopPlan();
                 Assert.Equal(2,vm.Plans.Count);
             }
             using var reopened=new BuildWorkspaceViewModel(pack,catalog,dir);
