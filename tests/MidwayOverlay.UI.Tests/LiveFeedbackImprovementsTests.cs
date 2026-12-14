@@ -249,7 +249,7 @@ public sealed class LiveFeedbackImprovementsTests
     }
 
     [AvaloniaFact]
-    public async Task ReportsAutoPollsOnlyConfirmedValidMidwayMatchesAndShowsBrowsableHistoryStrip()
+    public async Task ReportsAutoPollsOnlyConfirmedValidMidwayMatchesAndShowsBrowsableHistory()
     {
         var asm = typeof(LiveFeedbackImprovementsTests).Assembly;
         string detailedJson;
@@ -300,6 +300,8 @@ public sealed class LiveFeedbackImprovementsTests
         try
         {
             window.Show();
+            // 等到真实轮询请求已发出，再检查等待状态。窗口渲染速度不应决定详情何时返回。
+            await handler.DetailRequested.WaitAsync(TimeSpan.FromSeconds(5));
             Layout(window);
             Assert.True(view.FindControl<Button>("HistoryButton")!.IsEffectivelyVisible);
             Assert.Null(view.FindControl<Control>("RecentHistoryBar"));
@@ -310,6 +312,7 @@ public sealed class LiveFeedbackImprovementsTests
             Capture(window, "26-reports-pending-and-history.png");
 
             // 等待自动轮询拉取到 Detailed 完整详情。
+            handler.ReturnDetail();
             var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(4);
             while (vm.NeedsDetail && DateTimeOffset.UtcNow < deadline)
             {
@@ -358,6 +361,10 @@ public sealed class LiveFeedbackImprovementsTests
     {
         private readonly Dictionary<ulong, int> _counts = [];
         private readonly object _gate = new();
+        private readonly TaskCompletionSource _requested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _respond = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task DetailRequested => _requested.Task;
+        public void ReturnDetail() => _respond.TrySetResult();
 
         public int Count(ulong matchId)
         {
@@ -402,10 +409,17 @@ public sealed class LiveFeedbackImprovementsTests
                 });
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return WaitForDetailAsync(ct);
+        }
+
+        private async Task<HttpResponseMessage> WaitForDetailAsync(CancellationToken ct)
+        {
+            _requested.TrySetResult();
+            await _respond.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(detailedJson, Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 }
