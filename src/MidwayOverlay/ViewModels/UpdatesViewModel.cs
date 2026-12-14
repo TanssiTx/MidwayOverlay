@@ -18,7 +18,7 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     private bool opened;
     private readonly CancellationTokenSource lifetime = new();
     public string CurrentTag => identity.Tag;
-    public bool Published => ReleaseOffer.Number(CurrentTag) is not null;
+    public bool Published => identity.CanUpdate;
     [ObservableProperty] private bool autoCheck;
     [ObservableProperty] private bool busy;
     [ObservableProperty] private bool dialogOpen;
@@ -28,7 +28,7 @@ public sealed partial class UpdatesViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string notes = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DialogStatus))] private string status = "";
     public string DialogStatus => offer is not null && Status == $"有新版本 {offer.Tag}"
-        ? (Published ? $"当前版本：{CurrentTag}" : "当前构建不支持自动安装，可从发行页下载正式版。") : Status;
+        ? (Published ? $"当前版本：{CurrentTag}" : $"当前版本：{CurrentTag}。请使用单文件正式版进行自动更新。") : Status;
     internal void Connect(IReleaseSource releases, string directory, Action shutdown, ReleaseIdentity? installed = null)
     {
         identity = installed ?? ReleaseIdentity.Current;

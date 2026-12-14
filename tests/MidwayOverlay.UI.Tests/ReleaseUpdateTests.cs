@@ -42,10 +42,55 @@ public class ReleaseUpdateTests
     public void RejectsInvalidTag(string tag) => Assert.Null(ReleaseOffer.Number(tag));
 
     [Fact]
+    public void OnlyDebugHasDeveloperIdentity()
+    {
+        var current = ReleaseIdentity.Current;
+        using var stream = typeof(ReleaseIdentity).Assembly.GetManifestResourceStream("Release:Notes");
+#if DEBUG
+        Assert.Equal("开发版", current.Tag);
+        Assert.Null(stream);
+#else
+        Assert.NotNull(stream);
+        var embedded = ReleaseIdentity.ReadMetadata(stream);
+        Assert.Equal(current.Tag, embedded.Tag);
+        Assert.Equal(current.Notes, embedded.Notes);
+        Assert.Equal(typeof(ReleaseIdentity).Assembly.GetName().Version, ReleaseOffer.Number(current.Tag));
+#endif
+        // 单元测试引用普通 build 的 DLL，不可直接移动 apphost 替换安装目录。
+        Assert.False(current.CanUpdate);
+    }
+
+    [Theory]
+    [InlineData("")] [InlineData("v2026.12.14.1\n \t\n")]
+    [InlineData("v2026.02.29.0\n修正版本检查。")] [InlineData("正式版\n没有日期。")]
+    public void MissingOrInvalidNotesAreNotARelease(string text)
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        Assert.Throws<InvalidDataException>(() => ReleaseIdentity.ReadMetadata(stream));
+    }
+
+    [Fact]
+    public void PortableMetadataEnablesUpdatesAndKeepsTheCompleteBody()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes($"{Tag}\r\n第一条。\r\n\r\n第二条。\r\n"));
+        var release = ReleaseIdentity.ReadMetadata(stream);
+        Assert.Equal(Tag, release.Tag);
+        Assert.Equal("第一条。\n\n第二条。\n", release.Notes);
+        Assert.True(release.CanUpdate);
+        using var oversized = new MemoryStream(Encoding.UTF8.GetBytes(Tag + "\n" + new string('文', 24001)));
+        Assert.Throws<InvalidDataException>(() => ReleaseIdentity.ReadMetadata(oversized));
+    }
+
+    [Fact]
     public async Task ChecksNumericVersionsAndRejectsIncompleteMetadata()
     {
         string valid = Feed(new string('0',64),9);
-        using var http = Client(r => { Assert.Equal("api.github.com",r.RequestUri!.Host); Assert.Null(r.Headers.Authorization); return Json(valid); });
+        using var http = Client(r =>
+        {
+            Assert.Equal("https://api.github.com/repos/TanssiTx/MidwayOverlay/releases/latest", r.RequestUri!.AbsoluteUri);
+            Assert.Null(r.Headers.Authorization);
+            return Json(valid);
+        });
         var source = new GithubUpdates(http);
         Assert.Equal(Tag,(await source.CheckAsync(Old,default)).Offer!.Tag);
         Assert.Null((await source.CheckAsync(Tag,default)).Offer);
@@ -71,9 +116,14 @@ public class ReleaseUpdateTests
         try
         {
             var zip = Package(unexpected);
-            using var http = Client(r => r.RequestUri!.Host == "api.github.com" ? Json(Feed(
-                corrupt ? new string('0',64) : Convert.ToHexString(SHA256.HashData(zip)),zip.Length)) :
-                new HttpResponseMessage(HttpStatusCode.OK){Content=new ByteArrayContent(zip)});
+            using var http = Client(r =>
+            {
+                if (r.RequestUri!.Host == "api.github.com")
+                    return Json(Feed(corrupt ? new string('0',64) : Convert.ToHexString(SHA256.HashData(zip)),zip.Length));
+                Assert.Equal($"https://github.com/TanssiTx/MidwayOverlay/releases/download/{Tag}/MidwayOverlay-{Tag}-win-x64.zip",
+                    r.RequestUri.AbsoluteUri);
+                return new HttpResponseMessage(HttpStatusCode.OK){Content=new ByteArrayContent(zip)};
+            });
             var service = new GithubUpdates(http);
             var offer = (await service.CheckAsync(Old,default)).Offer!;
             var stage = PortableUpdate.NewStage(root);
@@ -166,7 +216,7 @@ public class ReleaseUpdateTests
             Click("检查更新");
             if (updates.CheckCommand.ExecutionTask is { } checking) await checking;
             Assert.True(updates.DialogOpen && updates.ShowingOffer);
-            Assert.Contains(drawer.GetVisualDescendants().OfType<Button>(),b=>Equals(b.Content,"下载并重启") && b.IsEffectivelyVisible);
+            Assert.Contains(drawer.GetVisualDescendants().OfType<Button>(),b=>Equals(b.Content,"下载并重启") && b.IsEffectivelyVisible && b.IsEffectivelyEnabled);
             Render(wide ? "notes-wide.png" : "notes-compact.png");
             Click("稍后"); updates.ToggleAutoCommand.Execute(null);
             using var again = new UpdatesViewModel();

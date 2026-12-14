@@ -12,7 +12,7 @@
 | [ANGLE](https://chromium.googlesource.com/angle/angle) | BSD-3-Clause | Avalonia Windows 图形后端组件 |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet)（`8.4.2`） | MIT | 源生成 MVVM 命令与属性通知 |
 | [SharpCompress](https://github.com/adamhathcock/sharpcompress)（`0.49.1`） | MIT | `.meta.bz2` / `.meta.zst` 解压支持 |
-| [Snappier](https://github.com/brantburnett/Snappier)（`1.3.3`） | MIT | Dota 2 `.dem` 录像流 Snappy 解压 |
+| [Snappier](https://github.com/brantburnett/Snappier)（`1.3.3`） | [BSD-3-Clause](third-party/notices/Snappier-LICENSE.txt) | Dota 2 `.dem` 录像流 Snappy 解压 |
 | [Inter Font](https://rsms.me/inter/) | SIL OFL-1.1 | 界面字体（随 `Avalonia.Fonts.Inter` 引入） |
 
 ## 独立 Steam GC 辅助进程（`src/MidwayOverlay.Gc`）

@@ -5802,6 +5802,9 @@ body.is-builder-view .builder-workarea {
 .overlay-manual .manual-platform { font: 500 var(--text-sm) var(--font-outlier); color: var(--color-accent); margin: 0 0 var(--space-xs); }
 .overlay-manual section { margin: var(--space-lg) 0; padding-top: var(--space-lg); border-top: 1px solid var(--color-rule); }
 .overlay-manual .manual-start { padding: var(--space-md) var(--space-lg); border: 0; border-inline-start: 3px solid var(--color-accent); background: var(--color-paper-2); }
+.overlay-manual .manual-downloads { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); align-items: center; margin: var(--space-md) 0 0; }
+.manual-downloads a { text-underline-offset: 3px; white-space: nowrap; }
+.manual-downloads a:first-child { background: var(--color-accent); color: var(--color-paper); border-radius: var(--radius-part); padding: var(--space-2xs) var(--space-sm); font-weight: 600; text-decoration: none; }
 .overlay-manual ol { list-style: decimal; padding-inline-start: 1.5em; margin: 0; }
 .overlay-manual li + li { margin-top: var(--space-2xs); }
 .overlay-manual li::marker, .overlay-manual small { color: var(--color-accent); }

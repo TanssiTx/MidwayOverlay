@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>MidwayOverlay</AssemblyName>
     <RootNamespace>MidwayOverlay</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version Condition="'$(Configuration)' == 'Debug'">0.3.0</Version>
     <Authors>MidwayOverlay</Authors>
     <Description>Dota 2 迷乱奇境零注入悬浮速查工具箱（.NET 11 + Avalonia NativeAOT）</Description>
     <!-- Steam Build 27273056。游戏资料归 Valve 所有，与 MIT 源码分开提供。 -->
@@ -19,6 +19,17 @@
     <GuideBundleDir Condition="'$(GuideBundleDir)' == '' and Exists('Data/MidwayFullPack.json.gz')">$(MSBuildProjectDirectory)/Data</GuideBundleDir>
     <GuideBundleFile Condition="'$(GuideBundleDir)' != ''">$(GuideBundleDir)/MidwayFullPack.json.gz</GuideBundleFile>
     <GuideBundleFile Condition="'$(GuideBundleFile)' == ''">$(BaseIntermediateOutputPath)guide/guide-bundle.$(GuideRevision).json.gz</GuideBundleFile>
+  </PropertyGroup>
+
+  <!-- 版本号、Windows 文件版本和程序内日志共用一个输入。普通 dotnet publish 也使用单文件发布配置。 -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PublishProfile Condition="'$(_IsPublishing)' == 'true' and '$(PublishProfile)' == ''">win-x64-aot</PublishProfile>
+    <ReleaseMetadataFile Condition="'$(ReleaseMetadataFile)' == ''">$(MSBuildProjectDirectory)/ReleaseNotes.md</ReleaseMetadataFile>
+    <_ReleaseTag Condition="Exists('$(ReleaseMetadataFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ReleaseMetadataFile)')), '\Av(?!0000)[0-9]{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])\.(0|[1-9][0-9]{0,4})(?=\r?\n)').Value)</_ReleaseTag>
+    <Version Condition="'$(_ReleaseTag)' != ''">$(_ReleaseTag.Substring(1))</Version>
+    <FileVersion>$(Version)</FileVersion>
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -35,13 +46,29 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Condition="'$(Configuration)' == 'Release' and '$(ReleaseMetadataFile)' != ''" Include="$(ReleaseMetadataFile)" LogicalName="Release:Notes" />
+    <EmbeddedResource Condition="'$(Configuration)' == 'Release'" Include="$(ReleaseMetadataFile)" LogicalName="Release:Notes" />
     <EmbeddedResource Include="$(GuideBundleFile)" LogicalName="Data:MidwayFullPack.json.gz" />
     <EmbeddedResource Include="$(BaseIntermediateOutputPath)gc-$(Configuration)/MidwayOverlay.Gc.exe" LogicalName="Tool:SteamGc" />
     <AvaloniaResource Include="Data\Overlay.ico" />
     <InternalsVisibleTo Include="MidwayOverlay.UI.Tests" />
     <InternalsVisibleTo Include="MidwayOverlay.Win32Smoke" />
   </ItemGroup>
+
+  <Target Name="ValidateReleaseMetadata" BeforeTargets="PrepareForBuild;PrepareForPublish" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="!Exists('$(ReleaseMetadataFile)')" Text="缺少正式版版本日志：$(ReleaseMetadataFile)" />
+    <Error Condition="'$(_ReleaseTag)' == ''" Text="版本日志首行须为 vYYYY.MM.DD.N，下一行开始填写更新日志。" />
+    <Error Condition="$(_ReleaseTag.Substring(9,2)) &gt; $([System.DateTime]::DaysInMonth($(_ReleaseTag.Substring(1,4)), $(_ReleaseTag.Substring(6,2)))) or $(_ReleaseTag.Substring(12)) &gt; 65534"
+           Text="发行日期无效或当天序号超过 65534：$(_ReleaseTag)" />
+    <Error Condition="'v$(Version)' != '$(_ReleaseTag)' or '$(FileVersion)' != '$(Version)' or '$(InformationalVersion)' != '$(Version)'"
+           Text="指定的程序版本与版本日志 $(_ReleaseTag) 不一致，请以日志首行为准。" />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('$(ReleaseMetadataFile)').Replace('%0D%0A', '%0A')), '\A[^\n]*\n(?=[\s\S]{1,24000}\z)\s*\S'))"
+           Text="正式版更新日志正文不能为空，且不能超过 24000 字。" />
+  </Target>
+
+  <Target Name="RequirePortableRelease" BeforeTargets="PrepareForPublish" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="'$(PublishAot)' != 'true' or '$(RuntimeIdentifier)' != 'win-x64' or '$(SelfContained)' != 'true' or '$(AssemblyName)' != 'MidwayOverlay'"
+           Text="自动更新需要 Windows x64 NativeAOT 单文件 MidwayOverlay.exe。请使用 win-x64-aot 发布配置。" />
+  </Target>
 
   <Target Name="ResolveGuideBundle" BeforeTargets="PrepareResourceNames">
     <Error Condition="'$(Configuration)' != 'Release' and ('$(PublishAot)' == 'true' or '$(ReleaseMetadataFile)' != '')"
@@ -67,6 +94,9 @@
           AfterTargets="ResolvePackageAssets"
           BeforeTargets="BeforeCompile"
           Condition="'$(PublishAot)' == 'true'">
+    <PropertyGroup>
+      <DefineConstants>$(DefineConstants);MIDWAY_PUBLISH</DefineConstants>
+    </PropertyGroup>
     <ItemGroup>
       <_CandidateNativeDlls Include="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.dll'" />
       <_CandidateNativeDlls Include="@(RuntimeTargetsCopyLocalItems)"
@@ -89,5 +119,6 @@
       <_LoosePublishFiles Include="$(PublishDir)*.dll;$(PublishDir)*.pdb" />
     </ItemGroup>
     <Delete Files="@(_LoosePublishFiles)" />
+    <Exec Command="&quot;$(PublishDir)MidwayOverlay.exe&quot; --verify-publish &quot;$(ReleaseMetadataFile)&quot;" Timeout="60000" />
   </Target>
 </Project>

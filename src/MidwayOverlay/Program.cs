@@ -29,6 +29,12 @@ internal static class Program
             catch (InvalidOperationException) { }
             args = rest;
         }
+        if (args is ["--verify-publish", var metadataFile])
+        {
+            if (ReleaseIdentity.MatchesPublish(metadataFile)) return 0;
+            Console.Error.WriteLine("发布程序的文件版本、内嵌日志或自动更新能力与发布要求不符。");
+            return 8;
+        }
         if (args is ["--release-info"])
         {
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
@@ -49,7 +55,7 @@ internal static class Program
             return install == "-" || r.Snapshot?.Available == art.Entries.Count ? 0 : 9;
         }
         if (args is ["--verify-update", var tag])
-            return tag == ReleaseIdentity.Current.Tag && ReleaseOffer.Number(tag) is not null ? RunSelfCheck(null) : 8;
+            return tag == ReleaseIdentity.Current.Tag && ReleaseIdentity.Current.CanUpdate ? RunSelfCheck(null) : 8;
 
         for (int i = 0; i < args.Length; i++)
         {

@@ -13,9 +13,11 @@
 Windows 10/11 x64 可任选以下入口获取正式版 ZIP（两者对应同一份经 SHA-256 校验的发行附件）：
 
 - **[GitHub Releases 最新正式版](https://github.com/TanssiTx/MidwayOverlay/releases/latest)**
-- **[迷乱奇境图鉴官网](https://dota2.tydesc.com/)**（点击侧栏 **下载奇境工具箱**，含备用下载）
+- **[迷乱奇境图鉴官网](https://dota2.tydesc.com/)**（点击侧栏 **下载奇境工具箱**；另见[使用指南](https://dota2.tydesc.com/#view=overlay-guide)）
 
 解压 ZIP 到普通目录后双击 `MidwayOverlay.exe` 即可使用，无需额外安装 .NET 或 Python。同一安装目录中再次双击会激活已有窗口。从旧版目录迁移时，请先在系统托盘退出旧程序，以免不同目录的程序争用快捷键和 GSI 端口。
+
+**已经在用工具箱？** 在 **选项 → 更新** 中点 **检查更新**，确认后选择 **下载并重启**。安装 `v2026.12.14.2` 后，程序会改从本仓库检查更新，设置、Build、战报和启动检查偏好保留。长期未更新的用户安装过渡版后可以再检查一次。仍在使用 0.x 或显示为「开发版」且无法安装更新的用户，请从托盘退出旧程序，将最新版完整解压到原目录。
 
 ### 2. 局内查询与配方补差
 
@@ -153,6 +155,8 @@ dotnet publish src/MidwayOverlay/MidwayOverlay.csproj -c Release -p:PublishProfi
 # 5. 运行方案广场与战报分享服务离线单元测试
 python -X utf8 -m unittest discover -s web/report-server
 ```
+
+Release Publish 从 [ReleaseNotes.md](src/MidwayOverlay/ReleaseNotes.md) 读取日期版本号和更新日志，并核对单文件自动更新能力。自编译的 Publish 产物也会从本仓库检查更新。若要保留自己的修改，请关闭启动检查，不要安装官方更新。普通 Release Build 只展示版本和日志，不能就地安装单文件更新。只有 Debug 显示为开发版。
 
 桌面命中测试只操作本程序自己的窗口，不发送游戏键鼠输入。实际对局的前台识别、不同显示器间的跟随和游戏端 GSI 推送需在 Dota 2 中确认。更多开发约定请阅读 [贡献指南](CONTRIBUTING.md)、[界面交互与集成指导](docs/UI-INTERACTION-GUIDE.md) 与 [正式版发布说明](docs/GITHUB-RELEASES.md)。
 

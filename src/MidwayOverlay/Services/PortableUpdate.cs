@@ -24,7 +24,7 @@ internal static class PortableUpdate
     internal static void HandOff(string stage, string tag)
     {
         string src = Environment.ProcessPath!;
-        if (ReleaseOffer.Number(ReleaseIdentity.Current.Tag) is null || !Path.GetFileName(src).Equals(ReleaseOffer.Exe,StringComparison.OrdinalIgnoreCase) ||
+        if (!ReleaseIdentity.Current.CanUpdate || !Path.GetFileName(src).Equals(ReleaseOffer.Exe,StringComparison.OrdinalIgnoreCase) ||
             !Path.GetDirectoryName(stage)!.Equals(Path.GetDirectoryName(src), StringComparison.OrdinalIgnoreCase) || !IsStage(stage))
             throw new InvalidOperationException("仅已发行的便携程序可以就地更新。");
         string helper = Path.Combine(stage,Helper);

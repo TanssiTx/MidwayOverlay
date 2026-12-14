@@ -4,6 +4,7 @@
   if (!link || !/^https?:$/.test(location.protocol)) return;
   const repo = 'TanssiTx/MidwayOverlay';
   const version = link.querySelector('.download-platform span:last-child');
+  if (!version) return;
   const legacy = version.textContent;
   version.textContent = '正在查新';
   const timeout = new AbortController();
@@ -32,7 +33,7 @@
     link.querySelector('.nav-item-count').textContent = size;
   } catch {
     version.textContent = legacy;
-    link.title = '暂时无法取得 GitHub 最新版；此链接下载已归档的旧版本。';
+    link.title = '暂时无法取得 GitHub 最新版，点击下载' + legacy + '。';
     link.setAttribute('aria-label', '下载奇境工具箱 · ' + legacy);
   } finally {
     clearTimeout(timer);

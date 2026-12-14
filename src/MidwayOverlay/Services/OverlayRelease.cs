@@ -26,26 +26,45 @@ internal sealed record ReleaseOffer(string Tag, string Notes, string Digest, lon
     }
 }
 
-internal sealed record ReleaseIdentity(string Tag, string Notes)
+internal sealed record ReleaseIdentity(string Tag, string Notes, bool Portable = true)
 {
     internal static readonly ReleaseIdentity Current = Read();
+    internal bool CanUpdate => Portable && ReleaseOffer.Number(Tag) is not null;
+
     private static ReleaseIdentity Read()
     {
-        using var stream = typeof(ReleaseIdentity).Assembly.GetManifestResourceStream("Release:Notes");
-        if (stream is null)
-        {
-#if MIDWAY_PUBLISH
-            return new("正式版", "本次发布未指定日期版本号和更新日志。");
+#if DEBUG
+        return new("开发版", "Debug 调试程序不参与自动更新。", false);
 #else
-            return new("本地构建", "本次构建未指定发行版本号和更新日志。");
+        using var stream = typeof(ReleaseIdentity).Assembly.GetManifestResourceStream("Release:Notes")
+            ?? throw new InvalidDataException("正式版缺少内嵌版本日志。请重新发布。");
+        var release = ReadMetadata(stream);
+#if MIDWAY_PUBLISH
+        return release;
+#else
+        // 普通 build 的启动程序依赖同目录的 DLL，不能单独复制到临时目录运行更新助手。
+        return release with { Portable = false };
 #endif
-        }
-        using var reader = new StreamReader(stream);
+#endif
+    }
+
+    internal static ReleaseIdentity ReadMetadata(Stream stream)
+    {
+        using var reader = new StreamReader(stream, new System.Text.UTF8Encoding(false, true));
         var tag = reader.ReadLine();
-        string notes = reader.ReadToEnd();
-        if (ReleaseOffer.Number(tag) is null || string.IsNullOrWhiteSpace(notes))
+        string notes = reader.ReadToEnd().Replace("\r\n", "\n");
+        if (ReleaseOffer.Number(tag) is null || string.IsNullOrWhiteSpace(notes) || notes.Length > 24000)
             throw new InvalidDataException("内嵌版本号或更新日志无效。");
         return new(tag!, notes);
+    }
+
+    internal static bool MatchesPublish(string metadataFile)
+    {
+        using var stream = File.OpenRead(metadataFile);
+        var expected = ReadMetadata(stream);
+        var file = System.Diagnostics.FileVersionInfo.GetVersionInfo(Environment.ProcessPath!);
+        var version = new Version(file.FileMajorPart, file.FileMinorPart, file.FileBuildPart, file.FilePrivatePart);
+        return Current.CanUpdate && Current == expected && ReleaseOffer.Number(expected.Tag) == version;
     }
 }
 
