@@ -610,10 +610,32 @@
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
                   <TextBlock Text="本轮商店货架（点选刷出的装备或散件）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <Button Grid.Column="1" IsVisible="{Binding HasActiveShopShelf}" Classes="quiet-btn" Padding="6,2" MinHeight="21"
-                          Content="清空刷新" Command="{Binding ClearShopShelfCommand}" />
+                          Content="清空货架" Command="{Binding ClearShopShelfCommand}" />
                   <Button Grid.Column="2" Classes="quiet-btn" Padding="6,2" MinHeight="21"
                           Content="收起" Command="{Binding ToggleShopShelfPanelCommand}" />
                 </Grid>
+                <Border Classes="dt-box" Padding="6,5">
+                  <StackPanel Spacing="4">
+                    <WrapPanel Orientation="Horizontal">
+                      <Button Classes="filter-pill" Classes.active="{Binding IsShopAct1}" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                              Command="{Binding SelectShopActCommand}" CommandParameter="0" Content="第1幕(50)" />
+                      <Button Classes="filter-pill" Classes.active="{Binding IsShopAct2}" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                              Command="{Binding SelectShopActCommand}" CommandParameter="1" Content="第2幕(125)" />
+                      <Button Classes="filter-pill" Classes.active="{Binding IsShopAct3}" Margin="0,0,6,3" Padding="6,1" MinHeight="20"
+                              Command="{Binding SelectShopActCommand}" CommandParameter="2" Content="第3幕(200)" />
+                      <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                              Command="{Binding RecordPaidShopRerollCommand}" Content="跳过并付刷 +1"
+                              ToolTip.Tip="把当前货架未买装备记入已见/冷宫，并递增本关付费刷新次数" />
+                      <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                              Command="{Binding RecordFreeShopRefreshCommand}" Content="免费刷"
+                              ToolTip.Tip="使用免费刷新：记录冷宫但不推进付费涨价" />
+                      <Button Classes="quiet-btn" Margin="0,0,0,3" Padding="6,1" MinHeight="20"
+                              Command="{Binding AdvanceShopNextRoundCommand}" Content="下一关重置" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding ShopMechanicsSummaryText}" Classes="mono" FontSize="11"
+                               Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
                 <TextBox Classes="search-input" Padding="8,4" MinHeight="26"
                          Watermark="快速筛选本轮刷出的装备或散件…" Text="{Binding ShopShelfQuery, Mode=TwoWay}" />
                 <ScrollViewer MaxHeight="132" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -832,6 +854,8 @@
 
                         <TextBlock IsVisible="{Binding HasPinnedTargetHint}" Text="{Binding PinnedTargetHint}" TextWrapping="Wrap"
                                    FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                        <TextBlock IsVisible="{Binding HasNextRefreshHint}" Text="{Binding NextRefreshHint}" TextWrapping="Wrap"
+                                   Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink2}" />
                         <TextBlock IsVisible="{Binding HasBuildHint}" Text="{Binding BuildHint}" TextWrapping="Wrap"
                                    FontSize="13" Foreground="{DynamicResource Brush.Accent}"/>
                         <ItemsControl IsVisible="{Binding HasRecipe}" ItemsSource="{Binding Components}"

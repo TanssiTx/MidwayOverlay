@@ -119,7 +119,9 @@
   --rar-eldritch-bar: oklch(41% 0.135 22);
   --rar-eldritch-ink: oklch(96% 0.015 22);
   --rar-eldritch-tint: oklch(21% 0.046 22);
-  --rar-ancient-bar: oklch(47% 0.125 38);
+  --rar-ancient-bar: oklch(68% 0.165 48);
+  --rar-ancient-ink: oklch(15% 0.035 45);
+  --rar-ancient-tint: oklch(23% 0.058 46);
   --rar-divine-bar: oklch(50% 0.11 215);
   --rar-immortal-bar: oklch(76% 0.12 72);
 

@@ -33,11 +33,6 @@ public sealed record WorkshopSlotTile(
     public bool HasIcon => Icon is not null;
 }
 
-public sealed record WorkshopCountChip(int Count, bool IsActive)
-{
-    public string Label => $"{Count}孔";
-}
-
 public sealed record WorkshopSocketRow(
     int Index,
     string NumberLabel,
@@ -60,7 +55,8 @@ public sealed record WorkshopSocketRow(
     bool AllowT1,
     bool AllowT2,
     bool AllowT3,
-    bool AllowT4)
+    bool AllowT4,
+    bool AllowT5)
 {
     public bool HasIcon => Icon is not null;
     public bool HasTarget => TargetLabel.Length > 0;
@@ -69,10 +65,12 @@ public sealed record WorkshopSocketRow(
     public bool IsT2 => Tier == 2;
     public bool IsT3 => Tier == 3;
     public bool IsT4 => Tier == 4;
+    public bool IsT5 => Tier == 5;
     public string CmdT1 => $"{Index}:1";
     public string CmdT2 => $"{Index}:2";
     public string CmdT3 => $"{Index}:3";
     public string CmdT4 => $"{Index}:4";
+    public string CmdT5 => $"{Index}:5";
 }
 
 public sealed record WorkshopGearLedgerRow(string Label, string SumText, bool Applied, IReadOnlyList<HeroStatSourceDisplay> Sources);
@@ -126,6 +124,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     private static readonly IBrush BrushUncommon = new SolidColorBrush(Color.Parse("#59c98a"));
     private static readonly IBrush BrushRare = new SolidColorBrush(Color.Parse("#5da8ff"));
     private static readonly IBrush BrushLegendary = new SolidColorBrush(Color.Parse("#f0c48b"));
+    private static readonly IBrush BrushAncient = new SolidColorBrush(Color.Parse("#ff8f3d"));
     private static readonly IBrush BrushEldritch = new SolidColorBrush(Color.Parse("#d17bff"));
     private static readonly IBrush BrushEmptyPip = new SolidColorBrush(Color.Parse("#2c3c4c"));
 
@@ -141,7 +140,6 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     private int _activeSlot;
     private int? _targetSocket;
     private string? _linkedPlanId;
-    private (int SlotIndex, int PrevMax, ImmutableArray<BuildSocketEntry?> PrevSockets, int Dropped)? _shrinkUndo;
     private int _paletteLimit = 36;
     private int _equipLimit = 36;
     private DecodedBuildShare? _decodedImport;
@@ -200,10 +198,8 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     [ObservableProperty] private IImage? _activeItemIcon;
     [ObservableProperty] private string _activeItemCostText = "";
     [ObservableProperty] private string _activeBoostSummary = "";
-    [ObservableProperty] private IReadOnlyList<WorkshopCountChip> _socketCountChips = [];
+    [ObservableProperty] private string _activeSocketSummary = "";
     [ObservableProperty] private IReadOnlyList<WorkshopSocketRow> _activeSockets = [];
-    [ObservableProperty] private bool _hasShrinkUndo;
-    [ObservableProperty] private string _shrinkUndoText = "";
 
     // Tooltip & 6-slot totals
     [ObservableProperty] private IReadOnlyList<LiveStatDisplay> _liveStats = [];
@@ -267,6 +263,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     public bool IsPaletteTier2 => PaletteTier == 2;
     public bool IsPaletteTier3 => PaletteTier == 3;
     public bool IsPaletteTier4 => PaletteTier == 4;
+    public bool IsPaletteTier5 => PaletteTier == 5;
     public bool IsEquipHeroShop => EquipTab == "hero_shop";
     public bool IsEquipHeroAntique => EquipTab == "hero_antique";
     public bool IsEquipLto => EquipTab == "lto";
@@ -303,8 +300,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         {
             if (_slots[_activeSlot] is not { } slot) return "先在装备页选一件装备";
             int index = _targetSocket ?? slot.Sockets.IndexOf(null);
-            return ActiveSlotHeading + (index >= 0 ? $" → 孔 {index + 1}" :
-                slot.MaxSockets == 6 ? " · 已满" : $" → 新增孔 {slot.MaxSockets + 1}");
+            return ActiveSlotHeading + (index >= 0 ? $" → 孔 {index + 1}" : $" · 默认 {slot.MaxSockets} 孔已满");
         }
     }
 
@@ -407,11 +403,29 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             _linkedPlanId = linkedPlanId;
             _slots = new BuildSlotConfig?[BuildWorkshopCalculator.MaxBuildSlots];
             for (int i = 0; i < Math.Min(BuildWorkshopCalculator.MaxBuildSlots, loadout.Slots.Length); i++)
-                _slots[i] = loadout.Slots[i];
+            {
+                var sl = loadout.Slots[i];
+                if (sl is null)
+                {
+                    _slots[i] = null;
+                    continue;
+                }
+                int realSockets = BuildWorkshopCalculator.GetDefaultSocketCount(sl.ItemKey, _equipByKey);
+                int targetCount = Math.Clamp(Math.Max(realSockets, sl.Sockets.Length), 1, BuildWorkshopCalculator.MaxItemSockets);
+                if (sl.Sockets.Length < targetCount || sl.MaxSockets != targetCount)
+                {
+                    var list = sl.Sockets.ToList();
+                    while (list.Count < targetCount) list.Add(null);
+                    _slots[i] = new BuildSlotConfig(sl.ItemKey, targetCount, [.. list]);
+                }
+                else
+                {
+                    _slots[i] = sl;
+                }
+            }
             int firstFilled = Array.FindIndex(_slots, s => s is not null);
             _activeSlot = firstFilled >= 0 ? firstFilled : 0;
             _targetSocket = null;
-            _shrinkUndo = null;
         }
         finally
         {
@@ -487,7 +501,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     partial void OnPaletteTierChanged(int value)
     {
-        foreach (var p in new[] { nameof(IsPaletteTier1), nameof(IsPaletteTier2), nameof(IsPaletteTier3), nameof(IsPaletteTier4) })
+        foreach (var p in new[] { nameof(IsPaletteTier1), nameof(IsPaletteTier2), nameof(IsPaletteTier3), nameof(IsPaletteTier4), nameof(IsPaletteTier5) })
             OnPropertyChanged(p);
         RebuildPalette();
     }
@@ -522,7 +536,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         CompactPane = "library";
     }
     [RelayCommand] private void SetAffixTab(string tab) => AffixTab = tab;
-    [RelayCommand] private void SetPaletteTier(string tierStr) { if (int.TryParse(tierStr, out int t)) PaletteTier = Math.Clamp(t, 1, 4); }
+    [RelayCommand] private void SetPaletteTier(string tierStr) { if (int.TryParse(tierStr, out int t)) PaletteTier = Math.Clamp(t, 1, BuildWorkshopCalculator.MaxAffixTier); }
     [RelayCommand] private void SetEquipTab(string tab) => EquipTab = tab;
     [RelayCommand] private void ToggleTotalsPane(string mode) => ShowTotalsPane = mode == "totals";
     [RelayCommand] private void ToggleGearLedger() => IsGearLedgerOpen = !IsGearLedgerOpen;
@@ -561,7 +575,6 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             _activeSlot = nextFilled >= 0 ? nextFilled : idx;
             _targetSocket = null;
         }
-        _shrinkUndo = null;
         RecalculateAll();
     }
 
@@ -576,20 +589,31 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         if (!HasWorkshopHero || string.IsNullOrEmpty(itemKey) || !_equipByKey.TryGetValue(itemKey, out var eq) || !_pool.CanEquip(eq))
         { _feedbackCallback("该装备不在当前英雄的可选池内。", true); return; }
 
-        static BuildSlotConfig NewSlot(string key) => new(key, 3, [null, null, null]);
+        int realSockets = BuildWorkshopCalculator.GetDefaultSocketCount(itemKey, _equipByKey);
+        BuildSlotConfig NewSlot(string key) => new(key, realSockets, [.. new BuildSocketEntry?[realSockets]]);
 
         if (replaceCurrent)
         {
             var existing = _slots[_activeSlot];
-            _slots[_activeSlot] = existing is not null
-                ? existing with { ItemKey = itemKey }
-                : NewSlot(itemKey);
+            int dropped = 0;
+            if (existing is not null)
+            {
+                if (existing.Sockets.Length > realSockets)
+                    dropped = existing.Sockets.Skip(realSockets).Count(s => s is not null);
+                var nextSockets = new BuildSocketEntry?[realSockets];
+                for (int i = 0; i < Math.Min(realSockets, existing.Sockets.Length); i++)
+                    nextSockets[i] = existing.Sockets[i];
+                _slots[_activeSlot] = new BuildSlotConfig(itemKey, realSockets, [.. nextSockets]);
+            }
+            else
+            {
+                _slots[_activeSlot] = NewSlot(itemKey);
+            }
             ShowTotalsPane = false;
             _targetSocket = null;
-            _shrinkUndo = null;
             if (!IsWideLayout) LibraryMode = "affix";
             CompactPane = "sockets";
-            _feedbackCallback("", false);
+            _feedbackCallback(dropped > 0 ? $"新装备默认 {realSockets} 孔，超出孔位的 {dropped} 枚强化已自动卸下。" : "", false);
             RecalculateAll();
             return;
         }
@@ -606,54 +630,8 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         _targetSocket = 0;
         if (!IsWideLayout) LibraryMode = "affix";
         ShowTotalsPane = false;
-        _shrinkUndo = null;
         CompactPane = "sockets";
         _feedbackCallback("", false);
-        RecalculateAll();
-    }
-
-    [RelayCommand]
-    public void SetSocketCount(int nextCount)
-    {
-        var sl = _slots[_activeSlot];
-        if (sl is null) return;
-        int next = Math.Clamp(nextCount, 1, 6);
-        var list = sl.Sockets.ToList();
-        if (next < list.Count)
-        {
-            int dropped = list.Skip(next).Count(s => s is not null);
-            if (dropped > 0)
-            {
-                _shrinkUndo = (_activeSlot, sl.MaxSockets, sl.Sockets, dropped);
-                _feedbackCallback($"槽位 {_activeSlot + 1} 缩减为 {next} 孔，已移除 {dropped} 枚已装入强化。", false);
-            }
-            else
-            {
-                _shrinkUndo = null;
-            }
-            list.RemoveRange(next, list.Count - next);
-        }
-        else
-        {
-            _shrinkUndo = null;
-            while (list.Count < next) list.Add(null);
-        }
-        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, next, [.. list]);
-        if (_targetSocket is { } ts && ts >= next) _targetSocket = null;
-        RecalculateAll();
-    }
-
-    [RelayCommand]
-    public void UndoSocketShrink()
-    {
-        if (_shrinkUndo is not { } undo) return;
-        if (_slots[undo.SlotIndex] is { } sl)
-        {
-            _slots[undo.SlotIndex] = new BuildSlotConfig(sl.ItemKey, undo.PrevMax, undo.PrevSockets);
-            _activeSlot = undo.SlotIndex;
-        }
-        _shrinkUndo = null;
-        _feedbackCallback("已恢复缩减前的镶孔配置。", false);
         RecalculateAll();
     }
 
@@ -692,28 +670,17 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             targetIdx = list.FindIndex(s => s is null);
         }
 
-        int maxSocks = sl.MaxSockets;
         if (targetIdx < 0)
         {
-            if (maxSocks < 6)
-            {
-                maxSocks++;
-                list.Add(null);
-                targetIdx = list.Count - 1;
-            }
-            else
-            {
-                _feedbackCallback("当前装备 6 个镶孔已满，请先卸下已有词条。", true);
-                return;
-            }
+            _feedbackCallback($"当前装备的 {sl.MaxSockets} 个默认镶孔已满，请先卸下或替换已有词条。", true);
+            return;
         }
 
         list[targetIdx] = new BuildSocketEntry(affixId, effTier);
-        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, maxSocks, [.. list]);
+        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, sl.MaxSockets, [.. list]);
         int nextEmpty = list.FindIndex(s => s is null);
         _targetSocket = nextEmpty >= 0 ? nextEmpty : null;
         if (nextEmpty < 0 || IsWideLayout) CompactPane = "sockets";
-        _shrinkUndo = null;
         _feedbackCallback("", false);
         RecalculateAll();
     }
@@ -758,18 +725,13 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         if (!_affixById.TryGetValue(sock.AffixId, out var affix) || !_pool.CanSocket(affix)) return;
         var list = sl.Sockets.ToList();
         int empty = list.FindIndex(s => s is null);
-        int maxSocks = sl.MaxSockets;
         if (empty < 0)
         {
-            if (maxSocks >= 6) { _feedbackCallback("当前装备 6 个镶孔已满。", true); return; }
-            maxSocks++;
-            list.Add(sock);
+            _feedbackCallback($"当前装备的 {sl.MaxSockets} 个默认镶孔已满。", true);
+            return;
         }
-        else
-        {
-            list[empty] = sock;
-        }
-        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, maxSocks, [.. list]);
+        list[empty] = sock;
+        _slots[_activeSlot] = new BuildSlotConfig(sl.ItemKey, sl.MaxSockets, [.. list]);
         RecalculateAll();
     }
 
@@ -945,14 +907,15 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         {
             var sl = decoded.Loadout.Slots[i];
             if (sl is null || !_equipByKey.TryGetValue(sl.ItemKey, out var eq)) continue;
-            var affNames = sl.Sockets
-                .Where(s => s is not null)
-                .Select(s =>
+            var calc = BuildWorkshopCalculator.ComputeSlotCalc(sl, _affixById);
+            var affNames = sl.Sockets.Select((s, index) =>
                 {
-                    var wa = _affixById.GetValueOrDefault(s!.AffixId);
-                    string n = wa is null ? s.AffixId : (string.IsNullOrEmpty(wa.Target) ? wa.Name : $"{wa.Target}·{wa.Name}");
-                    return $"{n}({BuildWorkshopCalculator.GetRarity(wa, s.Tier).Label})";
-                });
+                    if (s is null || !_affixById.TryGetValue(s.AffixId, out var wa)) return null;
+                    string n = string.IsNullOrEmpty(wa.Target) ? wa.Name : $"{wa.Target}·{wa.Name}";
+                    string effect = wa.Category == "item_socket"
+                        ? " " + BuildWorkshopCalculator.FormatAffixPreview(wa, s.Tier, calc.SocketDetails[index].AmpMult) : "";
+                    return $"{n}（{BuildWorkshopCalculator.GetRarity(wa, s.Tier).Label}）{effect}";
+                }).Where(s => s != null);
             string tail = string.Join("、", affNames);
             lines.Add($"槽 {i + 1} · {eq.Name}{(tail.Length > 0 ? " — " + tail : "（空孔）")}");
         }
@@ -960,7 +923,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         if (_decodedImport.Loadout.SouvenirIds is { } ids)
             lines.Add("纪念品：" + string.Join("、", ids.Select(id => Describe(id).Name)));
         if (_decodedImport.Loadout.TreeMode is { } tree)
-            lines.Add("永久升级：" + (tree == "full" ? "满级" : "方案进度快照"));
+            lines.Add($"永久升级：{(tree == "full" ? "满级" : "方案进度快照")} · {totals.BlessingCount} 项，共 {totals.BlessingPoints} 点");
         ImportPreviewSlots = lines;
         HasImportPreview = true;
     }
@@ -1000,6 +963,8 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         var v = BuildWorkshopCalculator.ComputeHeroPanelValues(hero, loadout.Level, totals);
         var bs = hero.BaseStats;
 
+        TreeLabel = loadout.TreeMode == null ? "不计入" :
+            $"{(TreeFull ? "满级" : "进度快照")} · {totals.BlessingCount} 项 / {totals.BlessingPoints} 点";
         HeroPortrait = SelectedHero.Portrait;
         TotalGoldText = $"{totals.TotalGold:N0} 金";
         int eqCount = _slots.Count(s => s is not null);
@@ -1011,15 +976,15 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         MpText = v.Mp.ToString("N0", CultureInfo.InvariantCulture);
         MpRegenText = $"+{BuildWorkshopCalculator.GearNumber(v.MpRegen)}/秒";
 
-        StrText = BuildWorkshopCalculator.GearNumber(v.Str);
+        StrText = v.Str.ToString("0.###", CultureInfo.InvariantCulture);
         StrGainText = bs is not null ? $"+{BuildWorkshopCalculator.GearNumber(bs.StrGain)}/级" : "";
         IsStrPrimary = bs?.Primary is "str" or "all";
 
-        AgiText = BuildWorkshopCalculator.GearNumber(v.Agi);
+        AgiText = v.Agi.ToString("0.###", CultureInfo.InvariantCulture);
         AgiGainText = bs is not null ? $"+{BuildWorkshopCalculator.GearNumber(bs.AgiGain)}/级" : "";
         IsAgiPrimary = bs?.Primary is "agi" or "all";
 
-        IntText = BuildWorkshopCalculator.GearNumber(v.Int);
+        IntText = v.Int.ToString("0.###", CultureInfo.InvariantCulture);
         IntGainText = bs is not null ? $"+{BuildWorkshopCalculator.GearNumber(bs.IntGain)}/级" : "";
         IsIntPrimary = bs?.Primary is "int" or "all";
 
@@ -1077,14 +1042,15 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             ActiveItemIcon = _icons?.GetIcon(activeEq.IconKey);
             ActiveItemCostText = activeEq.FormatCost();
 
-            var calc = BuildWorkshopCalculator.ComputeSlotCalc(active);
+            var calc = BuildWorkshopCalculator.ComputeSlotCalc(active, _affixById);
             var boostParts = new List<string>();
             if (calc.TotalStatPct > 0) boostParts.Add($"属性/被动 +{BuildWorkshopCalculator.GearNumber(calc.TotalStatPct)}%");
             if (calc.TotalActivePct > 0) boostParts.Add($"主动 +{BuildWorkshopCalculator.GearNumber(calc.TotalActivePct)}%");
             if (calc.ExtraCharges > 0) boostParts.Add($"额外充能 +{calc.ExtraCharges}");
             ActiveBoostSummary = string.Join(" · ", boostParts);
 
-            SocketCountChips = Enumerable.Range(1, 6).Select(n => new WorkshopCountChip(n, active.MaxSockets == n)).ToArray();
+            int filledCount = active.Sockets.Count(s => s is not null);
+            ActiveSocketSummary = $"默认 {active.MaxSockets} 孔（已镶 {filledCount} / {active.MaxSockets}）";
 
             var sockRows = new List<WorkshopSocketRow>(active.Sockets.Length);
             for (int k = 0; k < active.Sockets.Length; k++)
@@ -1093,7 +1059,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
                 if (sock is null || !_affixById.TryGetValue(sock.AffixId, out var wa))
                 {
                     sockRows.Add(new WorkshopSocketRow(k, $"孔 {k + 1}", true, _targetSocket == k, "", "空镶孔（点击锁定后选择词条装入）",
-                        "", null, "empty", "空孔", BrushEmptyPip, "", "", 0, false, false, false, false, false, false, false, false));
+                        "", null, "empty", "空孔", BrushEmptyPip, "", "", 0, false, false, false, false, false, false, false, false, false));
                     continue;
                 }
                 var det = k < calc.SocketDetails.Count ? calc.SocketDetails[k] : new SocketCalcDetail(0, 1, false, 0, 0);
@@ -1105,12 +1071,13 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
                     k, $"孔 {k + 1}", false, _targetSocket == k, wa.Id, wa.Name, wa.Target ?? "",
                     _icons?.GetIcon(wa.IconKey), rar.Key, rar.Label, RarityBrush(rar.Key), preview, boostBadge, sock.Tier,
                     k > 0, k + 1 < active.Sockets.Length,
-                    active.Sockets.Any(x => x is null) || active.MaxSockets < 6,
+                    active.Sockets.Any(x => x is null),
                     isEld,
                     BuildWorkshopCalculator.IsTierAllowed(wa, 1),
                     BuildWorkshopCalculator.IsTierAllowed(wa, 2),
                     BuildWorkshopCalculator.IsTierAllowed(wa, 3),
-                    BuildWorkshopCalculator.IsTierAllowed(wa, 4)));
+                    BuildWorkshopCalculator.IsTierAllowed(wa, 4),
+                    BuildWorkshopCalculator.IsTierAllowed(wa, 5)));
             }
             ActiveSockets = sockRows;
             LiveStats = BuildWorkshopCalculator.BuildLiveStats(activeEq, calc);
@@ -1123,14 +1090,11 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             ActiveItemIcon = null;
             ActiveItemCostText = "";
             ActiveBoostSummary = "";
-            SocketCountChips = [];
+            ActiveSocketSummary = "";
             ActiveSockets = [];
             LiveStats = [];
             LiveAbilities = [];
         }
-
-        HasShrinkUndo = _shrinkUndo is not null;
-        ShrinkUndoText = _shrinkUndo is { } u ? $"已移除槽位 {u.SlotIndex + 1} 的 {u.Dropped} 枚强化" : "";
 
         // 6-slot totals overview groups
         WorkshopOverviewGroupVm MapGroup(BuildOverviewGroup g) => new(
@@ -1180,7 +1144,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             {
                 int t = BuildWorkshopCalculator.NormalizeTier(a, PaletteTier);
                 string preview = BuildWorkshopCalculator.FormatAffixPreview(a, t);
-                string tag = a.Id == "is-3" ? "仅传说" : a.Id == "is-5" ? "罕见起" : a.Id == "is-4" ? "相邻孔" : a.Category == "eldritch" ? "邪异" : "";
+                string tag = a.DropDisabled ? "常规掉落已禁用" : a.Id == "is-3" ? "传说/远古" : a.Id == "is-5" ? "罕见起" : a.Id == "is-4" ? "相邻孔" : a.Category == "eldritch" ? "邪异" : "";
                 return new WorkshopAffixChoice(a.Id, a.Name, a.Target ?? "", preview, tag, _icons?.GetIcon(a.IconKey));
             }).ToArray();
         OnPropertyChanged(nameof(NoPaletteItems));
@@ -1217,8 +1181,9 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         EquipItems = (HasMoreEquipItems ? matched[.._equipLimit] : matched)
             .Select(e =>
             {
-                string kindTag = heroLtoSet.Contains(e.Key) ? "特惠合成" : hero.ExtraAntiques.FirstOrDefault(a => a.Key == e.Key)?.ViaLabel
-                    ?? (IsEquipLto ? "通用特惠" : e.IsAntique ? "古董" : "商店");
+                int defaultSockets = BuildWorkshopCalculator.GetDefaultSocketCount(e.Key, _equipByKey);
+                string kindTag = (heroLtoSet.Contains(e.Key) ? "特惠合成" : hero.ExtraAntiques.FirstOrDefault(a => a.Key == e.Key)?.ViaLabel
+                    ?? (IsEquipLto ? "通用特惠" : e.IsAntique ? "古董" : "商店")) + (defaultSockets > 0 ? $" · {defaultSockets}孔" : "");
                 string statPrev = string.Join(" · ", e.Stats.Take(3).Select(s => $"{s.Label} {s.DisplayValue}"));
                 return new WorkshopEquipChoice(e.Key, e.Name, e.FormatCost(), kindTag, statPrev, _icons?.GetIcon(e.IconKey));
             }).ToArray();
@@ -1230,6 +1195,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
         "uncommon" => BrushUncommon,
         "rare" => BrushRare,
         "legendary" => BrushLegendary,
+        "ancient" => BrushAncient,
         "eldritch" => BrushEldritch,
         "common" => BrushCommon,
         _ => BrushEmptyPip,

@@ -438,6 +438,30 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isShopShelfOpen;
 
+    private readonly HashSet<string> _seenUnboughtShopKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _skippedAffordableShopKeys = new(StringComparer.Ordinal);
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsShopAct1), nameof(IsShopAct2), nameof(IsShopAct3))]
+    private int _shopActIndex;
+    public bool IsShopAct1 => ShopActIndex == 0;
+    public bool IsShopAct2 => ShopActIndex == 1;
+    public bool IsShopAct3 => ShopActIndex == 2;
+
+    [ObservableProperty]
+    private int _shopPaidRerollCount;
+
+    [ObservableProperty]
+    private string _shopMechanicsSummaryText = "";
+
+    partial void OnShopActIndexChanged(int value) => RefreshPinnedAndShelfFeedback();
+
+    private void ResetShopMechanicsState()
+    {
+        _seenUnboughtShopKeys.Clear();
+        _skippedAffordableShopKeys.Clear();
+        ShopPaidRerollCount = 0;
+    }
+
     [ObservableProperty]
     private string _shopShelfQuery = string.Empty;
 
@@ -1232,6 +1256,47 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             return;
         }
         IsShopShelfOpen = !IsShopShelfOpen;
+        RefreshPinnedAndShelfFeedback();
+    }
+
+    [RelayCommand]
+    public void SelectShopAct(string? actIndexText)
+    {
+        if (int.TryParse(actIndexText, out int act))
+            ShopActIndex = Math.Clamp(act, 0, 2);
+    }
+
+    [RelayCommand]
+    public void RecordPaidShopReroll() => RecordShopRefreshCore(isPaid: true);
+
+    [RelayCommand]
+    public void RecordFreeShopRefresh() => RecordShopRefreshCore(isPaid: false);
+
+    [RelayCommand]
+    public void AdvanceShopNextRound()
+    {
+        ResetShopMechanicsState();
+        _quickShopShelfKeys.Clear();
+        if (Builds.HasOffers) Builds.ResetShelfCommand.Execute(null);
+        NotifyShopShelfChanged();
+    }
+
+    private void RecordShopRefreshCore(bool isPaid)
+    {
+        var shelfKeys = GetEffectiveShopShelfKeys();
+        foreach (string key in shelfKeys)
+        {
+            if (_ownedComponents.GetValueOrDefault(key) > 0 || !_equipByKey.TryGetValue(key, out EquipmentEntry? eq))
+                continue;
+            _seenUnboughtShopKeys.Add(key);
+            if (!CurrentGold.HasValue || eq.Cost <= 0 || CurrentGold.Value >= eq.Cost)
+                _skippedAffordableShopKeys.Add(key);
+        }
+
+        if (isPaid) ShopPaidRerollCount++;
+        _quickShopShelfKeys.Clear();
+        if (Builds.HasOffers) Builds.ResetShelfCommand.Execute(null);
+        NotifyShopShelfChanged();
     }
 
     [RelayCommand]
@@ -1664,26 +1729,38 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         bool shelfCleared = false;
         if (snapshot.IsConnected && snapshot.IsLocalParticipant != false && !postGame && !alreadyEnded && snapshot.MatchId is { } midVal)
         {
-            if (_lastShelfMatchId is { } prevShelfMid && prevShelfMid != midVal && _quickShopShelfKeys.Count > 0)
+            if (_lastShelfMatchId is { } prevShelfMid && prevShelfMid != midVal)
             {
-                _quickShopShelfKeys.Clear();
-                shelfCleared = true;
+                if (_quickShopShelfKeys.Count > 0 || ShopPaidRerollCount > 0 || _seenUnboughtShopKeys.Count > 0)
+                {
+                    _quickShopShelfKeys.Clear();
+                    ResetShopMechanicsState();
+                    shelfCleared = true;
+                }
             }
             _lastShelfMatchId = midVal;
         }
         if (ownEvent && snapshot.MatchId is { } eventId)
         {
-            if (_lastLiveMatch is { } prevMatch && prevMatch != eventId && _quickShopShelfKeys.Count > 0)
+            if (_lastLiveMatch is { } prevMatch && prevMatch != eventId)
             {
-                _quickShopShelfKeys.Clear();
-                shelfCleared = true;
+                if (_quickShopShelfKeys.Count > 0 || ShopPaidRerollCount > 0 || _seenUnboughtShopKeys.Count > 0)
+                {
+                    _quickShopShelfKeys.Clear();
+                    ResetShopMechanicsState();
+                    shelfCleared = true;
+                }
             }
             _lastLiveMatch = eventId;
         }
-        if (snapshot.HasGameTime && _lastBuildSnapshot.HasGameTime && snapshot.GameTimeSeconds < _lastBuildSnapshot.GameTimeSeconds && _quickShopShelfKeys.Count > 0)
+        if (snapshot.HasGameTime && _lastBuildSnapshot.HasGameTime && snapshot.GameTimeSeconds < _lastBuildSnapshot.GameTimeSeconds)
         {
-            _quickShopShelfKeys.Clear();
-            shelfCleared = true;
+            if (_quickShopShelfKeys.Count > 0 || ShopPaidRerollCount > 0 || _seenUnboughtShopKeys.Count > 0)
+            {
+                _quickShopShelfKeys.Clear();
+                ResetShopMechanicsState();
+                shelfCleared = true;
+            }
         }
         if (ownEnd && snapshot.MatchId.HasValue) _lastFinishedBuildMatch = snapshot.MatchId;
         _lastBuildSnapshot = postGame || alreadyEnded || snapshot.IsLocalParticipant == false ||
@@ -2110,6 +2187,50 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActiveShopShelfCount));
         OnPropertyChanged(nameof(HasActiveShopShelf));
         OnPropertyChanged(nameof(ShopShelfPillLabel));
+
+        var shopCandidates = new List<ShopWeightCandidate>();
+        if (HasHero)
+        {
+            foreach (var card in _heroEquipmentCatalog)
+            {
+                if (card.SourceKind is not (EquipmentSourceKind.ShopPool or EquipmentSourceKind.DirectAntique))
+                    continue;
+                shopCandidates.Add(new ShopWeightCandidate(
+                    card.Key,
+                    card.Name,
+                    card.Cost,
+                    card.SourceKind == EquipmentSourceKind.DirectAntique ? ShopCandidateKind.DirectAntique : ShopCandidateKind.ShopItem,
+                    card.OwnedComponentCount > 0,
+                    _ownedComponents.GetValueOrDefault(card.Key) > 0 || card.IsCraftedAntique));
+            }
+        }
+
+        var weightEval = MidwayMechanicsCalculator.EvaluateShopWeights(
+            shopCandidates,
+            CurrentGold,
+            shelfKeys,
+            _seenUnboughtShopKeys,
+            _skippedAffordableShopKeys,
+            ShopActIndex,
+            ShopPaidRerollCount,
+            isRerollPreview: true);
+        ShopMechanicsSummaryText = weightEval.SummaryText;
+
+        bool showNextRefreshHints = HasHero && (
+            IsShopShelfOpen ||
+            shelfKeys.Count > 0 ||
+            ShopPaidRerollCount > 0 ||
+            _seenUnboughtShopKeys.Count > 0 ||
+            CurrentGold.HasValue ||
+            _ownedComponents.Count > 0);
+        foreach (var card in _heroEquipmentCatalog)
+        {
+            card.NextRefreshHint = showNextRefreshHints && weightEval.ByKey.TryGetValue(card.Key, out var wres)
+                ? wres.HintText
+                : "";
+        }
+        foreach (var card in _otherPinnedCards.Values)
+            card.NextRefreshHint = "";
 
         SyncPinnedHud();
     }

@@ -129,6 +129,35 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <StackPanel Spacing="5" Margin="0,2,0,0">
+            <Button Classes="quiet-btn" HorizontalAlignment="Left" Padding="7,2" MinHeight="22"
+                    Command="{Binding ToggleRolloverCalcCommand}" Content="{Binding RolloverToggleLabel}" />
+            <Border IsVisible="{Binding IsRolloverCalcOpen}" Classes="dt-box" Padding="7,6">
+              <StackPanel Spacing="5">
+                <WrapPanel Orientation="Horizontal">
+                  <Button Classes="quiet-btn" Padding="6,1" MinHeight="22" Margin="0,0,4,3"
+                          Command="{Binding PrevRolloverRoundCommand}" Content="◀ 上一关" />
+                  <TextBlock Text="{Binding RolloverRoundPoolText}" Classes="mono" FontSize="11.5"
+                             Foreground="{StaticResource Brush.Ink}" VerticalAlignment="Center" Margin="0,0,4,3" />
+                  <Button Classes="quiet-btn" Padding="6,1" MinHeight="22" Margin="0,0,8,3"
+                          Command="{Binding NextRolloverRoundCommand}" Content="下一关 ▶" />
+                  <TextBlock Text="未拿金币：" FontSize="11.5" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,3" />
+                  <TextBox Width="72" Padding="5,2" MinHeight="22" FontSize="11.5" Margin="0,0,4,3"
+                           Text="{Binding UnearnedGoldInput, Mode=TwoWay}" />
+                  <Button Classes="quiet-btn" Padding="5,1" MinHeight="22" Margin="0,0,3,3"
+                          Command="{Binding AdjustUnearnedGoldCommand}" CommandParameter="-100" Content="-100" />
+                  <Button Classes="quiet-btn" Padding="5,1" MinHeight="22" Margin="0,0,3,3"
+                          Command="{Binding AdjustUnearnedGoldCommand}" CommandParameter="100" Content="+100" />
+                  <Button Classes="quiet-btn" Padding="5,1" MinHeight="22" Margin="0,0,0,3"
+                          Command="{Binding AdjustUnearnedGoldCommand}" CommandParameter="500" Content="+500" />
+                </WrapPanel>
+                <TextBlock Text="{Binding RolloverResultText}" Classes="mono" FontSize="11.5"
+                           Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
+                <TextBlock Text="击杀经验达单关总池 80% 后收益衰减至 30%（金币衰减至 50%），切忌刻意拖关硬刷小怪。"
+                           FontSize="10.5" Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </StackPanel>
       </Border>
 

@@ -47,12 +47,7 @@ public sealed partial class BuildWorkshopViewModel
     public bool NoSouvenirs => SouvenirChoices.Count == 0;
     public bool HasSouvenirs => _selectedIds.Count > 0;
     public string SouvenirCount => $"纪念品 {_selectedIds.Count}/12";
-    public string TreeLabel => _treeMode switch
-    {
-        "custom" => $"进度快照 · {_treeDepths!.Sum(c => c - '0')} / 64",
-        "full" => "满级 · 64 / 64",
-        _ => "不计入"
-    };
+    public string TreeLabel { get; private set; } = "不计入";
     public bool TreeOff => _treeMode == null;
     public bool TreeCurrent => _treeMode == "custom";
     public bool TreeFull => _treeMode == "full";

@@ -132,17 +132,34 @@ public sealed class OverlayWorkshopFlowTests
         w.IsWideLayout = false;
         w.SelectSlot(1);
         w.TargetSocket(0);
-        for (int i = 1; i <= 3; i++)
+        int expectedSockets = w.CurrentLoadout.Slots[1]!.MaxSockets;
+        var equipByKey = pack.Equipment.ToDictionary(e => e.Key, StringComparer.Ordinal);
+        Assert.Equal(BuildWorkshopCalculator.GetDefaultSocketCount(equipment[1].Key, equipByKey), expectedSockets);
+        for (int i = 1; i <= expectedSockets; i++)
         {
             Assert.Contains($"孔 {i}", w.AffixDestination);
             w.SocketAffix("is-1");
-            Assert.Equal(i < 3, w.IsCompactLibrary);
+            Assert.Equal(i < expectedSockets, w.IsCompactLibrary);
         }
         var sockets = w.CurrentLoadout.Slots[1]!.Sockets;
         Assert.All(sockets, s => Assert.Equal("is-1", s?.AffixId));
         w.ReplaceActiveItem(equipment[6].Key);
         Assert.Equal(equipment[6].Key, w.CurrentLoadout.Slots[1]!.ItemKey);
-        Assert.Equal(sockets, w.CurrentLoadout.Slots[1]!.Sockets);
+        int replacedSockets = BuildWorkshopCalculator.GetDefaultSocketCount(equipment[6].Key, equipByKey);
+        Assert.Equal(replacedSockets, w.CurrentLoadout.Slots[1]!.MaxSockets);
+        Assert.Equal(Math.Min(sockets.Length, replacedSockets), w.CurrentLoadout.Slots[1]!.Sockets.Count(s => s?.AffixId == "is-1"));
+
+        // 验证真实默认孔位（排除合成卷轴）与远古第 5 档词条
+        Assert.Equal(8, BuildWorkshopCalculator.GetDefaultSocketCount("item_dc_princes_knife", equipByKey));
+        Assert.Equal(3, BuildWorkshopCalculator.GetDefaultSocketCount("item_dc_devils_will", equipByKey));
+        Assert.Equal(3, BuildWorkshopCalculator.GetDefaultSocketCount("item_dagon_5", equipByKey));
+        Assert.Equal(2, BuildWorkshopCalculator.GetDefaultSocketCount("item_black_king_bar", equipByKey));
+        Assert.Equal(2, BuildWorkshopCalculator.GetDefaultSocketCount("item_necronomicon_3", equipByKey));
+        w.PaletteTier = 5;
+        w.ClearSocket(0);
+        w.SocketAffix("is-3");
+        Assert.Equal(5, w.CurrentLoadout.Slots[1]!.Sockets[0]!.Tier);
+        Assert.Equal(2, BuildWorkshopCalculator.ComputeSlotCalc(w.CurrentLoadout.Slots[1], pack.WebAffixes!.ToDictionary(a => a.Id, StringComparer.Ordinal)).ExtraCharges);
     }
 
     [AvaloniaFact]

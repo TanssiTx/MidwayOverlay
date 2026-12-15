@@ -18,7 +18,7 @@
             <TextBlock Classes="r-sub" FontSize="11.5" Text="{Binding CarrierPosition}"/>
           </StackPanel>
           <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Top" HorizontalAlignment="Right">
-            <Border Classes="rar-chip" Classes.rar-uncommon="{Binding IsUncommon}" Classes.rar-rare="{Binding IsRare}" Classes.rar-legendary="{Binding IsLegendary}" Classes.rar-eldritch="{Binding IsEldritch}">
+            <Border Classes="rar-chip" Classes.rar-uncommon="{Binding IsUncommon}" Classes.rar-rare="{Binding IsRare}" Classes.rar-legendary="{Binding IsLegendary}" Classes.rar-ancient="{Binding IsAncient}" Classes.rar-eldritch="{Binding IsEldritch}">
               <TextBlock FontSize="11" Text="{Binding RankBadge}" ToolTip.Tip="{Binding Detail}"/>
             </Border>
             <TextBlock Classes="gold" FontSize="11" HorizontalAlignment="Right" Text="{Binding BonusBadge}" IsVisible="{Binding HasBonusPct}"/>

@@ -45,7 +45,7 @@ public static partial class BuildShareCodec
                 w.WriteStartArray();
                 w.WriteStringValue(slot.ItemKey);
                 w.WriteStartArray();
-                int count = Math.Clamp(slot.Sockets.IsDefault ? slot.MaxSockets : slot.Sockets.Length, 1, 6);
+                int count = Math.Clamp(slot.Sockets.IsDefault ? slot.MaxSockets : slot.Sockets.Length, 1, BuildWorkshopCalculator.MaxItemSockets);
                 for (int k = 0; k < count; k++)
                 {
                     var sock = !slot.Sockets.IsDefault && k < slot.Sockets.Length ? slot.Sockets[k] : null;
@@ -57,7 +57,7 @@ public static partial class BuildShareCodec
                     {
                         w.WriteStartArray();
                         w.WriteStringValue(sock.AffixId);
-                        w.WriteNumberValue(Math.Clamp(sock.Tier, 1, 4));
+                        w.WriteNumberValue(Math.Clamp(sock.Tier, 1, BuildWorkshopCalculator.MaxAffixTier));
                         w.WriteEndArray();
                     }
                 }
@@ -181,7 +181,7 @@ public static partial class BuildShareCodec
                 int sockCount = slotEl[1].GetArrayLength();
                 if (!equipByKey.TryGetValue(itemKey, out var eq) ||
                     !BuildWorkshopCalculator.IsEquippableInBuild(eq) ||
-                    sockCount is < 1 or > 6)
+                    sockCount is < 1 or > BuildWorkshopCalculator.MaxItemSockets)
                 {
                     error = "分享方案含未收录或不可穿戴的装备，或孔位无效，未载入草稿。";
                     return false;
@@ -206,7 +206,7 @@ public static partial class BuildShareCodec
                     string affixId = aEl[0].GetString() ?? "";
                     if (!affixById.TryGetValue(affixId, out var affix) ||
                         !AllowedCategories.Contains(affix.Category) ||
-                        tier is < 1 or > 4)
+                        tier is < 1 or > BuildWorkshopCalculator.MaxAffixTier)
                     {
                         error = "分享方案含未收录的强化或无效档位。";
                         return false;
@@ -256,7 +256,7 @@ public static partial class BuildShareCodec
                 string? actKey = affix.ActivityKeys?.FirstOrDefault(k => catalog.Find(k) is not null)
                                  ?? affix.ActivityKeys?.FirstOrDefault();
                 if (!string.IsNullOrEmpty(actKey))
-                    Add(BuildGoalKind.Affix, actKey, Math.Clamp(sock.Tier, 1, 4), slot.ItemKey);
+                    Add(BuildGoalKind.Affix, actKey, Math.Clamp(sock.Tier, 1, BuildWorkshopCalculator.MaxAffixTier), slot.ItemKey);
             }
         }
 
@@ -342,12 +342,13 @@ public static partial class BuildShareCodec
                 : Array.FindIndex(slots, s => s is null);
             if (targetSlot < 0) { skippedItems++; continue; }
 
+            int realSockets = BuildWorkshopCalculator.GetDefaultSocketCount(key, equipByKey);
             var socketList = new List<BuildSocketEntry?>();
             // Web 工坊按记录顺序放入主强化。附属邪异保留在战报中，不另占一孔。
             foreach (var aff in (item.Affixes ?? []).OrderBy(a => a.RecordIndex))
             {
                 if (!string.IsNullOrEmpty(aff.EldritchKey)) attached++;
-                if (socketList.Count < 6 && actKeyToAffix.TryGetValue(aff.Key, out var wa))
+                if (socketList.Count < BuildWorkshopCalculator.MaxItemSockets && actKeyToAffix.TryGetValue(aff.Key, out var wa))
                 {
                     int tier = BuildWorkshopCalculator.NormalizeTier(wa, aff.Level ?? 1);
                     socketList.Add(new BuildSocketEntry(wa.Id, tier));
@@ -355,7 +356,7 @@ public static partial class BuildShareCodec
                 else skippedAffixes++;
             }
 
-            int maxSockets = Math.Clamp(Math.Max(3, socketList.Count), 1, 6);
+            int maxSockets = Math.Clamp(Math.Max(realSockets, socketList.Count), 1, BuildWorkshopCalculator.MaxItemSockets);
             while (socketList.Count < maxSockets) socketList.Add(null);
 
             slots[targetSlot] = new BuildSlotConfig(key, maxSockets, [.. socketList]);
@@ -364,7 +365,7 @@ public static partial class BuildShareCodec
 
         List<string> details = [];
         if (skippedItems > 0) details.Add($"{skippedItems} 件未能放入的装备");
-        if (skippedAffixes > 0) details.Add($"{skippedAffixes} 条未匹配或超过六孔的强化");
+        if (skippedAffixes > 0) details.Add($"{skippedAffixes} 条未匹配或超过八孔的强化");
         if (attached > 0) details.Add($"{attached} 条附属邪异");
         note = details.Count == 0 ? "" : string.Join("、", details) + "保留在原战报，不计入六格模拟。";
         var souvenirs = SouvenirIds(pack, (player.Items ?? []).Where(i => i.IsSouvenir)
@@ -415,8 +416,14 @@ public static partial class BuildShareCodec
             for (int q = 0; q < g.Quantity; q++)
             {
                 int idx = !string.IsNullOrEmpty(g.CarrierKey)
-                    ? slotItems.FindIndex(s => s.ItemKey == g.CarrierKey && s.Sockets.Count < 6)
-                    : slotItems.FindIndex(s => s.Sockets.Count < 6);
+                    ? slotItems.FindIndex(s => s.ItemKey == g.CarrierKey && s.Sockets.Count < BuildWorkshopCalculator.GetDefaultSocketCount(s.ItemKey, equipByKey))
+                    : slotItems.FindIndex(s => s.Sockets.Count < BuildWorkshopCalculator.GetDefaultSocketCount(s.ItemKey, equipByKey));
+                if (idx < 0)
+                {
+                    idx = !string.IsNullOrEmpty(g.CarrierKey)
+                        ? slotItems.FindIndex(s => s.ItemKey == g.CarrierKey && s.Sockets.Count < BuildWorkshopCalculator.MaxItemSockets)
+                        : slotItems.FindIndex(s => s.Sockets.Count < BuildWorkshopCalculator.MaxItemSockets);
+                }
                 if (idx < 0 && !string.IsNullOrEmpty(g.CarrierKey) &&
                     equipByKey.TryGetValue(g.CarrierKey, out var ceq) && BuildWorkshopCalculator.IsEquippableInBuild(ceq) &&
                     slotItems.Count < BuildWorkshopCalculator.MaxBuildSlots)
@@ -432,7 +439,8 @@ public static partial class BuildShareCodec
         for (int i = 0; i < slotItems.Count; i++)
         {
             var (itemKey, socks) = slotItems[i];
-            int maxSockets = Math.Clamp(Math.Max(3, socks.Count), 1, 6);
+            int realSockets = BuildWorkshopCalculator.GetDefaultSocketCount(itemKey, equipByKey);
+            int maxSockets = Math.Clamp(Math.Max(realSockets, socks.Count), 1, BuildWorkshopCalculator.MaxItemSockets);
             while (socks.Count < maxSockets) socks.Add(null);
             slots[i] = new BuildSlotConfig(itemKey, maxSockets, [.. socks]);
         }

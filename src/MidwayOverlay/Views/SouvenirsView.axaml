@@ -195,12 +195,13 @@
                           <ItemsControl IsVisible="{Binding HasProperties}" ItemsSource="{Binding Properties}">
                             <ItemsControl.ItemTemplate>
                               <DataTemplate x:DataType="vm:CodexPropertyRow">
-                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5" Margin="0,2">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="4" Margin="0,2">
                                   <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
                                   <Border Grid.Column="1" Classes="rar-chip"><TextBlock Text="{Binding T1}" Classes="mono" FontSize="11" /></Border>
                                   <Border Grid.Column="2" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-uncommon"><TextBlock Text="{Binding T2}" Classes="mono" FontSize="11" /></Border>
                                   <Border Grid.Column="3" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-rare"><TextBlock Text="{Binding T3}" Classes="mono" FontSize="11" /></Border>
-                                  <Border Grid.Column="4" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-legendary"><TextBlock Text="{Binding T4}" Classes="mono" FontSize="11" /></Border>
+                                  <Border Grid.Column="4" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-legendary" ToolTip.Tip="{Binding AncientTooltip}"><TextBlock Text="{Binding T4}" Classes="mono" FontSize="11" /></Border>
+                                  <Border Grid.Column="5" IsVisible="{Binding HasT5}" Classes="rar-chip rar-ancient" ToolTip.Tip="远古（5 档上限，由传说强化升级获得）"><TextBlock Text="{Binding T5}" Classes="mono" FontSize="11" /></Border>
                                 </Grid>
                               </DataTemplate>
                             </ItemsControl.ItemTemplate>

@@ -5,7 +5,7 @@ function mountMatchReader(app, data, onSlot) {
   const n=x=>x==null?'—':Number(x).toLocaleString('zh-CN'), term=k=>k?terms[String(k).toLowerCase()]:null, name=k=>term(k)?.n||(k?'图鉴未收录':'未记录');
   const ico=k=>icons[k]?'<img class="icon" alt="" src="'+esc(icons[k])+'">':'';
   const hero=p=>heroes[p.hero_id]?.n||'玩家槽位 '+p.player_slot, active=(x,y)=>x===y?'true':'false';
-  const ranks=['','普通','罕见','稀有','传说'], diffs=['小丑','王牌小丑','宫廷小丑','花衣小丑','木偶王','疯魔'];
+  const ranks=['','普通','罕见','稀有','传说','远古'], diffs=['小丑','王牌小丑','宫廷小丑','花衣小丑','木偶王','疯魔'];
   let slot=r.selected_slot, tab='items';
   const entry=(title,body,icon)=>'<article class="entry"><header>'+ico(icon)+'<h3>'+esc(title)+'</h3></header>'+body+'</article>';
   const block=(title,body)=>'<section class="block"><h2>'+esc(title)+'</h2>'+body+'</section>';

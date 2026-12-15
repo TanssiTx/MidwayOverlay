@@ -124,5 +124,17 @@ class Publications(unittest.TestCase):
         self.assertEqual([len(a["entries"]),len(b["entries"])],[20,2]);self.assertIsNone(b["next"])
         self.assertEqual(len({v["id"] for v in a["entries"]+b["entries"]}),22)
         self.assertEqual(self.call("GET","/api/plaza?cursor=bad")[0],400)
+    def test_eight_sockets_and_tier_five_ancient(self):
+        good=copy.deepcopy(self.pub)
+        good["report"]=None
+        good["build"]["loadout"]={"level":26,"slots":[
+            {"itemKey":"item_dc_princes_knife","maxSockets":8,"sockets":[{"affixId":"is-1","tier":5}]*8},
+            None,None,None,None,None,
+        ]}
+        self.assertEqual(self.create("link",good,secrets.token_urlsafe(32))[0],201)
+        bad_tier=copy.deepcopy(good);bad_tier["build"]["loadout"]["slots"][0]["sockets"][0]["tier"]=6
+        self.assertEqual(self.create("link",bad_tier,secrets.token_urlsafe(32))[0],400)
+        bad_sock=copy.deepcopy(good);bad_sock["build"]["loadout"]["slots"][0]["maxSockets"]=9;bad_sock["build"]["loadout"]["slots"][0]["sockets"].append(None)
+        self.assertEqual(self.create("link",bad_sock,secrets.token_urlsafe(32))[0],400)
 
 if __name__=="__main__":unittest.main()

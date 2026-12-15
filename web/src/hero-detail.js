@@ -19,14 +19,14 @@ const HERO_SHEET_GROUPS = [
     ['spellLifesteal','法术吸血 · 英雄','%',2], ['creepSpell','法术吸血 · 非英雄','%',2],
   ]],
   ['属性与施法', 'hud:all', [
-    ['str','力量','',1], ['agi','敏捷','',1], ['int','智力','',1],
+    ['str','力量','',3], ['agi','敏捷','',3], ['int','智力','',3],
     ['hp','生命上限','',0], ['mp','魔法上限','',0], ['castRange','额外施法距离','',0],
     ['aoe','额外作用范围','',0], ['cooldown','冷却缩减','%',2],
     ['manaCost','魔法消耗降低','%',2], ['debuffAmp','负面状态持续时间','%',2],
   ]],
 ];
 const heroSheetRows = new Map(HERO_SHEET_GROUPS.flatMap(g => g[2]).map(row => [row[0],row]));
-const sheetNumbers=[0,1,2].map(digits=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:digits}));
+const sheetNumbers=[0,1,2,3].map(digits=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:digits}));
 const sheetFmt = (n,digits) => sheetNumbers[digits].format(+n.toFixed(digits));
 function rowNumbers(v, key) {
   if (key === 'attack') return [v.attackMin,v.attackMax];
@@ -62,7 +62,7 @@ function sheetExplanation(key, hero, level, v, totals) {
   }
   switch (key) {
     case 'attack': return '基础白字 '+v.baseAttackMin+'–'+v.baseAttackMax+'（固有 '+s.attackMin+'–'+s.attackMax+' + 属性 '+f(v.attackAttr)+'），受基础攻击力增幅 '+effective('基础攻击力增幅%')+'% 影响，再加装备与升级固定攻击力 '+effective('攻击力')+'，结果取整。';
-    case 'baseAttack': return '固有攻击 '+s.attackMin+'–'+s.attackMax+' + 属性折算 '+f(v.attackAttr)+'（'+(s.primary==='all'?'全才三围合计 × 0.45':'主属性 1:1 折算')+'）。基础攻击力增幅光环与幻象继承均以此白字为基数。';
+    case 'baseAttack': return '固有攻击 '+s.attackMin+'–'+s.attackMax+' + 属性折算 '+f(v.attackAttr)+'（'+(s.primary==='all'?'全才三围合计 × 0.45':'主属性 1:1 折算')+'），向下取整。';
     case 'bonusAttack': return '基础攻击力增幅光环（'+effective('基础攻击力增幅%')+'%）放大白字部分，再加装备与永久升级固定攻击力 '+effective('攻击力')+'（不计入白字基数）。';
     case 'attackPoints': {
       const flat = s.attackSpeed+v.whole.agi+b('攻击速度');
@@ -111,7 +111,7 @@ function sheetExplanation(key, hero, level, v, totals) {
     }
     case 'castRange': return '在技能原有施法距离上增加 '+f(v.castRange)+'；以太透镜与达贡系不重复计入，永久升级独立叠加。';
     case 'aoe': return '在可受作用范围加成影响的技能半径上增加 '+f(v.aoe)+'；裂隙之石系同组只取最高值，永久升级独立叠加。';
-    case 'cooldown': return '各有效冷却来源折减剩余时间。原本 10 秒的可缩减冷却变为 '+f(10*(1-v.cooldown/100))+' 秒。';
+    case 'cooldown': return '各有效来源依次缩短剩余冷却。10 秒 × (1 − '+f(v.cooldown)+'%) = '+sheetFmt(10*(1-v.cooldown/100),3)+' 秒。';
     case 'manaCost': return '各有效魔耗降低来源按剩余消耗比例折减（慧光系只取最高）。原本消耗 100 点魔法的技能变为 '+f(100*(1-v.manaCost/100))+' 点。';
     case 'debuffAmp': return '施加给敌方的负面状态持续时间延长 '+f(v.debuffAmp)+'%。原本 4 秒的负面状态变为 '+f(4*(1+v.debuffAmp/100))+' 秒。';
     default: return '';

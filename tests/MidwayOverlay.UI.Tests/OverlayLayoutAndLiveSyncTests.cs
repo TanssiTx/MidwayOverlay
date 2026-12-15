@@ -223,13 +223,13 @@ public sealed class OverlayLayoutAndLiveSyncTests
                 });
                 Dispatcher.UIThread.RunJobs();
 
-                // 钉住三类典型装备：单层合成（黑皇杖）、多层嵌套合成（散夜对剑）、双份同名配件（黯灭）
+                // 钉住三类典型装备：单层合成（黑皇杖）、多层嵌套合成（散夜对剑）、双份同名秘银锤古董（守卫之眼）
                 var bkb = vm.FilteredEquipment.Single(e => e.Key == "item_black_king_bar");
                 var sny = vm.FilteredEquipment.Single(e => e.Key == "item_sange_and_yasha");
-                var desolator = vm.FilteredEquipment.Single(e => e.Key == "item_desolator");
+                var watchersGaze = vm.FilteredEquipment.Single(e => e.Key == "item_watchers_gaze");
                 vm.TogglePinEquipmentCommand.Execute(bkb);
                 vm.TogglePinEquipmentCommand.Execute(sny);
-                vm.TogglePinEquipmentCommand.Execute(desolator);
+                vm.TogglePinEquipmentCommand.Execute(watchersGaze);
                 Assert.True(sny.HasLeafBreakdown);
                 Assert.True(sny.LeafComponentCount >= 4);
 
@@ -252,7 +252,7 @@ public sealed class OverlayLayoutAndLiveSyncTests
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.Contains(vm.PinnedShopAlerts, a => a.Key == "item_black_king_bar" && a.AlertText.Contains("商店有散件"));
-                Assert.Contains(vm.PinnedShopAlerts, a => a.Key == "item_desolator" && a.AlertText.Contains("商店有散件"));
+                Assert.Contains(vm.PinnedShopAlerts, a => a.Key == "item_watchers_gaze" && a.AlertText.Contains("商店有前置散件") && a.AlertText.Contains("秘银锤"));
                 Assert.Contains(vm.PinnedShopAlerts, a => a.Key == "item_sange_and_yasha" && a.AlertText.Contains("商店有前置散件"));
                 Assert.Contains(bkb.Components, c => c.Key == "item_mithril_hammer" && c.IsInShopShelf && c.ShowShelfHighlight);
 
@@ -275,7 +275,7 @@ public sealed class OverlayLayoutAndLiveSyncTests
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.DoesNotContain(vm.PinnedShopAlerts, a => a.Key == "item_black_king_bar" && a.AlertText.Contains("秘银锤"));
-                Assert.Contains(vm.PinnedShopAlerts, a => a.Key == "item_desolator" && a.AlertText.Contains("秘银锤"));
+                Assert.Contains(vm.PinnedShopAlerts, a => a.Key == "item_watchers_gaze" && a.AlertText.Contains("秘银锤"));
                 Assert.Contains(bkb.Components, c => c.Key == "item_mithril_hammer" && c.IsOwned && !c.ShowShelfHighlight);
 
                 // 4. 背包已持有整件黑皇杖 -> 提示「背包已持有成装 ✓」，挂件显示「已持有 ✓」

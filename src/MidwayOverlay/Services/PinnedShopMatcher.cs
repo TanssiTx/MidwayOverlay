@@ -57,7 +57,8 @@ internal static class PinnedShopMatcher
         EquipmentEntry entry,
         IReadOnlyDictionary<string, EquipmentEntry> equipByKey)
     {
-        if (entry.Recipe is not { Components.Count: > 0 } recipe)
+        if (entry.UsesReferencePrice() || entry.Key.StartsWith("item_recipe_", StringComparison.Ordinal) ||
+            entry.Recipe is not { Components.Count: > 0 } recipe)
             return new LeafDecomposition(0, string.Empty);
 
         List<string> bestLeaves = [];
@@ -86,6 +87,9 @@ internal static class PinnedShopMatcher
         HashSet<string> stack,
         List<string> leaves)
     {
+        if (key.StartsWith("item_recipe_", StringComparison.Ordinal))
+            return;
+
         if (!equipByKey.TryGetValue(key, out var item))
             return;
 

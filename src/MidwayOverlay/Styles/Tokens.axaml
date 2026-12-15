@@ -54,6 +54,8 @@
   <Color x:Key="Color.RarRareTint">#FF21142D</Color>
   <Color x:Key="Color.RarLegendary">#FFE4B752</Color>
   <Color x:Key="Color.RarLegendaryTint">#FF2A2110</Color>
+  <Color x:Key="Color.RarAncient">#FFFF8F3D</Color>
+  <Color x:Key="Color.RarAncientTint">#FF2D190D</Color>
   <Color x:Key="Color.RarEldritch">#FFDB645E</Color>
   <Color x:Key="Color.RarEldritchTint">#FF2B1314</Color>
 
@@ -106,6 +108,8 @@
   <SolidColorBrush x:Key="Brush.RarRareTint" Color="{StaticResource Color.RarRareTint}" />
   <SolidColorBrush x:Key="Brush.RarLegendary" Color="{StaticResource Color.RarLegendary}" />
   <SolidColorBrush x:Key="Brush.RarLegendaryTint" Color="{StaticResource Color.RarLegendaryTint}" />
+  <SolidColorBrush x:Key="Brush.RarAncient" Color="{StaticResource Color.RarAncient}" />
+  <SolidColorBrush x:Key="Brush.RarAncientTint" Color="{StaticResource Color.RarAncientTint}" />
   <SolidColorBrush x:Key="Brush.RarEldritch" Color="{StaticResource Color.RarEldritch}" />
   <SolidColorBrush x:Key="Brush.RarEldritchTint" Color="{StaticResource Color.RarEldritchTint}" />
 

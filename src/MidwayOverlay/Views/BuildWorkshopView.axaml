@@ -143,7 +143,7 @@
                       Value="{Binding HeroLevel, Mode=TwoWay}" VerticalAlignment="Center" />
               <Button Grid.Column="2" Classes="quiet-btn" Padding="8,1" MinHeight="24" Content="+" Command="{Binding StepLevelCommand}" CommandParameter="1" />
             </Grid>
-            <!-- 1. 英雄状态 HUD（同步 Web hero-hud + 28 项属性明细表） -->
+            <!-- 1. 英雄状态与战斗属性明细 -->
             <Border Classes="ws-card" IsVisible="{Binding ShowDetails}">
               <StackPanel Spacing="7">
                 <TextBlock Text="{Binding HeroMetaText}" Classes="muted" FontSize="12" />
@@ -255,7 +255,7 @@
                   </StackPanel>
                 </Border>
 
-                <!-- 28 项战斗属性裸装/穿装对比表（折叠） -->
+                <!-- 同等级裸装与穿装对比 -->
                 <Border IsVisible="{Binding IsStatSheetOpen}" Classes="dt-box" Padding="8,7">
                   <StackPanel Spacing="8">
                     <TextBlock Classes="muted" FontSize="11" TextWrapping="Wrap"
@@ -264,8 +264,8 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="svc:HeroSheetGroupResult">
                           <StackPanel Spacing="3" Margin="0,0,0,6">
-                            <Grid ColumnDefinitions="*,64,56,64" Margin="0,0,0,2">
-                              <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                            <Grid ColumnDefinitions="*,62,62,62" Margin="0,0,56,2">
+                              <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
                               <TextBlock Grid.Column="1" Text="裸装" Classes="muted" FontSize="11" HorizontalAlignment="Right" />
                               <TextBlock Grid.Column="2" Text="差值" Classes="muted" FontSize="11" HorizontalAlignment="Right" />
                               <TextBlock Grid.Column="3" Text="穿装" Classes="muted" FontSize="11" HorizontalAlignment="Right" />
@@ -273,14 +273,21 @@
                             <ItemsControl ItemsSource="{Binding Rows}">
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="svc:HeroSheetRowResult">
-                                  <Expander Margin="0,1" Padding="4,2" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Rule}">
+                                  <Expander Margin="0,1" Padding="4,2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Rule}">
                                     <Expander.Header>
-                                      <Grid ColumnDefinitions="*,62,56,62">
-                                        <TextBlock Text="{Binding Label}" FontSize="11.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding BaseText}" Classes="muted mono" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{Binding DiffText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtGold}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding TotalText}" Classes="mono" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                      </Grid>
+                                      <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold"
+                                                   IsVisible="{Binding !#WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).IsWideLayout}" />
+                                        <Grid ColumnDefinitions="*,62,62,62">
+                                          <TextBlock Text="{Binding Label}" FontSize="11.5" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                     IsVisible="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).IsWideLayout}" />
+                                          <TextBlock Grid.Column="1" Text="{Binding BaseText}" Classes="muted mono" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                          <TextBlock Grid.Column="2" Text="{Binding DiffText}" Classes="mono" FontSize="11" TextWrapping="Wrap"
+                                                     Foreground="{StaticResource Brush.DtGold}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                          <TextBlock Grid.Column="3" Text="{Binding TotalText}" Classes="mono" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                      </StackPanel>
                                     </Expander.Header>
                                     <StackPanel Spacing="3" Margin="2,4,2,4">
                                       <TextBlock Text="{Binding Explanation}" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
@@ -301,7 +308,7 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <StackPanel IsVisible="{Binding HasOtherEffects}" Spacing="3">
-                      <TextBlock Text="其他装备效果（不计入常驻数值）" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}" />
+                      <TextBlock Text="其他装备和升级效果（不计入常驻数值）" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink2}" />
                       <ItemsControl ItemsSource="{Binding OtherEffects}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="svc:GearOtherEffect">
@@ -403,31 +410,8 @@
                           Command="{Binding SetLibraryModeCommand}" CommandParameter="equip" Click="OnJumpToLibraryClick" />
                 </Grid>
 
-                <!-- 孔数选择 1..6 -->
-                <WrapPanel IsVisible="{Binding HasActiveItem}" Orientation="Horizontal">
-                  <TextBlock Text="镶孔数：" Classes="muted" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
-                  <ItemsControl ItemsSource="{Binding SocketCountChips}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:WorkshopCountChip">
-                        <Button Classes="tier-pill" Classes.active="{Binding IsActive}" Content="{Binding Label}"
-                                Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketCountCommand}"
-                                CommandParameter="{Binding Count}" />
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </WrapPanel>
-
-                <!-- 缩孔撤销提示 -->
-                <Border IsVisible="{Binding HasShrinkUndo}" Classes="dt-box" Padding="8,5">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <TextBlock Text="{Binding ShrinkUndoText}" FontSize="11.5" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Button Grid.Column="1" Classes="quiet-btn active" Padding="7,2" MinHeight="22" FontSize="11.5" Content="撤销缩减"
-                            Command="{Binding UndoSocketShrinkCommand}" />
-                  </Grid>
-                </Border>
+                <!-- 真实默认孔位显示 -->
+                <TextBlock IsVisible="{Binding HasActiveItem}" Text="{Binding ActiveSocketSummary}" Classes="muted" FontSize="12" />
 
                 <!-- 镶孔列表 -->
                 <ItemsControl IsVisible="{Binding HasActiveItem}" ItemsSource="{Binding ActiveSockets}">
@@ -483,6 +467,8 @@
                                           Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketTierCommand}" CommandParameter="{Binding CmdT3}" />
                                   <Button Classes="tier-pill" Classes.active="{Binding IsT4}" IsEnabled="{Binding AllowT4}" Content="传说"
                                           Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketTierCommand}" CommandParameter="{Binding CmdT4}" />
+                                  <Button Classes="tier-pill" Classes.active="{Binding IsT5}" IsEnabled="{Binding AllowT5}" Content="远古"
+                                          Command="{Binding #WorkshopRoot.((vm:BuildWorkshopViewModel)DataContext).SetSocketTierCommand}" CommandParameter="{Binding CmdT5}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="3" Margin="0,0,0,2">
                                   <Button Classes="tier-pill" IsEnabled="{Binding CanMoveUp}" Content="↑" ToolTip.Tip="上移（影响相邻增幅）"
@@ -721,6 +707,7 @@
                   <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier2}" Content="罕" Command="{Binding SetPaletteTierCommand}" CommandParameter="2" />
                   <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier3}" Content="稀" Command="{Binding SetPaletteTierCommand}" CommandParameter="3" />
                   <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier4}" Content="传" Command="{Binding SetPaletteTierCommand}" CommandParameter="4" />
+                  <Button Classes="tier-pill" Classes.active="{Binding IsPaletteTier5}" Content="远" Command="{Binding SetPaletteTierCommand}" CommandParameter="5" />
                 </StackPanel>
                 <TextBox Grid.Column="1" Classes="search-input" FontSize="12" MinHeight="26" Padding="8,3"
                          Watermark="搜词条/技能/拼音…" Text="{Binding PaletteQuery, Mode=TwoWay}" />

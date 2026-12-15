@@ -20,7 +20,10 @@ public enum CodexTabKind
 
 public sealed record CodexPropertyRow(string Label, string T1, string T2, string T3, string T4, bool HasFourTiers)
 {
-    public string CompactValues => HasFourTiers ? $"{T1} / {T2} / {T3} / {T4}" : T1;
+    public string T5 => MidwayMechanicsCalculator.ComputeAncientTierValueText(Label, T3, T4, HasFourTiers);
+    public bool HasT5 => HasFourTiers && T5.Length > 0;
+    public string CompactValues => HasT5 ? $"{T1} / {T2} / {T3} / {T4} / {T5}" : HasFourTiers ? $"{T1} / {T2} / {T3} / {T4}" : T1;
+    public string AncientTooltip => MidwayMechanicsCalculator.FormatAncientTierPreview(Label, T1, T2, T3, T4, HasFourTiers);
 }
 
 public sealed record CodexAugmentItem(
@@ -165,8 +168,8 @@ public sealed partial class BlessingNodeViewModel : ObservableObject
     public string ShortName => Entry.ShortName;
     public string Description => Entry.Description;
     public int Cost => Entry.Cost;
-    public string CostText => $"{Cost} 齿轮";
-    public string SeqBadge => $"第 {TrackStep} 级";
+    public string CostText => $"{Cost} 点";
+    public string SeqBadge => $"第 {TrackStep} 阶";
     public bool HasIcon => Icon is not null;
     public bool HasAttrs => Attrs.Length > 0;
     public string SearchKey => Entry.SearchKey;
@@ -187,7 +190,7 @@ public sealed partial class BlessingTrackViewModel : ObservableObject
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgressText))] private int _depth;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgressText))] private int _spentCost;
-    public string ProgressText => $"{Depth}/{Nodes.Length} · {SpentCost}/{TotalCost} 齿轮";
+    public string ProgressText => $"{Depth}/{Nodes.Length} 阶 · {SpentCost}/{TotalCost} 点";
 }
 
 public sealed partial class AchievementItemViewModel : ObservableObject
@@ -1029,7 +1032,7 @@ public sealed partial class CodexBrowserViewModel : ObservableObject
         }
         SpentBlessingCogs = spent;
         UnlockedBlessingCount = unlocked;
-        BlessingProgressText = $"已投入 {spent} / {TotalBlessingCogs} 齿轮 · 已激活 {unlocked} / {TotalBlessingCount} 项";
+        BlessingProgressText = $"已投入 {spent} / {TotalBlessingCogs} 点 · 已激活 {unlocked} / {TotalBlessingCount} 项";
         OnPropertyChanged(nameof(BlessingProgressPercent));
 
         ActiveBlessingBonuses.Clear();

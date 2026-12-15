@@ -407,6 +407,10 @@
     <Setter Property="Background" Value="{StaticResource Brush.RarLegendaryTint}" />
     <Setter Property="BorderBrush" Value="{StaticResource Brush.RarLegendary}" />
   </Style>
+  <Style Selector="Border.affix-bar.rar-ancient">
+    <Setter Property="Background" Value="{StaticResource Brush.RarAncientTint}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Brush.RarAncient}" />
+  </Style>
   <Style Selector="Border.affix-bar.rar-eldritch">
     <Setter Property="Background" Value="{StaticResource Brush.RarEldritchTint}" />
     <Setter Property="BorderBrush" Value="{StaticResource Brush.RarEldritch}" />
@@ -430,6 +434,10 @@
   <Style Selector="Border.rar-chip.rar-legendary">
     <Setter Property="Background" Value="{StaticResource Brush.RarLegendaryTint}" />
     <Setter Property="BorderBrush" Value="{StaticResource Brush.RarLegendary}" />
+  </Style>
+  <Style Selector="Border.rar-chip.rar-ancient">
+    <Setter Property="Background" Value="{StaticResource Brush.RarAncientTint}" />
+    <Setter Property="BorderBrush" Value="{StaticResource Brush.RarAncient}" />
   </Style>
   <Style Selector="Border.rar-chip.rar-eldritch">
     <Setter Property="Background" Value="{StaticResource Brush.RarEldritchTint}" />

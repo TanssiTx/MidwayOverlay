@@ -46,9 +46,9 @@ public sealed class BuildImageDocument : IDisposable
             ("生命上限", v.Hp.ToString("N0", CultureInfo.InvariantCulture)),
             ("魔法上限", v.Mp.ToString("N0", CultureInfo.InvariantCulture)),
             ("攻击力", v.AttackText),
-            ("力量", BuildWorkshopCalculator.GearNumber(v.Str)),
-            ("敏捷", BuildWorkshopCalculator.GearNumber(v.Agi)),
-            ("智力", BuildWorkshopCalculator.GearNumber(v.Int)),
+            ("力量", v.Str.ToString("0.###", CultureInfo.InvariantCulture)),
+            ("敏捷", v.Agi.ToString("0.###", CultureInfo.InvariantCulture)),
+            ("智力", v.Int.ToString("0.###", CultureInfo.InvariantCulture)),
             ("护甲", BuildWorkshopCalculator.GearNumber(v.Armor)),
             ("攻击速度", v.Speed.ToString(CultureInfo.InvariantCulture)),
             ("移动速度", v.Move.ToString(CultureInfo.InvariantCulture)),
@@ -65,7 +65,7 @@ public sealed class BuildImageDocument : IDisposable
                 emptySlots.Add(pos);
                 continue;
             }
-            var calc = BuildWorkshopCalculator.ComputeSlotCalc(sl);
+            var calc = BuildWorkshopCalculator.ComputeSlotCalc(sl, affixById);
             var rows = new List<(string Text, bool Secondary)>();
             for (int k = 0; k < sl.Sockets.Length; k++)
             {
@@ -91,9 +91,12 @@ public sealed class BuildImageDocument : IDisposable
         if (loadout.SouvenirIds is { Length: > 0 } ids)
             groups.Add(($"纪念品　{ids.Length} / 12", null,
                 [(string.Join("、", ids.Select(id => pack.Souvenirs?.FirstOrDefault(s => s.Id == id)?.Name ?? "未收录")), false)]));
-        if (loadout.TreeMode is not null)
-            groups.Add(("永久升级", null, [(loadout.TreeMode == "full" ? "全部满级" :
-                "各路线阶数：" + string.Join(" / ", loadout.TreeDepths!.ToCharArray()), false)]));
+        if (loadout.TreeMode is not null && totals.BlessingCount > 0 && pack.BlessingsTree is { } tree)
+        {
+            var routes = loadout.TreeMode == "full" ? "全部满级" : string.Join("、", tree.Tracks
+                .Zip(loadout.TreeDepths!).Where(pair => pair.Second != '0').Select(pair => $"{pair.First.Name} {pair.Second} 阶"));
+            groups.Add(($"永久升级 · {totals.BlessingCount} 项，共 {totals.BlessingPoints} 点", null, [(routes, false)]));
+        }
 
         using var measure = Paint(22, Light);
         var page = new Page();
