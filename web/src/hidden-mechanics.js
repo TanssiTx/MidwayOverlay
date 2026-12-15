@@ -1,4 +1,4 @@
-  // 迷乱奇境隐藏机制与进阶专题。全部结论与数值按 Steam Build 27397758 客户端核验。
+  // 迷乱奇境隐藏机制：版本配置、模型参考与历史变化分别说明。
   const HM_VERIFIED_BUILD = '27397758';
   const HIDDEN_MECHANICS_GROUPS = [
     { groupKey: 'prob-truth', label: '概率与运气' },
@@ -10,7 +10,7 @@
     { groupKey: 'boss-bugs', label: '首领盲区与版本录' },
   ];
 
-  // 本版客户端静态解包参数快照，由 tests/hidden-mechanics-data.py 与客户端逐项互验。
+  // 保留配置快照的字段，供维护者本机的客户端核对脚本读取。卷轴整数列仅用于截断假设。
   const HM_RULES = {
     "affix": {
       "base": [1, 1, 0.5, 1.25],
@@ -71,18 +71,18 @@
     "apex": { "firstVisit": 1, "returnDelay": 12, "ascension": 5, "chance": 25, "book": 500, "scroll": 250, "hits": [12, 14, 17, 19, 22, 24] }
   };
 
-  // 38,000 金极限输出 Top 10 逐孔配装快照，由 tests/verify-relics-ceiling.py 逐项核验并支持直接导入工坊。
+  // 同一木桩基准下的逐孔配装；从仓库根运行 node web/tests/hidden-mechanics-regression.mjs 可复算。
   const HM_BUDGET_BUILDS = [
-    {"hero":"矮人直升机","chosenStat":"int","souvenirs":["se-72","se-25","se-10"],"discSave":2220,"totalSockets":24,"totalGold":37245,"dpsBase":39317,"dpsIdeal":44345,"note":"亲王短刀镶超绝蛙强化增幅放大双远古霜燃伤害，4 孔顶满 30 发每秒弹幕上限。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["sa-44",4,"comp"],["sa-44",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-231",3,"comp"],["hs-231",3,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-231",3,"comp"],["hs-231",2,"comp"],["hs-232",2,"comp"],["hs-235",2,"comp"]]],["item_octarine_core",[["sa-45",3,"comp"],["sa-45",3,"comp"],["hs-243",2,"comp"],["hs-244",2,"comp"]]]]},
-    {"hero":"莉娜","chosenStat":"int","souvenirs":["se-75","se-76","se-25"],"discSave":3050,"totalSockets":20,"totalGold":36705,"dpsBase":18065,"dpsIdeal":34791,"note":"单件满强化质变：双远古基础属性配稀有基础与超绝蛙强化增幅达 406.25% 零冷却，配合血精石与圣斧减 30% 魔抗连发神灭斩。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-121",4,"comp"],["hs-174",4,"comp"],["hs-174",3,"free"],["sa-45",3,"free"],["sa-120",3,"free"]]],["item_devastator",[["is-1",3,"scroll"],["is-1",1,"scroll"],["hs-174",3,"comp"],["hs-174",3,"comp"],["hs-178",3,"free"]]],["item_hydras_breath",[["sa-45",3,"comp"],["sa-44",3,"comp"],["hs-174",2,"comp"],["hs-171",2,"comp"],["hs-172",2,"comp"]]]]},
-    {"hero":"祈求者","chosenStat":"int","souvenirs":["se-159","se-160","se-25"],"discSave":3050,"totalSockets":20,"totalGold":34785,"dpsBase":10911,"dpsIdeal":22921,"note":"单件满强化质变：玲珑心双远古配超绝蛙强化增幅达成零冷却无限陨石，全包仅 34,785 金且只穿一双鞋。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-212",4,"comp"],["sa-212",3,"free"],["sa-45",4,"comp"],["sa-45",3,"free"],["hs-341",3,"free"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-45",3,"comp"],["sa-45",3,"comp"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-354",2,"comp"],["hs-354",2,"comp"]]],["item_dc_timeless_relic",[["is-1",2,"scroll"],["hs-354",3,"comp"],["hs-356",2,"comp"]]]]},
-    {"hero":"熊战士","chosenStat":"agi","souvenirs":["se-153","se-38","se-127"],"discSave":2100,"totalSockets":25,"totalGold":37470,"dpsBase":15220,"dpsIdeal":17097,"note":"亲王短刀增幅双远古太刀敏捷暴击，本版 8 层基础怒意配守卫之眼破甲。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-85",5,"upgrade_comp"],["sa-85",5,"ditto"],["sa-85",4,"comp"],["sa-85",3,"free"],["sa-85",3,"free"],["sa-85",3,"comp"],["sa-85",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["hs-420",3,"free"],["hs-420",3,"free"],["hs-420",3,"comp"],["hs-420",2,"comp"],["hs-420",2,"comp"],["hs-420",2,"comp"]]],["item_watchers_gaze",[["is-1",4,"scroll"],["hs-421",3,"comp"],["hs-421",3,"comp"],["hs-421",2,"comp"]]],["item_ristuls_devotion",[["is-1",2,"scroll"],["hs-421",2,"comp"],["sa-169",3,"comp"],["sa-170",3,"comp"],["hs-419",2,"comp"],["hs-423",2,"comp"]]]]},
+    {"hero":"矮人直升机","chosenStat":"int","souvenirs":["se-72","se-25","se-10"],"discSave":2220,"totalSockets":24,"totalGold":37245,"dpsBase":37736,"dpsIdeal":42492,"note":"亲王短刀镶超绝蛙强化增幅放大双远古霜燃伤害，4 孔顶满 30 发每秒弹幕上限。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["sa-44",4,"comp"],["sa-44",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-231",3,"comp"],["hs-231",3,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-231",3,"comp"],["hs-231",2,"comp"],["hs-232",2,"comp"],["hs-235",2,"comp"]]],["item_octarine_core",[["sa-45",3,"comp"],["sa-45",3,"comp"],["hs-243",2,"comp"],["hs-244",2,"comp"]]]]},
+    {"hero":"莉娜","chosenStat":"int","souvenirs":["se-75","se-76","se-25"],"discSave":3050,"totalSockets":20,"totalGold":36705,"dpsBase":18249,"dpsIdeal":35660,"note":"单件满强化质变：双远古基础属性配稀有基础与超绝蛙强化增幅达 406.25% 零冷却，配合血精石与圣斧减 30% 魔抗连发神灭斩（全程常规词条，不依赖神杖池）。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-121",4,"comp"],["hs-174",4,"comp"],["hs-174",3,"free"],["sa-45",3,"free"],["sa-120",3,"free"]]],["item_devastator",[["is-1",3,"scroll"],["is-1",1,"scroll"],["hs-174",3,"comp"],["hs-174",3,"comp"],["hs-174",3,"free"]]],["item_hydras_breath",[["sa-45",3,"comp"],["sa-44",3,"comp"],["hs-174",2,"comp"],["hs-171",2,"comp"],["hs-172",2,"comp"]]]]},
+    {"hero":"祈求者","chosenStat":"int","souvenirs":["se-159","se-160","se-25"],"discSave":3050,"totalSockets":20,"totalGold":34785,"dpsBase":10699,"dpsIdeal":22463,"note":"单件满强化质变：玲珑心双远古配超绝蛙强化增幅达成零冷却无限陨石，全包仅 34,785 金且只穿一双鞋。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-212",4,"comp"],["sa-212",3,"free"],["sa-45",4,"comp"],["sa-45",3,"free"],["hs-341",3,"free"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-45",3,"comp"],["sa-45",3,"comp"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-354",2,"comp"],["hs-354",2,"comp"]]],["item_dc_timeless_relic",[["is-1",2,"scroll"],["hs-354",3,"comp"],["hs-356",2,"comp"]]]]},
+    {"hero":"熊战士","chosenStat":"agi","souvenirs":["se-153","se-38","se-127"],"discSave":2100,"totalSockets":25,"totalGold":37470,"dpsBase":13127,"dpsIdeal":14723,"note":"亲王短刀增幅双远古太刀敏捷暴击，本版 8 层基础怒意配守卫之眼破甲。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-85",5,"upgrade_comp"],["sa-85",5,"ditto"],["sa-85",4,"comp"],["sa-85",3,"free"],["sa-85",3,"free"],["sa-85",3,"comp"],["sa-85",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["hs-420",3,"free"],["hs-420",3,"free"],["hs-420",3,"comp"],["hs-420",2,"comp"],["hs-420",2,"comp"],["hs-420",2,"comp"]]],["item_watchers_gaze",[["is-1",4,"scroll"],["hs-421",3,"comp"],["hs-421",3,"comp"],["hs-421",2,"comp"]]],["item_ristuls_devotion",[["is-1",2,"scroll"],["hs-421",2,"comp"],["sa-169",3,"comp"],["sa-170",3,"comp"],["hs-419",2,"comp"],["hs-423",2,"comp"]]]]},
     {"hero":"琼英碧灵","chosenStat":"int","souvenirs":["se-88","se-25","se-36"],"discSave":2200,"totalSockets":24,"totalGold":36870,"dpsBase":12970,"dpsIdeal":14491,"note":"亲王短刀、血精石、圣斧与怪蛇之息齐聚本英雄池，越界全魔法伤害绕过首领 65 护甲。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_bloodstone",[["is-1",2,"scroll"],["sa-44",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-29",3,"comp"],["hs-29",2,"comp"]]],["item_devastator",[["is-1",4,"scroll"],["hs-29",2,"comp"],["hs-33",2,"comp"],["hs-32",2,"comp"],["hs-32",2,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-34",2,"comp"],["hs-34",2,"comp"],["hs-30",2,"comp"],["hs-36",2,"comp"]]]]},
-    {"hero":"天穹守望者","chosenStat":"int","souvenirs":["se-143","se-142","se-25"],"discSave":2200,"totalSockets":25,"totalGold":36480,"dpsBase":11547,"dpsIdeal":11988,"note":"调谐核心本版延长 6 秒，仅需 1 孔即可本体与分身常驻，亲王短刀增幅双远古霜燃。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["hs-442",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["sa-44",3,"comp"],["hs-437",2,"comp"],["hs-437",2,"comp"]]],["item_dc_khanda",[["is-1",3,"scroll"],["hs-437",3,"comp"],["hs-437",2,"comp"],["sa-207",3,"comp"],["sa-207",2,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["sa-207",2,"comp"],["hs-433",2,"comp"],["hs-443",2,"comp"],["hs-439",2,"comp"]]]]},
-    {"hero":"狙击手","chosenStat":"int","souvenirs":["se-22","se-25","se-36"],"discSave":2200,"totalSockets":21,"totalGold":35855,"dpsBase":7263,"dpsIdeal":7574,"note":"完人之锤纯粹伤害稳定触发霜燃，艾莫克之鞋 7 孔增幅双远古霜燃，超远距离安全输出。","slots":[["item_treads_of_ermacor",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"]]],["item_dc_khanda",[["is-1",2,"scroll"],["sa-40",3,"free"],["sa-40",3,"free"],["sa-40",3,"comp"],["sa-40",3,"comp"]]],["item_watchers_gaze",[["is-1",3,"scroll"],["sa-44",3,"comp"],["sa-44",3,"comp"],["sa-44",3,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-200",2,"comp"],["hs-200",2,"comp"],["hs-201",2,"comp"],["hs-195",2,"comp"]]]]},
-    {"hero":"电炎绝手","chosenStat":"int","souvenirs":["se-25","se-36","se-8"],"discSave":2300,"totalSockets":25,"totalGold":36850,"dpsBase":7029,"dpsIdeal":7306,"note":"霹雳铁手高频触发闪电与双远古霜燃，搭配欺诈师斗篷 7 孔双人护盾且不重复出鞋。","slots":[["item_dc_trickster_cloak",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-44",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-139",2,"comp"],["hs-139",2,"comp"],["hs-139",2,"comp"]]],["item_bloodstone",[["is-1",3,"scroll"],["hs-140",2,"comp"],["hs-140",2,"comp"],["hs-138",3,"comp"],["hs-138",2,"comp"],["hs-138",2,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-129",2,"comp"],["hs-142",2,"comp"],["hs-144",2,"comp"],["hs-145",2,"comp"]]]]},
-    {"hero":"巨魔战将","chosenStat":"agi","souvenirs":["se-22","se-38","se-33"],"discSave":2100,"totalSockets":25,"totalGold":36710,"dpsBase":6120,"dpsIdeal":6460,"note":"亲王短刀增幅双远古完人之锤纯粹伤害，战斗专注突破 700 攻速上限绕过高护甲。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-40",5,"upgrade_comp"],["sa-40",5,"ditto"],["sa-40",4,"comp"],["sa-40",3,"free"],["sa-40",3,"free"],["sa-40",3,"comp"],["sa-40",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["sa-85",3,"free"],["sa-85",3,"free"],["sa-85",3,"comp"],["sa-85",3,"comp"],["hs-254",2,"comp"],["hs-254",2,"comp"]]],["item_watchers_gaze",[["is-1",3,"scroll"],["hs-254",3,"comp"],["hs-253",3,"comp"],["hs-253",3,"comp"]]],["item_ristuls_devotion",[["is-1",2,"scroll"],["hs-262",2,"comp"],["hs-262",2,"comp"],["hs-263",2,"comp"],["hs-263",2,"comp"],["hs-261",2,"comp"]]]]},
-    {"hero":"凯","chosenStat":"agi","souvenirs":["se-80","se-38","se-127"],"discSave":2100,"totalSockets":25,"totalGold":35570,"dpsBase":3087,"dpsIdeal":3245,"note":"亲王短刀增幅双远古太刀敏捷暴击，配合幻象与影武长刀流血稳定输出。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-85",5,"upgrade_comp"],["sa-85",5,"ditto"],["sa-85",4,"comp"],["sa-85",3,"free"],["sa-85",3,"free"],["sa-85",3,"comp"],["sa-85",3,"comp"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-169",3,"free"],["sa-169",3,"free"],["sa-169",3,"comp"],["hs-87",2,"comp"],["hs-87",2,"comp"],["hs-87",2,"comp"]]],["item_watchers_gaze",[["is-1",3,"scroll"],["sa-170",3,"comp"],["sa-170",3,"comp"],["hs-87",2,"comp"]]],["item_ristuls_devotion",[["is-1",2,"scroll"],["hs-89",2,"comp"],["hs-89",2,"comp"],["hs-90",2,"comp"],["hs-90",2,"comp"],["hs-77",2,"comp"]]]]}
+    {"hero":"天穹守望者","chosenStat":"int","souvenirs":["se-143","se-142","se-25"],"discSave":2200,"totalSockets":25,"totalGold":36480,"dpsBase":11361,"dpsIdeal":11776,"note":"调谐核心本版延长 6 秒，仅需 1 孔即可本体与分身常驻，亲王短刀增幅双远古霜燃。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["hs-442",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["sa-44",3,"comp"],["hs-437",2,"comp"],["hs-437",2,"comp"]]],["item_dc_khanda",[["is-1",3,"scroll"],["hs-437",3,"comp"],["hs-437",2,"comp"],["sa-207",3,"comp"],["sa-207",2,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["sa-207",2,"comp"],["hs-433",2,"comp"],["hs-443",2,"comp"],["hs-439",2,"comp"]]]]},
+    {"hero":"狙击手","chosenStat":"int","souvenirs":["se-22","se-25","se-36"],"discSave":2200,"totalSockets":21,"totalGold":35855,"dpsBase":7173,"dpsIdeal":7469,"note":"完人之锤纯粹伤害稳定触发霜燃，艾莫克之鞋 7 孔增幅双远古霜燃，超远距离安全输出。","slots":[["item_treads_of_ermacor",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"]]],["item_dc_khanda",[["is-1",2,"scroll"],["sa-40",3,"free"],["sa-40",3,"free"],["sa-40",3,"comp"],["sa-40",3,"comp"]]],["item_watchers_gaze",[["is-1",3,"scroll"],["sa-44",3,"comp"],["sa-44",3,"comp"],["sa-44",3,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-200",2,"comp"],["hs-200",2,"comp"],["hs-201",2,"comp"],["hs-195",2,"comp"]]]]},
+    {"hero":"电炎绝手","chosenStat":"int","souvenirs":["se-25","se-36","se-8"],"discSave":2300,"totalSockets":25,"totalGold":36850,"dpsBase":6906,"dpsIdeal":7167,"note":"霹雳铁手高频触发闪电与双远古霜燃，搭配欺诈师斗篷 7 孔双人护盾且不重复出鞋。","slots":[["item_dc_trickster_cloak",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-44",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-139",2,"comp"],["hs-139",2,"comp"],["hs-139",2,"comp"]]],["item_bloodstone",[["is-1",3,"scroll"],["hs-140",2,"comp"],["hs-140",2,"comp"],["hs-138",3,"comp"],["hs-138",2,"comp"],["hs-138",2,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-129",2,"comp"],["hs-142",2,"comp"],["hs-144",2,"comp"],["hs-145",2,"comp"]]]]},
+    {"hero":"巨魔战将","chosenStat":"agi","souvenirs":["se-22","se-38","se-33"],"discSave":2100,"totalSockets":25,"totalGold":36710,"dpsBase":5605,"dpsIdeal":5924,"note":"亲王短刀增幅双远古完人之锤纯粹伤害，战斗专注突破 700 攻速上限绕过高护甲。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-40",5,"upgrade_comp"],["sa-40",5,"ditto"],["sa-40",4,"comp"],["sa-40",3,"free"],["sa-40",3,"free"],["sa-40",3,"comp"],["sa-40",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["sa-85",3,"free"],["sa-85",3,"free"],["sa-85",3,"comp"],["sa-85",3,"comp"],["hs-254",2,"comp"],["hs-254",2,"comp"]]],["item_watchers_gaze",[["is-1",3,"scroll"],["hs-254",3,"comp"],["hs-253",3,"comp"],["hs-253",3,"comp"]]],["item_ristuls_devotion",[["is-1",2,"scroll"],["hs-262",2,"comp"],["hs-262",2,"comp"],["hs-263",2,"comp"],["hs-263",2,"comp"],["hs-261",2,"comp"]]]]},
+    {"hero":"凯","chosenStat":"agi","souvenirs":["se-80","se-38","se-127"],"discSave":2100,"totalSockets":25,"totalGold":35570,"dpsBase":2639,"dpsIdeal":2771,"note":"亲王短刀增幅双远古太刀敏捷暴击，配合幻象与影武长刀流血稳定输出。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-85",5,"upgrade_comp"],["sa-85",5,"ditto"],["sa-85",4,"comp"],["sa-85",3,"free"],["sa-85",3,"free"],["sa-85",3,"comp"],["sa-85",3,"comp"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-169",3,"free"],["sa-169",3,"free"],["sa-169",3,"comp"],["hs-87",2,"comp"],["hs-87",2,"comp"],["hs-87",2,"comp"]]],["item_watchers_gaze",[["is-1",3,"scroll"],["sa-170",3,"comp"],["sa-170",3,"comp"],["hs-87",2,"comp"]]],["item_ristuls_devotion",[["is-1",2,"scroll"],["hs-89",2,"comp"],["hs-89",2,"comp"],["hs-90",2,"comp"],["hs-90",2,"comp"],["hs-77",2,"comp"]]]]}
   ];
 
   // 兼容旧版章节与书签链接，无缝导向新版七大专题。
@@ -117,11 +117,45 @@
     'equip-bugs': 'version-bug-log',
   };
 
-  const hmTracks = BLESSING_TREE.tracks;
-  const hmNodes = hmTracks.flatMap(t => t.nodes);
-  const hmSpend = (track, depth = track.nodes.length) => track.nodes.slice(0, depth).reduce((s, n) => s + n.cost, 0);
-  const hmBonus = (type, nodes = hmNodes) => nodes.reduce((s, n) => s + (n.type === type ? n.value : 0), 0);
-  const hmGrowth = { track: hmTracks[7].id, hero: '斧王', level: 20, depth: 8 };
+  const hmRawTracks = Array.isArray(DATA && DATA.blessingsTree && DATA.blessingsTree.tracks)
+    ? DATA.blessingsTree.tracks : [];
+  const hmTracks = hmRawTracks.filter(t => t && typeof t.id === 'string' && Array.isArray(t.nodes));
+  const hmNodes = hmTracks.flatMap(t => t.nodes.filter(Boolean));
+  const hmSpend = (track, depth = track && track.nodes ? track.nodes.length : 0) =>
+    (track && Array.isArray(track.nodes) ? track.nodes : []).slice(0, depth).reduce((s, n) => s + (Number(n && n.cost) || 0), 0);
+  const hmBonus = (type, nodes = hmNodes) =>
+    (nodes || []).reduce((s, n) => s + (n && n.type === type && Number.isFinite(n.value) ? n.value : 0), 0);
+
+  function isHiddenMechanicsDataVerified() {
+    if (String(DATA && DATA.meta && DATA.meta.clientBuildId || '') !== HM_VERIFIED_BUILD) return false;
+    if (hmRawTracks.length !== 8 || hmTracks.length !== 8) return false;
+    for (const tr of hmTracks) {
+      if (!Array.isArray(tr.nodes) || tr.nodes.length !== 8) return false;
+      for (const n of tr.nodes) {
+        if (!n || typeof n.itemId !== 'string' || !itemById.has(n.itemId)) return false;
+        if (typeof n.type !== 'string' || !n.type || !Number.isFinite(n.value) || !Number.isFinite(n.cost)) return false;
+      }
+    }
+    const rules = INTERMISSION?.rewardRules;
+    const shop = rules?.affixShop, weights = rules?.lto?.weights, gold = rules?.combatGoldSplit;
+    if (![shop?.lifePrice, shop?.lifeMaxPrice, shop?.lifeIncreasePerAsc, shop?.costs?.[1], shop?.scrollPriceMult,
+          gold?.endOfRound, gold?.kills, gold?.stars].every(Number.isFinite)) return false;
+    if (!Array.isArray(weights) || !weights.every(w => typeof w?.label === 'string' && Number.isFinite(w.weight) && w.weight >= 0) ||
+        !weights.some(w => w.weight > 0)) return false;
+    if (!Array.isArray(shop.scrollWeights) || shop.scrollWeights.length !== 4 ||
+        !shop.scrollWeights.every(w => Number.isFinite(w) && w >= 0) || !shop.scrollWeights.some(w => w > 0)) return false;
+    if (!itemById.get('is-5') || !itemById.get('el-1')) return false;
+    return true;
+  }
+
+  const hmVerified = isHiddenMechanicsDataVerified();
+  const hmDefaultTrack = hmVerified ? hmTracks[7] : (hmTracks[0] || null);
+  const hmGrowth = {
+    track: hmDefaultTrack ? hmDefaultTrack.id : '',
+    hero: heroByName.has('斧王') ? '斧王' : (DATA.heroes[0] ? DATA.heroes[0].name : ''),
+    level: 20,
+    depth: hmDefaultTrack ? Math.min(8, Math.max(1, hmDefaultTrack.nodes.length)) : 1,
+  };
 
   function hmProjection(hero, level, depths, gear = []) {
     const build = {
@@ -171,9 +205,8 @@
   }
 
   function makeHiddenMechanicsCatalog() {
-    const { affix, shop: shopRule, economy, combat, apex } = HM_RULES;
+    const { affix, shop: shopRule, economy } = HM_RULES;
     const { affixShop: shop, lto, combatGoldSplit } = INTERMISSION.rewardRules;
-    const rounds = INTERMISSION.roundSchedule;
     const gear = key => {
       const full = String(key).startsWith('item_') ? String(key) : 'item_' + key;
       return equipByKey.get(full) || { key: full, name: String(key), icon: '' };
@@ -186,18 +219,25 @@
     const luckNodes = hmNodes.filter(n => n.type === 'luck_increase').map(n => n.value);
     const totalLuck = luckNodes.reduce((a, b) => a + b, 0);
     const ltoTotalWeight = lto.weights.reduce((s, w) => s + w.weight, 0);
-    const ltoGearWeight = lto.weights.find(w => w.label === '限定池装备')?.weight || 63;
+    const ltoGearWeight = lto.weights.filter(w => w.label === '限定池装备').reduce((sum, w) => sum + w.weight, 0);
     const eldritchRows = (itemsByCat.get('eldritch') || []).map(el => {
       const attrs = el.attrs || [];
       const row = attrs[0] || ['效果', el.desc || '—', '—', '—'];
       return [el, row[0] || '惩罚项', row[1] || '—', row[2] || '—', row[3] || '—'];
     });
+    const scrollCfgWeights = shop.scrollWeights;
+    const scrollCfgText = scrollCfgWeights.map(w => String(Number(w))).join(' / ');
+    const scrollCfgLegPct = (Number(scrollCfgWeights[3]) / scrollCfgWeights.reduce((a, b) => a + Number(b), 0) * 100).toFixed(1).replace(/\.0$/, '');
+    const scrollTruncText = affix.scrollTruncatedWeights.join(' / ');
+    const rankedBudgetBuilds = HM_BUDGET_BUILDS.map((b, idx) => ({ ...b, idx }))
+      .sort((a, b) => b.dpsIdeal - a.dpsIdeal);
+    const linaBuild = HM_BUDGET_BUILDS.find(b => b.hero === '莉娜') || HM_BUDGET_BUILDS[1];
     const sharedHeroes = (...svNames) => {
       const ids = svNames.map(n => sv(n).id).filter(Boolean);
       return {
         candidates: DATA.heroes.filter(h => {
           const pool = HERO_POOLS[h.name];
-          return ids.every(id => pool.souvenirPool.includes(id) || pool.flexSouvenirPool.includes(id));
+          return Boolean(pool) && ids.every(id => pool.souvenirPool.includes(id) || pool.flexSouvenirPool.includes(id));
         }),
       };
     };
@@ -281,7 +321,7 @@
               ['第 12–13 关', '+1.50', '6 条', '常规商店末期，主核 6 孔把权重拉到 2.50。'],
               ['第 14 关', '+2.00', '8 条', '终场上限，仅影响掉落强化。'],
             ],
-            footnote: '加权只按同一目标桶已镶嵌进身上装备的词条数计数，不看品质高低；1 档普通与 4 档传说提供相同同桶权重。',
+            footnote: '加权只按同一目标桶已镶嵌进身上装备的词条数计数，不看品质高低；1 档普通与 4 档传说提供相同同桶权重。桌面奇境工具箱的强化分桶试算中，魔晶与神杖解锁状态可随 GSI 同步或手动切换，纪念品与已镶条数需手动录入。',
           },
           {
             title: '背包留卷轴与提前镶嵌对比',
@@ -301,14 +341,14 @@
         shortTitle: '品质保底与 36 点运气',
         tag: { text: '进阶攻略', tone: 'guide' },
         icon: hmTracks[7].nodes[7].icon,
-        title: '永久升级第一行真相、卷轴截断与 36 点运气生效范围',
-        summary: '永久升级第一行强化分支与护身符运气分支只提升品质与带词条配件数，不改技能分桶。独立卷轴存在整数截断且不吃传说保底，满级 36 点运气作用于 6 处系统。',
-        keywords: '永久升级 第一行 护身符 运气 36点 传奇保底 附魔卷轴 60 25 12 2 伪随机',
+        title: '永久升级第一行真相、卷轴权重配置与 36 点运气生效范围',
+        summary: '永久升级第一行强化分支与护身符运气分支只提升品质与带词条配件数，不改技能分桶。独立卷轴按客户端配置 ' + scrollCfgText + ' 抽取且不吃传说保底，满级 36 点运气作用于 6 处系统。',
+        keywords: '永久升级 第一行 护身符 运气 36点 传奇保底 附魔卷轴 60 25 12.5 2.5 12 2 截断 伪随机',
         callout: {
           label: '品质封顶与保底分家',
           verdict: '商店最高出 4 档传说；唯有强化升级工具可升至 5 档远古（硬上限）；独立卷轴不吃传说保底',
           tone: 'gold',
-          note: '配件自带强化享每次未出传说 +0.2% 保底（罕见 30%，稀有 8%，传说 1%，护身符第 4 阶翻倍至 2%）；独立卷轴按 60 比 25 比 12 比 2（约 2.02% 传说）固定抽取。整局理想高阶配额为 1 颗传说升远古、复印哥复制第 2 颗远古，外加 1–2 颗自然传说。',
+          note: '配件自带强化享每次未出传说 +0.2% 保底（罕见 30%，稀有 8%，传说 1%，护身符第 4 阶翻倍至 2%）；独立卷轴客户端配置权重为 ' + scrollCfgText + '（传说占 ' + scrollCfgLegPct + '%），若按整数截断推算为 ' + scrollTruncText + '（约 2.02%），目前服务端是否截断尚未证实，本页按配置口径区分列示，不改写未证实的实际概率。整局参考高阶配额为 1 颗传说升远古、复印哥复制第 2 颗远古，外加 1–2 颗自然传说。',
         },
         blocks: [
           {
@@ -331,7 +371,7 @@
             rows: [
               ['吃护身符 36 点运气', '配件词条品质、多词条率、木箱品级、高阶奖励与部分事件', '高难优先点满护身符路线，多人点满可抬高队伍均值。'],
               ['吃随机效果触发几率加成', '巨力重击、多重施法、沉重骰子、咒术兰华、种子连发器、奥林匹斯护手、幸运胫骨', '裂魂人位面转移护手本版新增 +25% 触发率，开大期间重击与骰子连锁爆发明显提升。'],
-              ['不吃运气（固定权重表）', '独立卷轴 60 比 25 比 12 比 2、限时特惠 63 比 13 比 15 比 5 比 5、精英宝箱 55 比 15 比 15 比 15', '靠控池、扩栏位与留钱应对，运气不改大类占比。'],
+              ['不吃运气（固定权重表）', '独立卷轴配置 ' + scrollCfgText + '（整数截断推算为 ' + scrollTruncText + '，服务端是否截断未证实）、限时特惠 63 比 13 比 15 比 5 比 5、精英宝箱 55 比 15 比 15 比 15', '靠控池、扩栏位与留钱应对，运气不改大类占比。'],
             ],
           },
           {
@@ -355,40 +395,41 @@
         tag: { text: '黑科技', tone: 'tech' },
         icon: hmTracks[5].nodes[3].icon,
         title: '商店刷新 8 重隐藏倍率与压现金控池打法',
-        summary: '商店货架并非纯随机：身上有前置配件触发 12 倍定向权重，买得起却跳过刷新的装备会被压到四十分之一。控制手头现金和免费刷新时机，能大幅提高毕业装出货率。',
+        summary: '桌面试算用直接配件、当前余额和手录货架来比较候选。普通成装与直出古董的加权不同；这些倍率不能换算成某件物品的实际出货率。',
         keywords: '商店 权重 刷新 12倍 古董 9.25倍 压权 跳过 压现金 免费刷新 刷新费 属性书',
         callout: {
           label: '规避压权核心规则',
           verdict: '买得起却跳过刷新会触发 0.05 倍压权（叠乘已见 0.50 倍后仅剩 1/40）；买不起时刷新不触发压权',
           tone: 'gold',
-          note: '实战用法：货架同时出现想买的大件与暂时不买的核心组件时，先买其他配件或买命把现金压到目标大件售价以下再刷新，即可规避 0.05 倍压权惩罚。',
+          note: '对同一件手录商品，若刷新前的余额已低于报价，模型只记已见半权；余额未知时也不判为买得起。',
         },
         blocks: [
           {
             title: '商店刷新 8 重隐藏权重',
-            source: '桌面 Overlay 已接入同源推算',
+            source: '工具箱结合 GSI 与手录货架/刷新推算',
             wide: true,
-            columns: ['触发条件', '隐藏倍率', '实战意义与用法'],
+            columns: ['触发条件', '参考倍率', '如何读工具箱提示'],
             rows: [
-              ['背包已有该成品的任一前置配件', '×' + shopRule.upgradeMult + ' 倍', '最强定向控池手段：先揣一件便宜散件，对应成装与古董刷新权重升至 12 倍。'],
-              ['本英雄直出古董且已持前置配件', '×9.25 倍', '古董升级沿用 75% 配件定向加成，提前囤底层散件即可精准刷出。'],
-              ['直出古董（无前置配件）', '×' + shopRule.antiqueBase + ' 倍基础', '直接等裸出古董概率极低，务必先凑底层散件激活 9.25 倍权重。'],
+              ['持有普通成装的直接配件', '×' + shopRule.upgradeMult, '权重按直接配件计算。挂件也能提醒更底层的散件，但游戏是否按多层配方加权仍待核验。'],
+              ['持有本英雄直出古董的直接配件', '×9.25', '模型保留普通成装定向增量的 75%：1 + (12 − 1) × 0.75 = 9.25。'],
+              ['直出古董（无直接配件）', '×' + shopRule.antiqueBase, '只检查本局背包；过去打造过该古董不等于现在已持有。'],
               ['本轮商店已刷出但未购买', '×' + shopRule.seenNotBought + ' 倍', '本轮见过的商品降半权，减少连续重复。'],
-              ['现金买得起却跳过并刷新', '×' + shopRule.skippedAffordable + ' 倍（叠乘后 ×0.025）', '严重压权惩罚：买得起却不买直接刷新，本轮后续几乎不会再出。'],
+              ['现金买得起却跳过并刷新', '×' + shopRule.skippedAffordable + '（连同已见共 ×0.025）', '先核对当前报价；同样的相对权重，在不同候选池中的占比也不同。'],
               ['进店首次上架时现金买不起', '×' + shopRule.unaffordableFirst + ' 倍', '刚进后台按兜里现金摆货，昂贵大件难首刷亮相。'],
               ['手动刷新时现金买不起', '×' + shopRule.unaffordableReroll + ' 倍', '权重高于首刷 5 倍，且不会触发 0.05 倍压权惩罚。'],
               ['成品价格不到当前现金的 ' + shopRule.lowCostPct + '%', '×' + shopRule.lowCostMult + ' 倍', '后期现金充裕时自动压低便宜散件至 2% 权重。'],
             ],
+            footnote: '桌面奇境工具箱的候选权重推算中，GSI 仅同步英雄、金币、库存、魔晶与神杖；本轮货架商品、已见/跳过记录与付费刷新次数需手动录入。权重占比用于比较相对优先级，不代表实战单格出货率。',
           },
           {
             title: '付费刷新涨价表与属性书热度',
             source: '免费刷新不增加涨价次数',
             wide: true,
-            columns: ['幕次或机制', '第 1 刷', '第 2 刷', '第 3 刷', '第 4 刷', '控费建议'],
+            columns: ['刷新价档', '第 1 刷', '第 2 刷', '第 3 刷', '第 4 刷', '控费建议'],
             rows: [
-              ['第 1 幕（第 1–4 关，起价 50 金）', '50 金', '70 金', '100 金', '140 金', '前期尽量不硬刷超过 2 次，留钱买核心散件吃 12 倍定向权重。'],
-              ['第 2 幕（第 5–9 关，起价 125 金）', '125 金', '145 金', '175 金', '215 金', '每次付费刷新递增幅度加大（+20、+30、+40），第 4 刷起性价比急降。'],
-              ['第 3 幕（第 10–14 关，起价 200 金）', '200 金', '220 金', '250 金', '290 金', '永久升级给的每局免费刷新不推进本关涨价计数，留到第 3 幕高价期或连刷末段使用。'],
+              ['第 1–4 关', '50 金', '70 金', '100 金', '140 金', '表中是基础刷价，未扣永久升级的 5% 减免。'],
+              ['第 5–9 关', '125 金', '145 金', '175 金', '215 金', '连续付刷的加价依次为 20、30、40 金。'],
+              ['第 10–14 关', '200 金', '220 金', '250 金', '290 金', '免费刷新不推进本关的涨价计数。'],
               ['属性书热度（起价 500 金，每买 +500 金）', '初始降温 -0.25', '每次付费刷新回暖 +0.25', '—', '—', '首见属性书时被压权，每次付费刷新回暖 +0.25；别无刷硬等，也别为高价书浪费刷新费。'],
             ],
           },
@@ -404,7 +445,7 @@
         summary: '商店扫描玩家已拥有物品时只查主栏、背包与储藏处，不检测地面。利用这一特性，可 0 金币把恶性邪异配件洗成纯净白板，也能免刷新连买多件通用底材。',
         keywords: '丢地 洗邪异 白板 恶魔刀锋 臂甲 极 艾莫克之鞋 退货 100% 75% 净化工具 囤配件',
         callout: {
-          label: 'Build ' + HM_VERIFIED_BUILD + ' 实测仍有效（附两处纠偏）',
+          label: '同轮退货与补货的计算前提',
           verdict: '同商店阶段丢地洗邪异净亏 0 金；补刷白板强制原价无折扣，通用底材是 2,000 金的臂甲',
           tone: 'gold',
           note: '第一纠偏：补刷出的白板配件硬编码强制 0% 折扣，不会随机打折。第二纠偏：同时合成极与艾莫克之鞋的底材是 2,000 金的臂甲，不是莫尔迪基安的臂章。',
@@ -424,7 +465,7 @@
           },
           {
             title: '零刷新费无限连买：8 大共用底材速查',
-            source: '单轮无连买上限，Build ' + HM_VERIFIED_BUILD + ' 实测有效',
+            source: '按同一商店阶段、不付刷新费估算',
             wide: true,
             columns: ['共用配件', '单价', '可免刷新批量供应的核心分支', '囤货价值'],
             rows: [
@@ -455,7 +496,7 @@
           label: '跨关结转与经验衰减',
           verdict: '未拿金币按难度由 100% 递减至 75% 滚入下关；未拿经验恒定 100% 全额滚入下关',
           tone: 'health',
-          note: '桌面端 Overlay 的 16 关流程速览已内置跨关结转试算器。单关击杀经验达到 80% 池上限后溢出仅给 30%，切忌为了贪经验拖关。',
+          note: '桌面奇境工具箱的 16 关流程速览内置跨关结转试算器（关次与已得金币需手动录入；GSI 仅同步英雄、金币、库存、魔晶与神杖，不上报过关结算）。单关击杀经验达到 80% 池上限后溢出仅给 30%，切忌为了贪经验拖关。',
         },
         blocks: [
           {
@@ -658,7 +699,7 @@
         tag: { text: '进阶攻略', tone: 'guide' },
         icon: gear('dc_princes_knife').icon,
         title: '38,000 金满强化可行性与孔位经济学',
-        summary: '按客户端实价核算：38,000 金最优解是 4 件高孔核心全满孔（20–25 孔），或 1 件满强化质变核配 3 件装。',
+        summary: '按客户端实价与公开预算口径核算：38,000 金内较可行的高满孔结构为 4 件高孔核心全满孔（20–25 孔），或 1 件满强化质变核配 3 件装。',
         keywords: '38000 满强化 4件装备 6件装备 预算 孔位 亲王短刀 8孔 血棘 7孔 玲珑心 远古 老滑头 复印哥',
         callout: {
           label: '38,000 金经济铁律',
@@ -681,21 +722,21 @@
             footnote: '把超绝蛙强化增幅与双远古集中插进同一件高孔主核，用 1 枚增幅同时放大最贵词条。',
           },
           {
-            title: '38,000 金最小可行满强化示例（莉娜，20 孔全满，实付 36,705 金）',
-            source: '1 传说升远古、复印哥复制、至多 2 自然传说、零禁用词条',
+            title: '38,000 金满强化参考示例（莉娜，' + linaBuild.totalSockets + ' 孔全满，实付 ' + formatNumber(linaBuild.totalGold) + ' 金）',
+            source: '按统一预算口径：1 传说升远古、复印哥复制、至多 2 自然传说、4 免费词条、零禁用词条，不依赖神杖池',
             wide: true,
             goChapter: 'relics-ceiling',
             goLabel: '前往极限输出一键导入全部 Top 10 配装',
-            columns: ['栏位', '载体', '逐孔强化（共 20 孔）', '实付账单'],
+            columns: ['栏位', '载体', '逐孔强化（共 ' + linaBuild.totalSockets + ' 孔）', '实付账单'],
             rows: [
-              ['基建（26 级满树）', [hero('莉娜'), sv('隐燃之魂'), sv('碎裂之矢'), sv('霜燃颅骨'), gear('aghanims_shard')], '3 纪念品免费房拿齐，8 折魔晶开腾焰斗篷。', '特惠魔晶 1,120 金。'],
+              ['基建（26 级满树）', [hero('莉娜'), sv('隐燃之魂'), sv('碎裂之矢'), sv('霜燃颅骨'), gear('aghanims_shard')], '3 纪念品取自免费房；统一模型口径预留八折魔晶 1,120 金（不依赖神杖池词条）。', '特惠魔晶 1,120 金。'],
               ['栏位 1：零冷却核（4 孔）', [gear('octarine_core'), item('is-1'), item('is-5')], '双远古基础 125% + 稀有基础 75% + 超绝蛙强化增幅 +25%，共 406.25% 零冷却。', '特惠 4,080 + 2 卷轴 3,800 + 工具 1,700 = 9,580 金。'],
               ['栏位 2：输出仓（6 孔）', [gear('bloodstone'), item('is-1'), item('sa-121'), item('hs-174'), item('sa-45'), item('sa-120')], '稀有基础 + 传说碎裂之矢 + 传说神灭斩 + 3 免费稀有（神灭斩、霜燃、隐燃）。', '折后 3,650 + 1 卷轴 1,520 + 2 传说 2,280 = 7,450 金。'],
-              ['栏位 3：破魔抗仓（5 孔）', [gear('devastator'), item('is-1'), item('hs-174'), item('hs-178')], '稀有加普通基础（+100% 令圣斧减魔抗翻倍至 -30%）+ 双稀有神灭斩 + 免费腾焰增强。', '折后 4,995 + 2 卷轴 1,995 + 2 稀有 1,520 = 8,510 金。'],
+              ['栏位 3：破魔抗仓（5 孔）', [gear('devastator'), item('is-1'), item('hs-174')], '稀有加普通基础（+100% 令圣斧减魔抗翻倍至 -30%）+ 2 付费稀有神灭斩 + 1 免费稀有神灭斩。', '折后 4,995 + 2 卷轴 1,995 + 2 稀有 1,520 = 8,510 金。'],
               ['栏位 4：毒素炽魂仓（5 孔）', [gear('hydras_breath'), item('sa-45'), item('sa-44'), item('hs-174'), item('hs-171'), item('hs-172')], '稀有霜燃伤害与持续 + 罕见神灭斩、炽魂上限与攻速。', '5,900 + 2 稀有 3 罕见 2,945 = 8,845 金。'],
-              ['总账（含刷新）', '36,705 金（余 1,295）', '净裸装 18,625 + 魔晶 1,120 + 5 卷轴 7,315 + 9 散件词条 6,745 + 工具 1,700 + 刷新 1,200。', '全可掉落，可在极限输出榜一键导入工坊。'],
+              ['总账（含刷新）', formatNumber(linaBuild.totalGold) + ' 金（余 ' + formatNumber(38000 - linaBuild.totalGold) + '）', '净裸装 18,625（装备折扣省 ' + formatNumber(linaBuild.discSave) + '）+ 魔晶 1,120 + 5 卷轴 7,315 + 9 散件词条 6,745 + 工具 1,700 + 刷新 1,200。', '全部词条为本版常规可掉落；可在第 6 章一键导入工坊（导入 4 件装、20 孔与 3 纪念品）。'],
             ],
-            footnote: '预算更紧可选祈求者方案（全包 34,785 金，余 3,215 金），同样四孔零冷却且零禁用词条。',
+            footnote: '预算更紧可选祈求者方案（全包 34,785 金，余 3,215 金），同样四孔零冷却且零禁用词条。以上账单为模型预算参考，不代表实战或全局最优。',
           },
           {
             title: '毕业装孔位阶梯（孔位数 = 底层基础散件数）',
@@ -719,7 +760,7 @@
         tag: { text: '进阶攻略', tone: 'guide' },
         icon: gear('ristuls_devotion').icon,
         title: '4 人队团队生存与输出装备 S–C 性价比榜',
-        summary: '结合售价、孔位、强化兼容性与终局木偶王（65 护甲 / 35% 魔抗）实测排序。',
+        summary: '结合售价、孔位、强化兼容性与终局木偶王（65 护甲 / 35% 魔抗）的模型输出排序。',
         keywords: '团队装备 性价比 生存 输出 瑞斯图尔的奉献 亲王短刀 法师克星 秘术师铠甲 血棘 血精石 圣斧 守卫之眼 木偶王 免疫',
         blocks: [
           {
@@ -738,7 +779,7 @@
           },
           {
             title: '团队输出装分级（S–C）',
-            source: '木偶王 65 护甲 / 35% 魔抗实测',
+            source: '木偶王模型 · 65 护甲 / 35% 魔抗',
             wide: true,
             columns: ['评级', '装备', '售价与孔位', '团队增伤点评'],
             rows: [
@@ -765,7 +806,7 @@
         blocks: [
           {
             title: '7 套通用纪念品跨乘区黄金联动矩阵',
-            source: '支持展开查看全部共同可用英雄，客户端实测核验',
+            source: '按图鉴物品池列出共同可用英雄',
             wide: true,
             columns: ['联动体系', '核心通用纪念品', '共同可用英雄', '乘区叠加逻辑'],
             rows: [
@@ -780,7 +821,7 @@
           },
           {
             title: '实战致命冲突黑名单（避免同时选取）',
-            source: 'Build ' + HM_VERIFIED_BUILD + ' 客户端实测',
+            source: 'Build ' + HM_VERIFIED_BUILD + ' 纪念品配置',
             wide: true,
             columns: ['冲突组合', '失效原因（底层判定）', '避坑方案'],
             rows: [
@@ -795,7 +836,7 @@
             source: '输入英雄名可直接行级筛选，点击纪念品查看完整详情',
             wide: true,
             appendix: true,
-            columns: ['英雄', 'T0 质变核心', 'T1 强力主轴', 'T2 稳健补强', 'T3 受限偏弱', '版本实测点评'],
+            columns: ['英雄', 'T0 质变核心', 'T1 强力主轴', 'T2 稳健补强', 'T3 受限偏弱', '配装点评'],
             rows: exclusiveRosterRows,
           },
         ],
@@ -803,35 +844,45 @@
       {
         id: 'budget-ceiling',
         groupKey: 'relics-ceiling',
-        shortTitle: '38,000 金实战全包输出榜',
+        shortTitle: '38,000 金预算输出参考榜',
         tag: { text: '进阶攻略', tone: 'guide' },
         icon: sv('僚机徽章').icon,
-        title: '38,000 金全包预算单英雄极限输出 Top 10 与一键导入工坊',
-        summary: '全部 10 套方案已通过脚本逐孔核验：装备均取自各英雄合法池且每套至多一双鞋，零禁用词条、零空档词条，全包预算不超 38,000 金，可直接一键导入工坊试算。',
+        title: '38,000 金预算单英雄木桩输出 Top 10 与一键导入工坊',
+        summary: '全部 10 套参考方案按统一木桩模型与客户端配置逐孔核验：装备均取自各英雄合法池且每套至多一双鞋，零禁用词条、零空档词条且不依赖未付费神杖池，全包预算不超 38,000 金（模型参考，非实战或全局最优）。',
         keywords: '38000 全包预算 远古 复印哥 零冷却 玲珑心 极限输出 榜单 导入工坊 矮人直升机 莉娜 祈求者 熊战士 琼英碧灵 天穹守望者 狙击手 电炎绝手 巨魔战将 凯 700攻速 30发 怪蛇之息 霜燃颅骨',
         callout: {
-          label: '经客户端与工坊双重核验的 Top 10 结论',
-          verdict: '矮人直升机以 44,345 每秒伤害领跑，莉娜（34,791）与祈求者（22,921）凭单件零冷却玲珑心位列第二、第三',
+          label: '统一木桩模型下的 Top 10 参考结论',
+          verdict: rankedBudgetBuilds[0].hero + '以 ' + formatNumber(rankedBudgetBuilds[0].dpsIdeal) + ' 理想每秒伤害居首，' +
+            rankedBudgetBuilds[1].hero + '（' + formatNumber(rankedBudgetBuilds[1].dpsIdeal) + '）与' +
+            rankedBudgetBuilds[2].hero + '（' + formatNumber(rankedBudgetBuilds[2].dpsIdeal) + '）凭单件零冷却玲珑心位列第二、第三',
           tone: 'damage',
-          note: '引擎上限：全局攻速硬封顶 700（仅玛西怒拳与巨魔战将大招可突破，风行者不豁免），矮人直升机弹幕受帧率封顶每秒 30 发；本版怪蛇之息每秒 2.5% 最大生命毒素没有首领上限且吃属性强化。',
+          note: '引擎上限：全局攻速硬封顶 700（仅玛西怒拳与巨魔战将大招可突破，风行者不豁免），矮人直升机弹幕受帧率封顶每秒 30 发；本版怪蛇之息每秒 2.5% 最大生命毒素没有首领上限且吃属性强化。榜单仅对比单体木桩模型，不代表实战环境或全局最优。',
         },
         blocks: [
           {
-            title: '38,000 金全包预算单英雄极限输出 Top 10（木偶王 65 护甲 / 35% 魔抗）',
-            source: '26 级满升级，每套 4 件本英雄合法装全满孔，支持一键导入工坊',
+            title: '38,000 金预算单英雄木桩输出 Top 10（木偶王 65 护甲 / 35% 魔抗）',
+            source: '26 级满升级 · 150,000 生命、65 护甲、35% 魔抗的单体木桩',
+            lead: '理想列按表中的孔位计算。保守列将玲珑心的复制词条降至 4 档、其他复制词条降至 3 档，至多保留一条自然传说。艾莫克之鞋只给所选属性加 30，另两项各加 12，再计装备强化倍率。',
             wide: true,
-            columns: ['排名与英雄', '核心 3 纪念品', '4 件合法装', '全包总账与孔位', '保守 / 理想每秒伤害与导入'],
-            rows: HM_BUDGET_BUILDS.map((b, idx) => [
-              hero(b.hero),
-              b.souvenirs.map(id => itemById.get(id)),
-              b.slots.map(([k]) => gear(k)),
-              formatNumber(b.totalGold) + ' 金 · ' + b.totalSockets + ' 孔（余 ' + formatNumber(38000 - b.totalGold) + '）',
-              [
-                '第 ' + (idx + 1) + ' 名 · ' + formatNumber(b.dpsBase) + ' / ' + formatNumber(b.dpsIdeal) + ' 每秒伤害：' + b.note,
-                { importBuild: idx, label: '导入工坊' },
-              ],
-            ]),
-            footnote: '口径说明：全部方案严守 1 传说升远古、同件复印哥复制、至多 2 自然传说、每套至多 1 双鞋与零禁用词条，含 4 件折后裸装、特惠魔晶 1,120 金、升级与提取工具 1,700 金、刷新 1,200 金及扣除免费孔位后的独立卷轴与散件词条加价。',
+            columns: ['排名与英雄', '核心 3 纪念品', '4 件合法装', '全包总账、折扣与孔位', '保守 / 理想每秒伤害与导入'],
+            rows: rankedBudgetBuilds.map((b, rankIdx) => {
+              const hasErmacor = b.slots.some(([k]) => k === 'item_treads_of_ermacor');
+              const ermacorTag = hasErmacor && HERO_ATTRIBUTES[b.chosenStat]
+                ? ' · 艾莫克之鞋预设：' + HERO_ATTRIBUTES[b.chosenStat] : '';
+              return [
+                hero(b.hero),
+                b.souvenirs.map(id => itemById.get(id)),
+                b.slots.map(([k]) => gear(k)),
+                formatNumber(b.totalGold) + ' 金 · ' + b.totalSockets + ' 孔（余 ' + formatNumber(38000 - b.totalGold) + '，装备折扣省 ' + formatNumber(b.discSave) + ' 金' + ermacorTag + '）',
+                [
+                  '第 ' + (rankIdx + 1) + ' 名 · ' + formatNumber(b.dpsBase) + ' / ' + formatNumber(b.dpsIdeal) + ' 每秒伤害：' + b.note,
+                  { importBuild: b.idx, label: '导入工坊' },
+                ],
+              ];
+            }),
+            footnote: '预算已扣除表内装备折扣，按强化降价 5%、特惠魔晶 1,120 金、升级工具 1,200 金、提取工具 500 金及刷新 1,200 金计。免费来源假定有超绝蛙的 3 档强化增幅、同件远古复制，以及开局、第 4/9 关和精英宝箱合计至多 4 枚普通至稀有词条。不拿表内装备折扣，有 ' +
+              rankedBudgetBuilds.filter(b => b.totalGold + b.discSave > 38000).length +
+              ' 套会超出预算。导入只带入英雄、满级树、装备、纪念品与孔位，不表示对局中已获得这些资源。',
           },
         ],
       },
@@ -848,16 +899,16 @@
         keywords: '首领 盲区 安全环 隐身 真视 宇宙肉山 400码 安全区 喷火陷阱 机械弥赛亚 尖牙怪 造物 艾斯瑞安 流浪复制品 元素模仿机 木偶王 阿哈利姆',
         callout: {
           label: '全模式最高危红线：安全屋门框抓杀',
-          verdict: '严禁贴近后台大门 400 码以内停留，宇宙肉山隔门抓摔造成 100,000 点纯粹伤害并强剥 6 种免死',
+          verdict: '严禁贴近后台大门 400 码以内停留，宇宙肉山隔门抓摔造成 100,000 点纯粹伤害并强剥后台无敌与多种免死效果',
           tone: 'damage',
           note: '安全区保护按英雄脚底中心点完全进入内缩保护盒判定，不按视觉门框判定。宇宙肉山停在门外 400 码处，其抓摔距离恰好 400 码，出手前会强行剥离后台无敌、薄葬、虚妄之诺、命运敕令与战斗专注，直接吞命秒杀，进门务必往屋内多走几步。',
         },
         blocks: [
           {
             title: '9 大首领盲区、反隐能力与合法规避全表',
-            source: '含难度 6+ 隐藏首领阿哈利姆，Build ' + HM_VERIFIED_BUILD + ' 客户端实测',
+            source: 'Build ' + HM_VERIFIED_BUILD + ' 首领资料，含难度 6+ 的阿哈利姆',
             wide: true,
-            columns: ['首领与关卡', '反隐与唤醒红线', '实测盲区与安全环', '最优规避与破招技巧'],
+            columns: ['首领与关卡', '反隐与唤醒条件', '索敌与技能范围', '规避要点'],
             rows: [
               ['机械弥赛亚（第 4 关）', '打掉 1 血唤醒；生命汲取吃视野隐身，幽冥爆轰无视隐身', '移速仅 100；1,400 码外免疫汲取与守卫换位', '卡单树视野或隐身拉断汲取；衰老波动每波 10 槽固定留 3 缺口；黑皇杖免疫全技能。'],
               ['尖牙怪 Mk2 ×2（第 4 关）', '双子仇恨联动；全技能无视隐身且穿黑皇杖', '贴身 300 码内不飞扑；顺劈扇形仅 80 度', '本版狂暴阈值下调至 30% 血；贴身绕背躲顺劈，或 500 码外诱飞扑后横移赚取 0.5 秒硬直输出窗，不要开黑皇杖硬吃。'],
@@ -887,7 +938,7 @@
         id: 'version-bug-log',
         groupKey: 'boss-bugs',
         shortTitle: 'Build ' + HM_VERIFIED_BUILD + ' 特性与已修录',
-        tag: { text: '版本实测', tone: 'fixed' },
+        tag: { text: '版本记录', tone: 'fixed' },
         icon: gear('dc_penta_edged_sword').icon,
         title: 'Build ' + HM_VERIFIED_BUILD + ' 装备穿戴特性、社区传闻与已修复 Bug 对照录',
         summary: '游戏热更频繁，旧攻略里流传的许多漏洞已在当前最新客户端修复。下面两张表严格区分当前生效的机制避坑与已修复的历史漏洞。',
@@ -901,7 +952,7 @@
         blocks: [
           {
             title: 'Build ' + HM_VERIFIED_BUILD + ' 当前依然生效的机制与高危避坑',
-            source: '实测状态：生效中',
+            source: '本版配置与交互',
             wide: true,
             columns: ['机制与特性', '当前状态', '实战操作与避坑指南'],
             rows: [
@@ -916,9 +967,9 @@
           },
           {
             title: 'Build ' + HM_VERIFIED_BUILD + ' 已由官方修复的历史 Bug 与首领硬免疫',
-            source: '实测状态：已修复 / 终局免疫',
+            source: '本版修正与首领免疫',
             wide: true,
-            columns: ['历史流传套路或 Bug', 'Build ' + HM_VERIFIED_BUILD + ' 实测结果', '官方修复或底层拦截说明'],
+            columns: ['历史套路或 Bug', 'Build ' + HM_VERIFIED_BUILD + ' 的状态', '对应修正或免疫条件'],
             rows: [
               [[gear('dc_princes_knife'), gear('mage_slayer'), gear('bloodthorn')], '终局首领硬免疫', '本版亲王短刀已补齐 3 秒 40% 降低技能伤害，三件装备对第 4/9 关六大首领与全部精英正常生效；但模式全局减益过滤器对第 14/15 关木偶王与第 16 关阿哈利姆硬编码免疫该 40% 减法伤（仅亲王短刀每秒 35 点烧灼生效）。'],
               [[hero('祈求者'), '冰、雷、火额外等级穿脱与动孔刷永久白字'], '已彻底修复', '本版已补齐三元素球降级回调：卸下或动孔降级时按级差全额退还永久三围并刷新三颗悬浮法球面板。'],
@@ -935,9 +986,7 @@
   }
 
   const hmState = { cat: 'prob-truth', q: '', section: '' };
-  const HIDDEN_MECHANICS_CATALOG = String(DATA.meta.clientBuildId) === HM_VERIFIED_BUILD &&
-    hmNodes.every(n => n.type && Number.isFinite(n.value))
-    ? makeHiddenMechanicsCatalog() : [];
+  const HIDDEN_MECHANICS_CATALOG = hmVerified ? makeHiddenMechanicsCatalog() : [];
 
   function hmTokens(tokens) {
     return tokens.map(t => t.replace(/福图[娜哪]/g, '福尔图娜')
@@ -950,12 +999,21 @@
   }
 
   function setHiddenMechanicsCategory(cat, query = '') {
-    if (Object.hasOwn(HM_LEGACY_TOPICS, cat)) cat = query ? 'all' : HM_LEGACY_TOPICS[cat];
-    const section = HIDDEN_MECHANICS_CATALOG.find(s => s.id === cat);
-    hmState.section = section?.id || '';
-    hmState.cat = section?.groupKey || HIDDEN_MECHANICS_GROUPS.find(g => g.groupKey === cat)?.groupKey ||
-      (cat === 'all' || query ? 'all' : HIDDEN_MECHANICS_GROUPS[0].groupKey);
-    hmState.q = query || '';
+    const q = query || '';
+    const raw = typeof cat === 'string' ? cat.trim() : '';
+    const isCurrentGroup = raw === 'all' || HIDDEN_MECHANICS_GROUPS.some(g => g.groupKey === raw);
+    const isCurrentSection = !isCurrentGroup && HIDDEN_MECHANICS_CATALOG.some(s => s.id === raw);
+    let target = raw;
+    if (!isCurrentGroup && !isCurrentSection && Object.hasOwn(HM_LEGACY_TOPICS, raw)) {
+      target = q ? 'all' : HM_LEGACY_TOPICS[raw];
+    }
+    const group = HIDDEN_MECHANICS_GROUPS.find(g => g.groupKey === target);
+    const section = group ? null : HIDDEN_MECHANICS_CATALOG.find(s => s.id === target);
+    hmState.section = section ? section.id : '';
+    hmState.cat = group ? group.groupKey
+      : section ? section.groupKey
+      : (target === 'all' || q ? 'all' : (HIDDEN_MECHANICS_GROUPS[0] ? HIDDEN_MECHANICS_GROUPS[0].groupKey : 'prob-truth'));
+    hmState.q = q;
   }
 
   function openHiddenMechanicsResult(cat, query) {
@@ -1104,9 +1162,12 @@
   }
 
   function renderHmGrowthTool() {
-    const { track: trackId, hero: name, level, depth } = hmGrowth;
+    const { track: trackId, hero: name, level, depth: rawDepth } = hmGrowth;
     const track = hmTracks.find(t => t.id === trackId) || hmTracks[0];
-    const h = heroByName.get(name);
+    const h = heroByName.get(name) || DATA.heroes[0];
+    if (!track || !track.nodes.length || !h) return '';
+    const depth = Math.max(1, Math.min(track.nodes.length, Number(rawDepth) || 1));
+    hmGrowth.depth = depth;
     const naked = heroPanelValues(h, level, null);
     const prev = hmProjection(h, level, { [track.id]: depth - 1 });
     const panel = hmProjection(h, level, { [track.id]: depth });
@@ -1256,9 +1317,16 @@
 
   function renderHiddenMechanicsView() {
     if (!HIDDEN_MECHANICS_CATALOG.length) {
+      const mismatch = String(DATA && DATA.meta && DATA.meta.clientBuildId || '') !== HM_VERIFIED_BUILD;
       dom.viewRoot.innerHTML = '<div class="empty-state"><h2>本版机制资料需要重新核验</h2>' +
-        '<p>当前图鉴版本与本页核验的客户端版本不一致。</p>' +
-        '<button type="button" class="btn" data-nav="mechanics">查看机制与词缀</button></div>';
+        '<p>' + (mismatch
+          ? '当前图鉴版本与本页核验的客户端版本不一致。'
+          : '当前图鉴缺少完整的永久升级路线、节点数值或必要规则配置，隐藏机制专题暂不启用。') +
+        '普通图鉴检索与自组Build仍可正常使用。</p>' +
+        '<div class="view-header-tools">' +
+          '<button type="button" class="btn" data-nav="mechanics">查看机制与词缀</button>' +
+          '<button type="button" class="btn btn--quiet" data-nav="builder">打开自组Build</button>' +
+        '</div></div>';
       return;
     }
     const choices = [...HIDDEN_MECHANICS_GROUPS, { groupKey: 'all', label: '全部章节' }];
@@ -1268,15 +1336,15 @@
 
     dom.viewRoot.innerHTML =
       '<section class="view-header hm-header"><div class="view-header-top">' +
-        '<div class="view-title-wrap"><h1>隐藏机制</h1><span class="view-subtitle">隐藏机制 · 进阶攻略 · 黑科技套路（Steam Build ' + HM_VERIFIED_BUILD + ' 实测核验）</span></div>' +
+        '<div class="view-title-wrap"><h1>隐藏机制</h1><span class="view-subtitle">客户端配置与配装试算 · Steam Build ' + HM_VERIFIED_BUILD + '</span></div>' +
         '<div class="view-header-tools"><button type="button" class="btn btn--quiet" aria-expanded="false" aria-controls="hm-method" id="hm-method-btn">核验说明</button>' +
           '<button type="button" class="btn btn--quiet" data-nav="mechanics">机制与词缀</button>' +
           '<button type="button" class="btn btn--quiet" data-cat-nav="blessing">永久升级树</button></div>' +
       '</div>' +
       '<dl id="hm-method" hidden>' +
-        '<div><dt>客户端实测核验</dt><dd>全部机制、商店倍率、强化分桶、首领索敌与版本特性均直接核对 Steam Build ' + HM_VERIFIED_BUILD + ' 最新本地客户端，明确区分当前生效与官方已修复。</dd></div>' +
-        '<div><dt>社区套路复查</dt><dd>综合玩家社区热门黑科技与争议传闻逐条复验，保留真正有效的实战打法，纠偏名称混淆与版本过时结论。</dd></div>' +
-        '<div><dt>工具箱联动</dt><dd>商店下轮刷新权重、强化分桶占比与上一关未拿金币结转试算已同步接入桌面版悬浮工具箱，局内可直接实时推算。</dd></div>' +
+        '<div><dt>版本与依据</dt><dd>数值对应 Steam Build ' + HM_VERIFIED_BUILD + ' 的图鉴和客户端配置。商店实际抽样顺序、卷轴权重是否截断、首次解锁加成何时结束，仍需同版对局记录核对。</dd></div>' +
+        '<div><dt>配装榜单</dt><dd>十套配装按同一木桩、折扣及强化来源试算，以理想输出排序。对局掉落、实际花费和输出会随局势变化。</dd></div>' +
+        '<div><dt>工具箱联动</dt><dd>GSI 可同步英雄、金币、背包、魔晶和神杖。货架报价、刷新、过关和已镶条数需要手动记录；桌面端用这些输入比较候选权重，不显示真实出货率。</dd></div>' +
       '</dl></section>' +
       '<div class="hm-toolbar">' +
         '<nav class="hm-cat-groups" aria-label="机制章节">' + buttons + '</nav>' +
@@ -1362,7 +1430,7 @@
       else return;
       updateGrowth('#' + e.target.id);
     });
-    root.addEventListener('click', e => {
+    root.addEventListener('click', async e => {
       const go = e.target.closest('[data-hm-go]');
       const track = e.target.closest('[data-hm-track]');
       const depth = e.target.closest('[data-hm-depth]');
@@ -1379,29 +1447,57 @@
       } else if (importBtn) {
         const b = HM_BUDGET_BUILDS[Number(importBtn.dataset.hmImportBuild)];
         if (!b) return;
+        const hadNonEmptyDraft = hasNonEmptyBuildDraft();
+        if (hadNonEmptyDraft) {
+          const dialog = document.createElement('dialog');
+          dialog.className = 'app-dialog hm-import-dialog';
+          dialog.setAttribute('aria-labelledby', 'hm-import-title');
+          dialog.setAttribute('aria-describedby', 'hm-import-summary');
+          dialog.innerHTML = '<div class="dialog-head"><h2 id="hm-import-title">替换当前草稿？</h2></div>' +
+            '<form method="dialog" class="dialog-body"><p id="hm-import-summary"></p><div class="view-header-tools">' +
+            '<button class="btn btn--quiet" value="keep" autofocus>保留草稿</button>' +
+            '<button class="btn btn--primary" value="replace">替换并导入</button></div></form>';
+          dialog.querySelector('p').textContent = '当前是' + buildState.hero + '的 ' + buildState.level +
+            ' 级草稿。导入' + b.hero + '后，可在工坊恢复本次导入前的草稿；已保存的方案不会改变。';
+          dom.viewRoot.append(dialog);
+          const decision = new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+          dialog.showModal();
+          const choice = await decision;
+          dialog.remove();
+          if (choice !== 'replace' || !root.isConnected) return;
+        }
+        pendingUndoBuildDraft = hadNonEmptyDraft ? snapshotBuildDraft() : null;
+        let appliedErmacorStat = null;
         const mappedSlots = b.slots.map(([itemKey, rawSocks]) => {
           const ms = Math.max(1, getEquipSocketCount(itemKey) || rawSocks.length);
           const sockets = Array.from({ length: ms }, (_, idx) => {
             const pair = rawSocks[idx];
-            return pair ? { id: pair[0], tier: Math.max(1, Math.min(MAX_AFFIX_TIER, pair[1])) } : null;
+            if (!pair) return null;
+            const it = itemById.get(pair[0]);
+            const tier = it ? normalizeAffixTier(it, pair[1]) : Math.max(1, Math.min(MAX_AFFIX_TIER, pair[1]));
+            return { id: pair[0], tier };
           });
-          return { itemKey, maxSockets: ms, sockets };
+          const chosenStat = normalizeChosenStat(itemKey, b.chosenStat);
+          if (chosenStat) appliedErmacorStat = chosenStat;
+          return chosenStat ? { itemKey, maxSockets: ms, sockets, chosenStat } : { itemKey, maxSockets: ms, sockets };
         });
         while (mappedSlots.length < MAX_BUILD_SLOTS) mappedSlots.push(null);
         Object.assign(buildState, createDefaultShowcaseBuild(), {
           hero: b.hero,
           level: 26,
           treeMode: 'full',
-          buildName: b.hero + ' · ' + formatNumber(b.totalGold) + ' 金极限输出方案',
+          buildName: b.hero + ' · ' + formatNumber(b.totalGold) + ' 金预算参考方案',
           activeBuildId: null,
-          souvenirs: [...b.souvenirs],
+          souvenirs: normalizeBuildSouvenirs(b.souvenirs),
           activeSlot: 0,
           targetSocket: null,
           showTotalsPane: false,
           showLibraryPane: false,
           slots: mappedSlots,
         });
-        buildNotice = '已导入 ' + b.hero + '（全包 ' + formatNumber(b.totalGold) + ' 金，共 ' + b.totalSockets + ' 孔全满，含双远古强化）。';
+        const statNote = appliedErmacorStat && HERO_ATTRIBUTES[appliedErmacorStat]
+          ? '；艾莫克之鞋已预设切换为' + HERO_ATTRIBUTES[appliedErmacorStat] : '';
+        buildNotice = '已导入' + b.hero + '的 4 件装备、' + b.totalSockets + ' 孔强化和 3 件纪念品' + statNote + '。';
         saveBuildState();
         state.view = 'builder';
         state.item = '';

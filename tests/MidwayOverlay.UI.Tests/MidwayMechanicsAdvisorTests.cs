@@ -9,7 +9,7 @@ namespace MidwayOverlay.UI.Tests;
 
 public sealed class MidwayMechanicsAdvisorTests
 {
-    private static (MainOverlayViewModel Vm, NoOpWindowOverlayService WinSvc, NoOpGsiStateFeed Gsi, OverlayDataPack Pack) CreateSut()
+    private static (MainOverlayViewModel Vm, NoOpWindowOverlayService WinSvc, NoOpGsiStateFeed Gsi, OverlayDataPack Pack) CreateSut(TimeProvider? clock = null)
     {
         EmbeddedFullPackDataProvider dataProvider = new();
         OverlayDataPack pack = dataProvider.LoadPack();
@@ -17,7 +17,7 @@ public sealed class MidwayMechanicsAdvisorTests
         NoOpWindowOverlayService winSvc = new();
         NoOpGsiStateFeed gsi = new();
         InMemoryPreferencesStore prefs = new();
-        MainOverlayViewModel vm = new(dataProvider, icons, winSvc, gsi, prefs);
+        MainOverlayViewModel vm = new(dataProvider, icons, winSvc, gsi, prefs, shelfClock: clock);
         return (vm, winSvc, gsi, pack);
     }
 
@@ -130,15 +130,15 @@ public sealed class MidwayMechanicsAdvisorTests
                 Dispatcher.UIThread.RunJobs();
 
                 // 1. 商店货架 + 跳过并付费刷新 + 新对局自动重置
-                vm.SelectHero("斧王");
+                feed.PushSnapshot(Axe(6000));
                 vm.ToggleShopShelfPanelCommand.Execute(null);
                 vm.SelectShopActCommand.Execute("2");
-                var target = vm.FilteredEquipment.First(c => c.SourceKind == EquipmentSourceKind.ShopPool);
+                var target = vm.FilteredEquipment.Single(c => c.Key == "item_satanic"); // 原价 5,050，本次余额 6,000。
                 vm.ToggleShopShelfItemCommand.Execute(target.Key);
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.True(target.HasNextRefreshHint);
-                Assert.Contains("第 3 幕已付刷 0 次", vm.ShopMechanicsSummaryText);
+                Assert.Contains("10–14 关价档 · 已付刷 0 次", vm.ShopMechanicsSummaryText);
 
                 vm.RecordPaidShopRerollCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
@@ -165,6 +165,7 @@ public sealed class MidwayMechanicsAdvisorTests
                 // 2. 强化分桶权重推算面板
                 vm.SwitchSectionCommand.Execute("Augments");
                 vm.Augments.ToggleWeightPanelCommand.Execute(null);
+                vm.Augments.SetWeightRoundBand("6");
                 Dispatcher.UIThread.RunJobs();
                 Assert.True(vm.Augments.IsWeightPanelOpen);
                 Assert.NotEmpty(vm.Augments.BucketWeights);
@@ -192,6 +193,205 @@ public sealed class MidwayMechanicsAdvisorTests
                 drawer.Close();
             }
         }
+    }
+
+    private static GameLiveSnapshot Axe(int? gold, ulong match = 1001) =>
+        new(true, "npc_dota_hero_axe", null, gold, [], 60) { IsLocalParticipant = true, HasMidwayEvidence = true, MatchId = match };
+
+    private static void Offer(BuildWorkspaceViewModel builds, string key, string price)
+    {
+        builds.NewOfferCommand.Execute(null);
+        builds.PickCommand.Execute("offer");
+        builds.Search = key;
+        builds.AcceptChoiceCommand.Execute(Assert.Single(builds.PickResults, o => o.Key == key));
+        builds.OfferPrice = price;
+        builds.CommitOfferCommand.Execute(null);
+    }
+
+    private sealed class ShelfClock : TimeProvider
+    {
+        private long _now;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _now;
+        public void Advance(int seconds) => _now += TimeSpan.FromSeconds(seconds).Ticks;
+    }
+
+    [AvaloniaFact]
+    public void ConfirmedQuotesReachHudAndOnlyUnsoldCopiesAffectTheNextRefresh()
+    {
+        var (vm, windows, feed, _) = CreateSut();
+        using (vm) using (windows)
+        {
+            const string key = "item_black_king_bar";
+            feed.PushSnapshot(Axe(3500));
+            var card = vm.FilteredEquipment.Single(c => c.Key == key);
+            vm.TogglePinEquipment(card);
+            vm.ToggleShopShelfItem(key);
+            Offer(vm.Builds, key, "3240");
+            Assert.Single(vm.Builds.ShelfRows);
+            Assert.Contains("可直购", Assert.Single(vm.PinnedHud.PinnedRecipes).ShopAlertText);
+            Assert.DoesNotContain("差钱降权", card.NextRefreshHint);
+            Offer(vm.Builds, key, "3800");
+            Assert.Equal(2, vm.ActiveShopShelfCount);
+            vm.Builds.ToggleSoldCommand.Execute(vm.Builds.ShelfRows[0]);
+            Assert.Equal(1, vm.ActiveShopShelfCount);
+            Assert.Contains("还差 300 金", Assert.Single(vm.PinnedShopAlerts).AlertText);
+            vm.Builds.ToggleSoldCommand.Execute(vm.Builds.ShelfRows[0]);
+            vm.RecordFreeShopRefresh();
+            Assert.Contains("跳过冷宫", card.NextRefreshHint);
+            Assert.Contains("差钱降权", card.NextRefreshHint); // 不把上一轮折扣带到下一轮。
+            Assert.Equal(0, vm.ShopPaidRerollCount);
+            Offer(vm.Builds, key, "3240");
+            vm.ToggleShopShelfItem(key);
+            Assert.False(vm.HasActiveShopShelf);
+            Assert.Empty(vm.PinnedShopAlerts);
+            var sold = Assert.Single(vm.Builds.ShelfRows);
+            Assert.True(sold.Sold);
+            vm.Builds.ToggleSoldCommand.Execute(sold);
+            Assert.Contains("可直购", Assert.Single(vm.PinnedShopAlerts).AlertText);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(null, false)]
+    [InlineData(0, false)]
+    [InlineData(6000, true)]
+    public void OnlyKnownAffordableOffersEnterThePenalty(int? balance, bool penalized)
+    {
+        var (vm, windows, feed, _) = CreateSut();
+        using (vm) using (windows)
+        {
+            feed.PushSnapshot(Axe(balance));
+            var card = vm.FilteredEquipment.Single(c => c.Key == "item_satanic");
+            vm.ToggleShopShelfItem(card.Key);
+            vm.RecordPaidShopReroll();
+            Assert.Contains("已见", card.NextRefreshHint);
+            Assert.Equal(penalized, card.NextRefreshHint.Contains("跳过冷宫"));
+            Assert.Equal(balance == 0, card.NextRefreshHint.Contains("差钱降权"));
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StaleShelfRequiresConfirmationOrExplicitCountOnly(bool confirm)
+    {
+        var clock = new ShelfClock();
+        var (vm, windows, feed, _) = CreateSut(clock);
+        using (vm) using (windows)
+        {
+            feed.PushSnapshot(Axe(6000));
+            var card = vm.FilteredEquipment.Single(c => c.Key == "item_satanic");
+            if (confirm) Offer(vm.Builds, card.Key, "5050"); else vm.ToggleShopShelfItem(card.Key);
+            clock.Advance(59);
+            Assert.True(vm.HasActiveShopShelf);
+            clock.Advance(1);
+            vm.RecordPaidShopReroll(); // 即使 UI 的定时回调尚未执行，也不可丢记录。
+            Assert.Equal(0, vm.ShopPaidRerollCount);
+            Assert.True(vm.Builds.ShelfNeedsConfirmation);
+            Assert.Single(vm.Builds.ShelfRows);
+            Assert.Equal("货架待确认", vm.ShopShelfPillLabel);
+            Assert.False(card.IsOnShopShelf);
+            if (confirm)
+            {
+                vm.Builds.ConfirmShelfCommand.Execute(null);
+                vm.RecordPaidShopReroll();
+            }
+            else vm.CountPaidRefreshOnlyCommand.Execute(null);
+            Assert.Equal(1, vm.ShopPaidRerollCount);
+            Assert.Empty(vm.Builds.ShelfRows);
+            Assert.Equal(confirm, card.NextRefreshHint.Contains("跳过冷宫"));
+            Assert.Equal(confirm, card.NextRefreshHint.Contains("已见"));
+        }
+    }
+
+    [AvaloniaFact]
+    public void NewMatchResetsManualInputsWhileBrowsingAndRoundChangesKeepMatchProgress()
+    {
+        var (vm, windows, feed, _) = CreateSut();
+        using (vm) using (windows)
+        {
+            feed.PushSnapshot(Axe(6000));
+            vm.ToggleShopShelfPanelCommand.Execute(null);
+            var relic = vm.FilteredEquipment.First(c => c.SourceKind == EquipmentSourceKind.DirectAntique);
+            vm.ToggleCraftedAntique(relic);
+            Assert.True(relic.IsCraftedAntique);
+            Assert.True(relic.HasNextRefreshHint);
+            vm.SelectShopAct("2");
+            vm.RecordPaidShopReroll();
+            var row = vm.Augments.BucketWeights[0];
+            vm.Augments.IncrementBucketSocket(row);
+            vm.SelectHero("莉娜"); vm.SelectHero("斧王");
+            Assert.Equal(1, vm.ShopPaidRerollCount);
+            Assert.Equal(1, vm.Augments.BucketWeights.Single(r => r.Id == row.Id).SocketedCount);
+            vm.AdvanceShopNextRound();
+            Assert.Equal(2, vm.ShopActIndex);
+            Assert.Equal(0, vm.ShopPaidRerollCount);
+            Assert.Equal(1, vm.Augments.BucketWeights.Single(r => r.Id == row.Id).SocketedCount);
+            feed.PushSnapshot(Axe(6000, 1002)); // 同英雄，时钟不倒退，也要识别新局。
+            Assert.Equal(0, vm.ShopActIndex);
+            Assert.All(vm.Augments.BucketWeights, r => Assert.Equal(0, r.SocketedCount));
+            Assert.True(vm.FilteredEquipment.Single(c => c.Key == relic.Key).IsCraftedAntique);
+            Assert.True(vm.FilteredEquipment.Single(c => c.Key == relic.Key).HasNextRefreshHint);
+        }
+    }
+
+    [AvaloniaFact]
+    public void ActualPackInnatesAndIndependentUpgradeAbilitiesUseTheirOwnPool()
+    {
+        var (vm, windows, _, pack) = CreateSut();
+        using (vm) using (windows)
+        {
+            var aug = vm.Augments;
+            Assert.Equal(31, pack.Heroes.Count);
+            foreach (var hero in pack.Heroes)
+            {
+                aug.SyncSelectedHero(hero, GameLiveSnapshot.Disconnected);
+                Assert.Equal((hero.BaseAbilities ?? []).Where(a => a.Role == "innate").Select(a => a.Name),
+                    aug.BucketWeights.Where(b => b.Kind == AugmentBucketKind.InnateSkill).Select(b => b.Name));
+            }
+            foreach (var name in new[] { "莉娜", "森海飞霞", "斧王" })
+            foreach (bool shard in new[] { false, true })
+            foreach (bool scepter in new[] { false, true })
+            {
+                var hero = pack.Heroes.Single(h => h.Name == name);
+                aug.SyncSelectedHero(hero, Axe(0) with { HeroInternalName = hero.InternalName, HasShard = shard, HasScepter = scepter });
+                var buckets = aug.BucketWeights;
+                if (name == "莉娜") Assert.Equal(scepter, buckets.Single(b => b.Name == "腾焰斗篷").IsUnlocked);
+                else if (name == "森海飞霞")
+                {
+                    Assert.Equal(shard, buckets.Single(b => b.Name == "猎手旋镖").IsUnlocked);
+                    Assert.Equal(scepter, buckets.Single(b => b.Name == "诱敌奇术").IsUnlocked);
+                }
+                else
+                {
+                    var shared = Assert.Single(buckets, b => b.Name == "反击螺旋");
+                    Assert.True(shared.IsUnlocked);
+                    Assert.Equal(AugmentBucketKind.RegularSkill, shared.Kind);
+                    Assert.Contains(scepter ? "神杖词条已开" : "神杖词条未开", shared.RoleTag);
+                }
+            }
+            aug.SyncSelectedHero(pack.Heroes.Single(h => h.Name == "森海飞霞"), GameLiveSnapshot.Disconnected);
+            aug.ToggleShardCommand.Execute(null);
+            Assert.True(aug.BucketWeights.Single(b => b.Name == "猎手旋镖").IsUnlocked);
+            Assert.False(aug.BucketWeights.Single(b => b.Name == "诱敌奇术").IsUnlocked);
+        }
+    }
+
+    [Fact]
+    public void SmallPositiveWeightsAndStackedReasonsRemainVisible()
+    {
+        ShopWeightCandidate[] candidates = [new("a", "目标", 3000, ShopCandidateKind.DirectAntique, false, false),
+            new("b", "配件目标", 3500, ShopCandidateKind.ShopItem, true, false)];
+        var evaluation = MidwayMechanicsCalculator.EvaluateShopWeights(candidates, 4000,
+            new HashSet<string>(), new HashSet<string> { "a", "b" }, new HashSet<string> { "a" }, 0, 0);
+        Assert.Equal(0.0025, evaluation.ByKey["a"].Weight, 6);
+        Assert.Contains("0.0025", evaluation.ByKey["a"].HintText);
+        Assert.Contains("<0.1%", evaluation.ByKey["a"].HintText);
+        Assert.Contains("裸古董", evaluation.ByKey["a"].ReasonTag);
+        Assert.Contains("跳过冷宫", evaluation.ByKey["a"].ReasonTag);
+        Assert.Contains("配件定向", evaluation.ByKey["b"].ReasonTag);
+        Assert.Contains("已见", evaluation.ByKey["b"].ReasonTag);
     }
 
     [Fact]

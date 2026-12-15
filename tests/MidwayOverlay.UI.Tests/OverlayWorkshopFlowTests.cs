@@ -77,6 +77,44 @@ public sealed class OverlayWorkshopFlowTests
     }
 
     [AvaloniaFact]
+    public void WorkshopBudgetUpdatesWithTheLoadoutAndChargesForScepterAffixes()
+    {
+        var pack = Data.LoadPack();
+        using var workspace = new BuildWorkspaceViewModel(pack, new(pack), null);
+        var w = workspace.Workshop;
+        w.ChooseHero(w.WorkshopHeroes.Single(h => h.Name == "莉娜"));
+        w.EquipItem("item_octarine_core");
+        var item = pack.Equipment.Single(e => e.Key == "item_octarine_core");
+        int holes = w.CurrentLoadout.Slots[0]!.MaxSockets;
+        Assert.Equal(MidwayMechanicsCalculator.EvaluateFullAugmentFeasibility(item.Cost, holes).SummaryText, w.BudgetEstimate);
+        w.AffixTab = "hero_skill";
+        w.SocketAffix("hs-178");
+        Assert.Contains("神杖 4,200", w.BudgetEstimate);
+        w.SetCompactPaneCommand.Execute("tooltip");
+        w.ToggleTotalsPaneCommand.Execute("totals");
+        var view = new BuildWorkshopView { DataContext = w };
+        var window = new Window { Width = 424, Height = 810, Content = view };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var budget = view.FindControl<TextBlock>("BudgetEstimateText")!;
+            budget.BringIntoView();
+            window.UpdateLayout();
+            Assert.True(budget.IsEffectivelyVisible);
+            Assert.Equal(w.BudgetEstimate, budget.Text);
+            Directory.CreateDirectory(Evidence);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+            using var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            frame.Save(Path.Combine(Evidence, "budget-38000.png"));
+            w.ClearWorkshop();
+            Assert.Contains("先选一件装备", budget.Text);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void NewGoalsAreScopedButGenericShelfAndLegacyPlansStayReadable()
     {
         var pack = Data.LoadPack();

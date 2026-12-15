@@ -575,9 +575,10 @@
         </Panel>
         <!-- ==================== TAB 1：商店合成与散件反查（窄版上下 / 宽版左右双栏） ==================== -->
         <Grid x:Name="ShopSplitGrid" IsVisible="{Binding IsShopTab}" RowDefinitions="*,Auto" Margin="10,8,10,6">
-          <Grid x:Name="ShopListColumn" Grid.Row="0" Grid.Column="0" RowDefinitions="Auto,Auto,*">
+          <Grid x:Name="ShopListColumn" Grid.Row="0" Grid.Column="0" RowDefinitions="Auto,*">
           <!-- 搜索框 + 钉住实时提醒 + 本轮货架快选 + 池过滤胶囊 -->
-          <StackPanel Grid.Row="0" Spacing="6">
+          <ScrollViewer x:Name="ShopToolsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="6">
             <views:BuildHomeReferenceView DataContext="{Binding Builds}" />
 
             <!-- 钉住装备实时货架/背包提醒横幅 -->
@@ -602,14 +603,14 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- 本轮货架快选面板（一键同步商店刷出的整装与散件，立即联动钉住提示与挂件） -->
+            <!-- 手录本轮货架，与工坊和钉住挂件共用商品记录 -->
             <Border x:Name="ShopShelfPanel" IsVisible="{Binding IsShopShelfOpen}"
                     Background="{DynamicResource Brush.DtBg}" BorderBrush="{DynamicResource Brush.Accent}"
                     BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}" Padding="8,7">
               <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
-                  <TextBlock Text="本轮商店货架（点选刷出的装备或散件）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <Button Grid.Column="1" IsVisible="{Binding HasActiveShopShelf}" Classes="quiet-btn" Padding="6,2" MinHeight="21"
+                  <TextBlock Text="手动记录本轮货架" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <Button Grid.Column="1" IsVisible="{Binding Builds.HasOffers}" Classes="quiet-btn" Padding="6,2" MinHeight="21"
                           Content="清空货架" Command="{Binding ClearShopShelfCommand}" />
                   <Button Grid.Column="2" Classes="quiet-btn" Padding="6,2" MinHeight="21"
                           Content="收起" Command="{Binding ToggleShopShelfPanelCommand}" />
@@ -618,22 +619,34 @@
                   <StackPanel Spacing="4">
                     <WrapPanel Orientation="Horizontal">
                       <Button Classes="filter-pill" Classes.active="{Binding IsShopAct1}" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
-                              Command="{Binding SelectShopActCommand}" CommandParameter="0" Content="第1幕(50)" />
+                              Command="{Binding SelectShopActCommand}" CommandParameter="0" Content="1–4 关 · 50" />
                       <Button Classes="filter-pill" Classes.active="{Binding IsShopAct2}" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
-                              Command="{Binding SelectShopActCommand}" CommandParameter="1" Content="第2幕(125)" />
+                              Command="{Binding SelectShopActCommand}" CommandParameter="1" Content="5–9 关 · 125" />
                       <Button Classes="filter-pill" Classes.active="{Binding IsShopAct3}" Margin="0,0,6,3" Padding="6,1" MinHeight="20"
-                              Command="{Binding SelectShopActCommand}" CommandParameter="2" Content="第3幕(200)" />
+                              Command="{Binding SelectShopActCommand}" CommandParameter="2" Content="10–14 关 · 200" />
                       <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
-                              Command="{Binding RecordPaidShopRerollCommand}" Content="跳过并付刷 +1"
-                              ToolTip.Tip="把当前货架未买装备记入已见/冷宫，并递增本关付费刷新次数" />
+                              IsVisible="{Binding !Builds.ShelfNeedsConfirmation}" Command="{Binding RecordPaidShopRerollCommand}" Content="跳过并付刷 +1"
+                              ToolTip.Tip="按未售条目的报价（无报价时用图鉴价）记已见；已知余额够买才记冷宫。" />
                       <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
-                              Command="{Binding RecordFreeShopRefreshCommand}" Content="免费刷"
-                              ToolTip.Tip="使用免费刷新：记录冷宫但不推进付费涨价" />
+                              IsVisible="{Binding !Builds.ShelfNeedsConfirmation}" Command="{Binding RecordFreeShopRefreshCommand}" Content="免费刷"
+                              ToolTip.Tip="同样核算本轮未售商品，不增加付刷次数。" />
                       <Button Classes="quiet-btn" Margin="0,0,0,3" Padding="6,1" MinHeight="20"
                               Command="{Binding AdvanceShopNextRoundCommand}" Content="下一关重置" />
+                      <Button Classes="quiet-btn" Margin="4,0,0,3" Padding="6,1" MinHeight="20"
+                              Command="{Binding StartNewShopMatchCommand}" Content="手动新局"
+                              ToolTip.Tip="清除本局手录货架、价档、刷次、手动配件及强化记录；保留方案与古董收藏。" />
                     </WrapPanel>
+                    <StackPanel IsVisible="{Binding Builds.ShelfNeedsConfirmation}" Spacing="3">
+                      <TextBlock Text="货架待确认。旧记录已暂停提醒；确认仍在售后再记刷新，或只记录这次刷新。" TextWrapping="Wrap" Foreground="{StaticResource Brush.Accent}" FontSize="12" />
+                      <WrapPanel>
+                        <Button Classes="quiet-btn active" Content="确认仍是本轮" Command="{Binding Builds.ConfirmShelfCommand}" Margin="0,0,4,3" />
+                        <Button Classes="quiet-btn" Content="仅记付刷 +1" Command="{Binding CountPaidRefreshOnlyCommand}" Margin="0,0,4,3" />
+                        <Button Classes="quiet-btn" Content="仅记免费刷" Command="{Binding CountFreeRefreshOnlyCommand}" />
+                      </WrapPanel>
+                    </StackPanel>
                     <TextBlock Text="{Binding ShopMechanicsSummaryText}" Classes="mono" FontSize="11"
                                Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
+                    <TextBlock Text="刷价未计 5% 永久升级减免。占比只比较英雄商店池和直出古董，并非出货率。在售按本轮报价，未报价按图鉴价。" Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
                 <TextBox Classes="search-input" Padding="8,4" MinHeight="26"
@@ -644,6 +657,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:ShopShelfCandidateViewModel">
                         <Button Classes="quick-comp-chip" Classes.active="{Binding IsOnShelf}" Margin="0,0,4,4" Padding="5,3"
+                                ToolTip.Tip="点选记录在售；再次点选将同名商品标为已售。要逐件标售或撤销，请到工坊核对货架。"
                                 Command="{Binding #DrawerRoot.ViewModel.ToggleShopShelfItemCommand}"
                                 CommandParameter="{Binding Key}">
                           <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -737,10 +751,9 @@
                 </ItemsControl>
               </ScrollViewer>
             </StackPanel>
-          </StackPanel>
 
           <!-- 商店散件向上反查快捷条 -->
-          <StackPanel Grid.Row="1" Spacing="5" Margin="0,2,0,6">
+          <StackPanel Spacing="5" Margin="0,2,0,6">
             <Grid ColumnDefinitions="Auto,*">
               <TextBlock Grid.Column="0" Text="散件反查" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.Muted}" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Text="{Binding ResultSummaryText}" FontSize="11.5" Foreground="{StaticResource Brush.Muted}" HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -791,10 +804,12 @@
               </Grid>
             </Border>
           </StackPanel>
+          </StackPanel>
+          </ScrollViewer>
 
           <!-- 可滚动装备与配方列表 -->
-          <Grid Grid.Row="2">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <Grid Grid.Row="1">
+            <ScrollViewer x:Name="ShopEquipmentScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding FilteredEquipment}" Margin="0,0,2,4">
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>

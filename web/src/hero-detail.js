@@ -97,8 +97,10 @@ function sheetExplanation(key, hero, level, v, totals) {
     }
     case 'mp': {
       const perLv = b('每级魔法值');
+      const maxPct = b('最大魔法值%');
       return '基础 '+s.mp+' + '+v.whole.int+' 智力 × 12 + 固定魔法 '+effective('魔法值')+
-        (perLv ? ' + 永久升级（每级 '+f(perLv)+' × '+level+' 级 = '+f(perLv*level)+'）' : '')+'，取整。';
+        (perLv ? ' + 永久升级（每级 '+f(perLv)+' × '+level+' 级 = '+f(perLv*level)+'）' : '')+
+        (maxPct ? '，再乘以最大魔法值加成（1 + '+f(maxPct)+'%）' : '')+'，取整。';
     }
     case 'hpRegen': return '（基础 '+s.hpRegen+' + 力量回复 '+f(v.whole.str*.1)+' + 装备与光环 '+effective('生命恢复')+(b('魔力转为额外生命%')?' + 魔力转化 '+f(v.mpRegen):'')+'）×（1 + '+f(v.hpAmp)+'%）= '+f(v.hpRegen)+' 点/秒。';
     case 'mpRegen': return '（基础 '+s.mpRegen+' + 智力回复 '+f(v.whole.int*.05)+' + 装备与光环 '+effective('魔法恢复')+'）×（1 + '+f(v.mpAmp)+'%）= '+f(v.mpRegen)+' 点/秒。';
@@ -121,7 +123,7 @@ function sheetExplanation(key, hero, level, v, totals) {
 function sheetInputs(hero, totals) {
   const shared=['全属性','所选属性','未选的两项属性'];
   const str=[...shared,'力量'], agi=[...shared,'敏捷'], int=[...shared,'智力'];
-  const armor=[...agi,'护甲'], speed=[...agi,'攻击速度','攻击速度%'], hp=['生命值','每级生命值',...str], mp=['魔法值','每级魔法值',...int];
+  const armor=[...agi,'护甲'], speed=[...agi,'攻击速度','攻击速度%'], hp=['生命值','每级生命值',...str], mp=['魔法值','每级魔法值','最大魔法值%',...int];
   const mpRegen=[...int,'魔法恢复','魔法恢复增强%'], hpRegen=[...str,'生命恢复','生命恢复增强%'];
   if(totals.statTotals.has('魔力转为额外生命%')) {hp.push('魔力转为额外生命%',...mp);hpRegen.push('魔力转为额外生命%',...mpRegen);}
   const primaryStats = hero.stats.primary==='all'?Object.values(HERO_ATTRIBUTES):[HERO_ATTRIBUTES[hero.stats.primary]];

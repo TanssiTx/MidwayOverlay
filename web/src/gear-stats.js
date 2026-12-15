@@ -53,8 +53,12 @@ function equipmentGroup(eq, label, pct) {
   if (['冷却时间减少','施法距离','技能增强','负面状态持续时间'].includes(label)) return eq.key;
   return '';
 }
-function collectEquipmentStats(table, otherEffects, eq, slot, calc, attackType) {
+const ERMACOR_STAT_LABELS = { str: '力量', agi: '敏捷', int: '智力' };
+function collectEquipmentStats(table, otherEffects, eq, slot, calc, attackType, slotConfig) {
   const passive=WEARER_PASSIVES[eq.key], rank=Number((/_(\d+)$/.exec(eq.key)||[])[1])||1;
+  const chosenStat = eq.key === 'item_treads_of_ermacor' && slotConfig && Object.hasOwn(ERMACOR_STAT_LABELS, slotConfig.chosenStat)
+    ? slotConfig.chosenStat
+    : null;
   function add(label, pct, field, meta, options={}) {
     const parts=String(meta.value).trim().split(/\s+/);
     const raw=Number(parts.length===1?parts[0]:parts[rank-1])*(meta.prefix==='-'?-1:1);
@@ -77,10 +81,37 @@ function collectEquipmentStats(table, otherEffects, eq, slot, calc, attackType) 
     else if(label==='吸血')label='攻击吸血';
     else if(label==='技能吸血')label='法术吸血';
     else if(st.key==='manacost_reduction')label='魔法消耗降低';
+    if(chosenStat && st.key==='bonus_selected_stat') {
+      const chosenLabel = ERMACOR_STAT_LABELS[chosenStat];
+      add(chosenLabel, false, st.key, st, { note: '已选' + chosenLabel });
+      continue;
+    }
+    if(chosenStat && st.key==='bonus_all_stats') {
+      const chosenLabel = ERMACOR_STAT_LABELS[chosenStat];
+      for (const [k, otherLabel] of Object.entries(ERMACOR_STAT_LABELS)) {
+        if (k === chosenStat) continue;
+        add(otherLabel, false, st.key, st, { note: '未选属性（' + chosenLabel + '形态）' });
+      }
+      continue;
+    }
     if(st.key==='bonus_secondary_stat'||(eq.key==='item_treads_of_ermacor'&&st.key==='bonus_all_stats'))label='未选的两项属性';
     if(label==='所选属性'||label==='未选的两项属性')reason='需确定切换状态';
     if(eq.key==='item_tranquil_boots' && ['移动速度','生命恢复'].includes(label))note='未破损时';
     add(label,st.isPct,st.key,st,{group:equipmentGroup(eq,label,st.isPct),note,reason});
+  }
+  if(chosenStat && eq.values) {
+    const chosenLabel = ERMACOR_STAT_LABELS[chosenStat];
+    const modeNote = '切换属性 · ' + chosenLabel + '形态';
+    const modeFields = chosenStat === 'str'
+      ? [['bonus_selected_health', '生命值', false], ['bonus_selected_health_regen', '生命恢复', false]]
+      : chosenStat === 'agi'
+        ? [['bonus_selected_armor', '护甲', false], ['bonus_selected_attack_speed', '攻击速度', false]]
+        : [['bonus_selected_max_mana_percentage', '最大魔法值', true], ['bonus_selected_mana_regen', '魔法恢复', false]];
+    for (const [field, label, pct] of modeFields) {
+      const meta = eq.values[field];
+      if (!meta) continue;
+      add(label, pct, field, meta, { note: modeNote });
+    }
   }
   if(passive) for(const [field,label,pct,requiredType] of passive.fields) {
     const meta=eq.values[field];

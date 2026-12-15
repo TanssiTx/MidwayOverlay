@@ -5,7 +5,7 @@ namespace MidwayOverlay.Services;
 
 internal sealed record BuildProgress(int Index, BuildGoal Goal, string Title, string Status, bool Met, bool CanConfirm, int ObservedCount);
 internal sealed record SeenAffix(string Key, int? Level);
-internal sealed record SeenOffer(Guid Id, string Key, ImmutableArray<SeenAffix> Affixes, int? Price, bool Sold);
+internal sealed record SeenOffer(Guid Id, string Key, ImmutableArray<SeenAffix> Affixes, int? Price, bool Sold, bool QuickPick = false);
 internal enum ReasonKind { Target, Affix, Upgrade, Component, Disassemble }
 internal sealed record BuildReason(ReasonKind Kind, string Text);
 internal sealed record BuildAdvice(IReadOnlyList<BuildProgress> Goals, Dictionary<string, List<BuildReason>> Reasons);

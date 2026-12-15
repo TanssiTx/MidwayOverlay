@@ -12,7 +12,8 @@ public sealed record ShopWeightCandidate(
     int Cost,
     ShopCandidateKind Kind,
     bool HasOwnedComponent,
-    bool IsAlreadyOwned);
+    bool IsAlreadyOwned,
+    int? ShelfQuote = null);
 
 public sealed record ShopWeightResult(
     string Key,
@@ -146,6 +147,8 @@ public static class MidwayMechanicsCalculator
         _ => 200,
     };
 
+    public static string ShopRoundBand(int priceBand) => priceBand switch { 0 => "1–4", 1 => "5–9", _ => "10–14" };
+
     public static int CalculateNextRerollCost(int actIndex, int paidRerollCount)
     {
         int n = Math.Max(0, paidRerollCount);
@@ -195,7 +198,9 @@ public static class MidwayMechanicsCalculator
                 continue;
             }
 
-            if (currentGold is { } g && g >= item.Cost && item.Cost > 0 && currentShelfKeys.Contains(item.Key))
+            bool onShelf = currentShelfKeys.Contains(item.Key);
+            int? price = onShelf && item.ShelfQuote.HasValue ? item.ShelfQuote : item.Cost > 0 ? item.Cost : null;
+            if (onShelf && currentGold is { } g && price is int quoted && g >= quoted)
             {
                 hasAffordableOnShelf = true;
             }
@@ -206,7 +211,7 @@ public static class MidwayMechanicsCalculator
             if (item.Kind == ShopCandidateKind.DirectAntique)
             {
                 w = item.HasOwnedComponent ? AntiqueUpgradeMultiplier : AntiqueBaseMultiplier;
-                reason = item.HasOwnedComponent ? "古董配件定向" : "裸古董低权";
+                reason = item.HasOwnedComponent ? "古董配件定向 ×9.25" : "裸古董 ×0.1";
             }
             else
             {
@@ -217,34 +222,29 @@ public static class MidwayMechanicsCalculator
                 }
             }
 
-            bool isAffordable = !currentGold.HasValue || item.Cost <= 0 || currentGold.Value >= item.Cost;
-            if (!isAffordable)
+            if (currentGold is { } balance && price is int cost && balance < cost)
             {
                 w *= isRerollPreview ? UnaffordableRerollMultiplier : UnaffordableFirstMultiplier;
                 reason = reason.Length > 0 ? reason + "·差钱降权" : "差钱降权";
             }
-            else if (currentGold is { } goldVal && goldVal > 0 && item.Cost > 0 &&
-                     item.Cost < goldVal * (LowCostThresholdPct / 100.0))
+            else if (currentGold is > 0 && price is > 0 && price < currentGold * (LowCostThresholdPct / 100.0))
             {
                 w *= LowCostMultiplier;
                 reason = reason.Length > 0 ? reason + "·低价过滤" : "低价过滤";
             }
 
-            bool isSeen = seenUnboughtKeys.Contains(item.Key) || currentShelfKeys.Contains(item.Key);
+            bool isSeen = seenUnboughtKeys.Contains(item.Key) || onShelf;
             bool isSkippedAffordable = skippedAffordableKeys.Contains(item.Key);
             if (isSeen)
             {
                 w *= SeenNotBoughtMultiplier;
+                reason += (reason.Length > 0 ? " · " : "") + "已见 ×0.5";
             }
 
             if (isSkippedAffordable)
             {
                 w *= SkippedAffordableMultiplier;
-                reason = "跳过冷宫 ×0.025";
-            }
-            else if (isSeen && reason.Length == 0)
-            {
-                reason = "本轮已见半权";
+                reason += (reason.Length > 0 ? " · " : "") + "跳过冷宫 ×0.05";
             }
 
             if (w <= 0)
@@ -261,15 +261,18 @@ public static class MidwayMechanicsCalculator
         {
             double pct = totalWeight > 0 ? weight / totalWeight * 100.0 : 0.0;
             string suffix = reason.Length > 0 ? $"（{reason}）" : "";
-            string hint = $"下轮权重 {weight:0.##} · 约 {pct:0.#}%{suffix}";
+            string share = pct is > 0 and < 0.1 ? "<0.1" : $"{pct:0.#}";
+            string phase = currentShelfKeys.Contains(key) ? "在售权重" : "下轮权重";
+            string hint = $"{phase} {weight:0.#####} · 池内 {share}%{suffix}";
             byKey[key] = new ShopWeightResult(key, weight, pct, reason, hint);
         }
 
         string heatText = tomeHeat >= 0 ? $"属性书回暖 +{tomeHeat:0.00}" : $"属性书初始降温 {tomeHeat:0.00}";
         string protectTip = hasAffordableOnShelf
-            ? " · 提示：货架上有买得起却不想买的装备，直接刷新会进 1/40 冷宫，可先买配件压现金"
+            ? " · 跳过买得起的在售装备：模型权重 ×0.025。若刷新前余额已不够买，则只记已见 ×0.5。"
             : "";
-        string summary = $"第 {clampedAct + 1} 幕已付刷 {clampedRerolls} 次 · 下次刷新 {nextCost:N0} 金 · {heatText}{protectTip}";
+        string balanceNote = currentGold.HasValue ? "" : " · 金币未知，只记已见，不判冷宫";
+        string summary = $"{ShopRoundBand(clampedAct)} 关价档 · 已付刷 {clampedRerolls} 次 · 下次刷新 {nextCost:N0} 金 · {heatText}{balanceNote}{protectTip}";
 
         return new ShopRefreshEvaluation(
             clampedAct,
@@ -490,7 +493,8 @@ public static class MidwayMechanicsCalculator
         bool hasDittoCopy = true,
         bool hasAugmentCostBlessing = true,
         bool includeShard = true,
-        int rerollBudget = 1200)
+        int rerollBudget = 1200,
+        int additionalUnlockCost = 0)
     {
         int freeAffixes = hasDittoCopy ? 6 : 5;
         int paidSockets = Math.Max(0, totalSockets - freeAffixes);
@@ -507,13 +511,14 @@ public static class MidwayMechanicsCalculator
 
         int affixAndTools = scrollCost + compCost + UpgradeToolLtoCost + ExtractToolCost;
         int shardAndReroll = (includeShard ? 1120 : 0) + Math.Max(0, rerollBudget);
-        int total = Math.Max(0, bareEquipmentCost) + affixAndTools + shardAndReroll;
+        int unlock = Math.Max(0, additionalUnlockCost);
+        int total = Math.Max(0, bareEquipmentCost) + affixAndTools + shardAndReroll + unlock;
         int remaining = totalBudgetGold - total;
         bool feasible = remaining >= 0;
 
-        string summary = feasible
-            ? $"裸装 {bareEquipmentCost:N0} 金 + {totalSockets} 孔词条与工具约 {affixAndTools:N0} 金 + 魔晶/刷新 {shardAndReroll:N0} 金 = 约 {total:N0} 金（结余 {remaining:N0} 金，可满强化）"
-            : $"裸装 {bareEquipmentCost:N0} 金 + {totalSockets} 孔词条与工具约 {affixAndTools:N0} 金 + 魔晶/刷新 {shardAndReroll:N0} 金 = 约 {total:N0} 金（超支 {-remaining:N0} 金，建议减至 4 件核心装）";
+        string unlockText = unlock > 0 ? $" + 神杖 {unlock:N0}" : "";
+        string balance = feasible ? $"结余 {remaining:N0}" : $"超支 {-remaining:N0}";
+        string summary = $"装备 {bareEquipmentCost:N0} + {totalSockets} 孔强化与工具 {affixAndTools:N0} + 魔晶及刷新 {shardAndReroll:N0}{unlockText} = 约 {total:N0} 金（{balance} 金）";
 
         return new FullAugmentBudgetEvaluation(
             totalBudgetGold,

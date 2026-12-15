@@ -167,6 +167,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
     [ObservableProperty] private IImage? _heroPortrait;
     [ObservableProperty] private string _heroMetaText = "";
     [ObservableProperty] private string _totalGoldText = "0 金";
+    [ObservableProperty] private string _budgetEstimate = "";
     [ObservableProperty] private string _equippedCountText = "0 / 6";
     [ObservableProperty] private string _hpText = "0";
     [ObservableProperty] private string _hpRegenText = "+0/秒";
@@ -955,6 +956,26 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
 
     // ==================== RECALCULATE ====================
 
+    private string EstimateBudget(BuildLoadout loadout, int equipmentCost)
+    {
+        var slots = loadout.Slots.OfType<BuildSlotConfig>().ToArray();
+        if (slots.Length == 0) return "先选一件装备，即可按图鉴价格和默认孔数估算。";
+        if (slots.Any(s => !_equipByKey.TryGetValue(s.ItemKey, out var item) || item.Cost <= 0 || item.UsesReferencePrice()))
+            return "配装含无确定购买价的物品，暂不能估算总额。";
+        bool needsScepter = !slots.Any(s => s.ItemKey == BuildAdvisor.Scepter) &&
+            slots.SelectMany(s => s.Sockets).OfType<BuildSocketEntry>().Any(s =>
+                _affixById.GetValueOrDefault(s.AffixId)?.ActivityKeys?.Any(k => _catalog.Find(k)?.Pool == "Scepter") == true);
+        int unlock = 0;
+        if (needsScepter)
+        {
+            if (!_equipByKey.TryGetValue(BuildAdvisor.Scepter, out var scepter) || scepter.Cost <= 0)
+                return "配装含神杖词条，但图鉴缺少神杖购买价。";
+            unlock = scepter.Cost;
+        }
+        return MidwayMechanicsCalculator.EvaluateFullAugmentFeasibility(equipmentCost, slots.Sum(s => s.MaxSockets),
+            includeShard: !slots.Any(s => s.ItemKey == BuildAdvisor.Shard), additionalUnlockCost: unlock).SummaryText;
+    }
+
     private void RecalculateAll()
     {
         var hero = SelectedHero.Hero;
@@ -967,6 +988,7 @@ public sealed partial class BuildWorkshopViewModel : ObservableObject, IDisposab
             $"{(TreeFull ? "满级" : "进度快照")} · {totals.BlessingCount} 项 / {totals.BlessingPoints} 点";
         HeroPortrait = SelectedHero.Portrait;
         TotalGoldText = $"{totals.TotalGold:N0} 金";
+        BudgetEstimate = EstimateBudget(loadout, totals.TotalGold);
         int eqCount = _slots.Count(s => s is not null);
         EquippedCountText = $"{eqCount} / 6";
         HeroMetaText = $"{hero.PrimaryAttr} · {hero.AttackType} · {TotalGoldText}";

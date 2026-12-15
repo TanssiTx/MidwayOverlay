@@ -155,6 +155,14 @@ function buildShareUrl(b) {
   let url = packLink('builder', 'b', buildPayload(b));
   const svs = Array.isArray(b.souvenirs) ? b.souvenirs.filter(id => itemById.get(id)?.cat === 'souvenir_effect') : [];
   if (svs.length) url += '&sv=' + encodeURIComponent(svs.join(','));
+  const stPairs = [];
+  (b.slots || []).forEach((sl, idx) => {
+    const cs = typeof normalizeChosenStat === 'function'
+      ? normalizeChosenStat(sl && sl.itemKey, sl && sl.chosenStat)
+      : (sl && sl.itemKey === 'item_treads_of_ermacor' && ['str', 'agi', 'int'].includes(sl.chosenStat) ? sl.chosenStat : null);
+    if (cs) stPairs.push(idx + ':' + cs);
+  });
+  if (stPairs.length) url += '&st=' + encodeURIComponent(stPairs.join(','));
   if (b.treeMode === 'full') {
     url += '&tm=full';
   } else if (b.treeMode === 'custom') {
@@ -172,7 +180,9 @@ function buildShareCard(build) {
     if (!slot) { empty.push(pos); return; }
     const eq=equipByKey.get(slot.itemKey);
     const calc=computeSlotCalc(slot);
-    rows.push({icon:eq.icon, label:pos + '　' + eq.name,
+    const cs = slot.itemKey === 'item_treads_of_ermacor' && HERO_ATTRIBUTES[slot.chosenStat]
+      ? '（' + HERO_ATTRIBUTES[slot.chosenStat] + '）' : '';
+    rows.push({icon:eq.icon, label:pos + '　' + eq.name + cs,
       text:slot.sockets.map((a,i) => {
         if (!a) return (i+1) + ' · 空孔';
         const it = itemById.get(a.id);
@@ -243,7 +253,7 @@ function incomingShare() {
   if (!key) return null;
   const p = new URLSearchParams(location.hash.slice(1));
   if (!p.has(key)) return null;
-  return { key, code: p.get(key), sv: p.get('sv') || '', tm: p.get('tm') || '', td: p.get('td') || '' };
+  return { key, code: p.get(key), sv: p.get('sv') || '', st: p.get('st') || '', tm: p.get('tm') || '', td: p.get('td') || '' };
 }
 function renderSharedPreview(incoming) {
   const isBuild = incoming.key === 'b', back = isBuild ? 'builder' : 'report';
@@ -252,6 +262,14 @@ function renderSharedPreview(incoming) {
     const data = unpackLink(incoming.code);
     if (isBuild) {
       build = readBuildPayload(data);
+      if (incoming.st) {
+        for (const token of incoming.st.split(',')) {
+          const m = /^([0-5]):(str|agi|int)$/.exec(token.trim());
+          if (!m) continue;
+          const sl = build.slots[Number(m[1])];
+          if (sl && sl.itemKey === 'item_treads_of_ermacor') sl.chosenStat = m[2];
+        }
+      }
       const svList = incoming.sv
         ? Array.from(new Set(incoming.sv.split(',').filter(id => itemById.get(id)?.cat === 'souvenir_effect'))).slice(0, 12)
         : [];
@@ -297,6 +315,7 @@ function renderSharedPreview(incoming) {
       treeMode: build.treeMode || 'off',
       activeSlot: Math.max(0, build.slots.findIndex(Boolean)),
     });
+    if (typeof pendingUndoBuildDraft !== 'undefined') pendingUndoBuildDraft = null;
     buildNotice = '已载入分享的Build，Build库未改动。';
     saveBuildState(); writeHash(false); renderApp();
   });
