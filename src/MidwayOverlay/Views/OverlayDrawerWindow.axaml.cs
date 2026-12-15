@@ -56,6 +56,8 @@ public partial class OverlayDrawerWindow : Window
         Opened += OnWindowOpened;
         TitleBarDragArea.PointerPressed += OnTitleBarPointerPressed;
         ShopDetailScroll.DataContextChanged += (_, _) => ShopDetailScroll.ScrollToHome();
+        // 提醒和手录区可独立滚动；窄窗也留下一张可读的装备卡片。
+        ShopListColumn.SizeChanged += (_, e) => ShopToolsScroll.MaxHeight = Math.Max(0, e.NewSize.Height - 128);
         foreach (var strip in new[] { QuickComponentsScroll, OwnedUpgradesScroll, HeroSectionScroll })
             strip.AddHandler(PointerWheelChangedEvent, OnHorizontalWheel, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnAnyPointerPressed, RoutingStrategies.Tunnel);

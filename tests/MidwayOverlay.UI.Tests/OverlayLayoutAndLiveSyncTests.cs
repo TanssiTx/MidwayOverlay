@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MidwayOverlay.Models;
 using MidwayOverlay.Services;
 using MidwayOverlay.ViewModels;
@@ -11,7 +12,7 @@ using MidwayOverlay.Views;
 
 namespace MidwayOverlay.UI.Tests;
 
-public sealed class OverlayLayoutAndLiveSyncTests
+public sealed class OverlayLayoutAndLiveSyncTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly string ScreenshotDir = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "artifacts", "screenshots"));
@@ -320,6 +321,72 @@ public sealed class OverlayLayoutAndLiveSyncTests
                 hud.Close();
                 drawer.Close();
             }
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(424, 810, 2)]
+    [InlineData(376, 520, 1)]
+    public void ExpandedShelfLeavesAReadableInventoryViewport(int width, int height, int pins)
+    {
+        var (vm, windows, _, _) = CreateSut();
+        using (vm) using (windows)
+        {
+            vm.SelectHero("斧王");
+            vm.CurrentGold = 6000;
+            foreach (string key in new[] { "item_satanic", "item_black_king_bar" }.Take(pins))
+            {
+                vm.TogglePinEquipment(vm.FilteredEquipment.Single(c => c.Key == key));
+                vm.ToggleShopShelfItem(key);
+            }
+            vm.ToggleShopShelfPanelCommand.Execute(null);
+            var drawer = new OverlayDrawerWindow(vm, windows) { Width = width, Height = height };
+            try
+            {
+                drawer.Show();
+                RenderAndSave(drawer, $"shop-shelf-{width}x{height}.png");
+                var list = drawer.FindControl<ScrollViewer>("ShopEquipmentScroll")!;
+                var tools = drawer.FindControl<ScrollViewer>("ShopToolsScroll")!;
+                output.WriteLine($"{width}×{height}, {vm.PinnedShopAlerts.Count} 条提醒：装备视口 {list.Viewport.Height}，操作区视口 {tools.Viewport.Height}。");
+                Assert.Equal(pins, vm.PinnedShopAlerts.Count);
+                Assert.True(list.Viewport.Height >= 120, $"装备视口仅 {list.Viewport.Height}");
+                Assert.True(tools.Viewport.Height > 0 && tools.Extent.Height > tools.Viewport.Height);
+                tools.ScrollToEnd();
+                drawer.UpdateLayout();
+                Assert.True(tools.Offset.Y > 0);
+            }
+            finally { drawer.Close(); }
+        }
+    }
+
+    [AvaloniaFact]
+    public void NarrowDrawerCanReachAnUnlockedUpgradeBucket()
+    {
+        var (vm, windows, _, _) = CreateSut();
+        using (vm) using (windows)
+        {
+            vm.SelectHero("莉娜");
+            vm.SwitchSectionCommand.Execute("Augments");
+            vm.Augments.ToggleWeightPanelCommand.Execute(null);
+            vm.Augments.ToggleScepterCommand.Execute(null);
+            var drawer = new OverlayDrawerWindow(vm, windows) { Width = 376, Height = 520 };
+            try
+            {
+                drawer.Show();
+                Dispatcher.UIThread.RunJobs();
+                var row = vm.Augments.BucketWeights.Single(r => r.Name == "腾焰斗篷");
+                var text = drawer.GetVisualDescendants()
+                    .OfType<TextBlock>().Single(t => t.Text == row.Name && t.DataContext == row);
+                var box = text.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("dt-box"));
+                box.BringIntoView();
+                RenderAndSave(drawer, "augments-scepter-narrow.png");
+                var point = box.TranslatePoint(new Point(0, 0), drawer)!.Value;
+                Assert.InRange(point.Y, 0, drawer.ClientSize.Height - box.Bounds.Height);
+                Assert.True(row.IsUnlocked);
+                drawer.FindControl<AugmentsView>("AugmentsViewControl")!.FocusSearchBox();
+                Assert.False(vm.Augments.IsWeightPanelOpen);
+            }
+            finally { drawer.Close(); }
         }
     }
 

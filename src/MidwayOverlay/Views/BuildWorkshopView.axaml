@@ -550,6 +550,14 @@
 
                 <!-- 六格强化总览 -->
                 <StackPanel IsVisible="{Binding ShowTotalsPane}" Spacing="7">
+                  <Border Classes="dt-box" Padding="8,6">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="38,000 金满孔预算" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+                      <TextBlock x:Name="BudgetEstimateText" Text="{Binding BudgetEstimate}" TextWrapping="Wrap" FontSize="12" />
+                      <TextBlock Text="按固定搭配估价：最多 6 孔免费（含复制），其余按混合档位及 5% 强化折扣；预留工具 1,700、魔晶 1,120、刷新 1,200 金。已选神杖词条另计解锁费。此处不逐孔报价。"
+                                 Classes="muted" FontSize="11.5" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
                   <Border IsVisible="{Binding HasCdrSummary}" Classes="dt-box" Padding="8,5">
                     <TextBlock Text="{Binding EquipmentCdrSummary}" Classes="ws-boost" FontSize="12" />
                   </Border>

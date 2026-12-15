@@ -112,7 +112,8 @@ internal static class PinnedShopMatcher
         int? currentGold,
         IReadOnlySet<string> activeShelfKeys,
         Func<string, EquipmentCardViewModel?> cardLookup,
-        Func<string, IImage?> iconLookup)
+        Func<string, IImage?> iconLookup,
+        IReadOnlyDictionary<string, int?>? shelfQuotes = null)
     {
         Dictionary<string, PinnedEquipmentStatus> byPinned = new(StringComparer.Ordinal);
         Dictionary<string, List<string>> cardReasons = new(StringComparer.Ordinal);
@@ -183,7 +184,7 @@ internal static class PinnedShopMatcher
                             matchedDirectParts.Add(partKey);
                             if (seenDirectHitKeys.Add(partKey) && equipByKey.TryGetValue(partKey, out var partEq))
                             {
-                                string priceTag = FormatPartPriceHint(partEq.Cost, currentGold);
+                                string priceTag = FormatShelfPriceHint(partEq, currentGold, shelfQuotes);
                                 directHits.Add(priceTag.Length > 0 ? $"{partEq.Name}（{priceTag}）" : partEq.Name);
                             }
                         }
@@ -199,7 +200,7 @@ internal static class PinnedShopMatcher
                                 {
                                     if (seenSubHitPairs.Add($"{subKey}->{partKey}") && equipByKey.TryGetValue(subKey, out var subEq))
                                     {
-                                        string priceTag = FormatPartPriceHint(subEq.Cost, currentGold);
+                                        string priceTag = FormatShelfPriceHint(subEq, currentGold, shelfQuotes);
                                         string label = priceTag.Length > 0
                                             ? $"{subEq.Name}（合{partEq.Name} · {priceTag}）"
                                             : $"{subEq.Name}（合{partEq.Name}）";
@@ -230,11 +231,7 @@ internal static class PinnedShopMatcher
             if (wholeInShop)
             {
                 kind = PinnedMatchKind.WholeItemInShop;
-                string goldDetail = !target.UsesReferencePrice() && target.Cost > 0 && currentGold.HasValue
-                    ? (currentGold.Value >= target.Cost
-                        ? "当前金币可直购"
-                        : $"直购还差 {target.Cost - currentGold.Value:N0} 金")
-                    : (target.Cost > 0 ? $"{target.Cost:N0} 金" : "");
+                string goldDetail = FormatShelfPriceHint(target, currentGold, shelfQuotes, whole: true);
                 alertText = goldDetail.Length > 0 ? $"★ 商店刷出整装（{goldDetail}）" : "★ 商店刷出整装";
                 if (directHits.Count > 0)
                     alertText += $" · 另有散件：{string.Join("、", directHits.Take(2))}";
@@ -366,11 +363,15 @@ internal static class PinnedShopMatcher
         }
     }
 
-    private static string FormatPartPriceHint(int cost, int? currentGold)
+    private static string FormatShelfPriceHint(EquipmentEntry item, int? gold, IReadOnlyDictionary<string, int?>? quotes, bool whole = false)
     {
-        if (cost <= 0) return string.Empty;
-        if (currentGold.HasValue)
-            return currentGold.Value >= cost ? $"{cost:N0} 金 · 金币可买" : $"{cost:N0} 金";
-        return $"{cost:N0} 金";
+        int? quote = quotes?.GetValueOrDefault(item.Key);
+        int? cost = quote ?? (item.Cost > 0 && !item.UsesReferencePrice() ? item.Cost : null);
+        if (cost is not int price) return "报价待确认";
+        string source = quote.HasValue ? "报价" : "参考价";
+        string advice = gold is not int balance ? "" : balance >= price
+            ? whole ? " · 可直购" : " · 金币可买"
+            : $" · 还差 {price - balance:N0} 金";
+        return $"{source} {price:N0} 金{advice}";
     }
 }

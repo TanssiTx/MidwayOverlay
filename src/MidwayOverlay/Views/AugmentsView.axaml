@@ -6,7 +6,7 @@
              x:DataType="vm:AugmentsViewModel">
   <Grid RowDefinitions="Auto,Auto,*" Margin="10,8,10,6" RowSpacing="6">
     <!-- 搜索框与跨类命中跳转 -->
-    <StackPanel Grid.Row="0" Spacing="5">
+    <StackPanel Grid.Row="0" Spacing="5" IsVisible="{Binding !IsWeightPanelOpen}">
       <Grid>
         <TextBox x:Name="AugmentSearchBox"
                  Classes="search-input"
@@ -34,7 +34,7 @@
 
     <!-- 范围筛选 + 英雄技能快捷筛选 -->
     <StackPanel Grid.Row="1" Spacing="5">
-      <WrapPanel Orientation="Horizontal">
+      <WrapPanel Orientation="Horizontal" IsVisible="{Binding !IsWeightPanelOpen}">
         <Button IsVisible="{Binding HasHero}" Classes="filter-pill" Classes.active="{Binding IsScopeHeroAvailable}" Margin="0,0,4,4"
                 Command="{Binding SetScopeCommand}" CommandParameter="HeroAvailable" Content="{Binding HeroScopeLabel}" />
         <Button Classes="filter-pill" Classes.active="{Binding IsScopeHeroSkill}" Margin="0,0,4,4"
@@ -49,11 +49,35 @@
                 Command="{Binding SetScopeCommand}" CommandParameter="All" Content="全站强化" />
         <Button Classes="filter-pill" Classes.active="{Binding IsWeightPanelOpen}" Margin="0,0,0,4"
                 Command="{Binding ToggleWeightPanelCommand}" Content="{Binding WeightPanelToggleLabel}"
-                ToolTip.Tip="按当前英雄技能与已镶嵌条数推算下一次商店强化分桶概率" />
+                ToolTip.Tip="按英雄技能、升级状态和手录条数比较模拟权重" />
       </WrapPanel>
 
-      <!-- 可折叠：强化分桶刷新权重实时推算面板 -->
-      <Border IsVisible="{Binding IsWeightPanelOpen}" Classes="dota-tooltip" Padding="8,6">
+      <Grid IsVisible="{Binding IsWeightPanelOpen}" ColumnDefinitions="*,Auto">
+        <TextBlock Text="强化分桶试算" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="quiet-btn" Content="返回词条列表" Command="{Binding ToggleWeightPanelCommand}" />
+      </Grid>
+      <StackPanel IsVisible="{Binding !IsWeightPanelOpen}" Spacing="5">
+        <ScrollViewer IsVisible="{Binding ShowSkillFilterBar}" Classes="slim-hscroll">
+          <ItemsControl ItemsSource="{Binding SkillFilterChips}" Margin="0,0,0,2">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AugmentSkillFilterChip">
+                <Button Classes="filter-pill" Classes.active="{Binding IsSelected}" Padding="7,2" MinHeight="22"
+                        Content="{Binding Label}"
+                        Command="{Binding #AugmentsRoot.((vm:AugmentsViewModel)DataContext).SelectSkillFilterCommand}"
+                        CommandParameter="{Binding SkillName}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Text="{Binding SummaryText}" FontSize="11.5" Classes="muted" />
+      </StackPanel>
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="2" IsVisible="{Binding IsWeightPanelOpen}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Border Classes="dota-tooltip" Padding="8,6" VerticalAlignment="Top">
         <StackPanel Spacing="5">
           <WrapPanel Orientation="Horizontal">
             <TextBlock Text="关卡段位：" FontSize="11" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,3" />
@@ -74,7 +98,9 @@
             <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
                     Command="{Binding ToggleCarrierModeCommand}" Content="{Binding CarrierToggleLabel}" />
             <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
-                    Command="{Binding ToggleManualShardScepterCommand}" Content="{Binding ShardScepterToggleLabel}" />
+                    Command="{Binding ToggleShardCommand}" Content="{Binding ShardToggleLabel}" IsEnabled="{Binding CanSetShard}" />
+            <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                    Command="{Binding ToggleScepterCommand}" Content="{Binding ScepterToggleLabel}" IsEnabled="{Binding CanSetScepter}" />
             <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
                     Command="{Binding AddSouvenirBucketCommand}" Content="纪念品 +1" />
             <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
@@ -82,8 +108,8 @@
             <Button Classes="quiet-btn" Margin="0,0,0,3" Padding="6,1" MinHeight="20"
                     Command="{Binding ResetBucketSocketsCommand}" Content="清零已镶" />
           </WrapPanel>
+          <CheckBox Content="模拟首次解锁加成 +0.60" IsChecked="{Binding SimulateFirstUnlockBonus, Mode=TwoWay}" />
           <TextBlock Text="{Binding WeightSummaryText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
-          <ScrollViewer MaxHeight="168" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <ItemsControl ItemsSource="{Binding BucketWeights}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:AugmentBucketRowViewModel">
@@ -99,11 +125,10 @@
                             <TextBlock Text="{Binding CapBadgeText}" FontSize="10" Foreground="{StaticResource Brush.DtGold}" />
                           </Border>
                         </WrapPanel>
-                        <TextBlock Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink2}">
-                          <Run Text="{Binding WeightText}" />
-                          <Run Text=" · " />
-                          <Run Text="{Binding ChanceText}" Foreground="{StaticResource Brush.Success}" />
-                        </TextBlock>
+                        <WrapPanel>
+                          <TextBlock Text="{Binding WeightText}" Classes="mono" FontSize="11" Margin="0,0,6,0" Foreground="{StaticResource Brush.Ink2}" />
+                          <TextBlock Text="{Binding ChanceText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Success}" />
+                        </WrapPanel>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
                         <Button Classes="quiet-btn" Padding="5,1" MinWidth="22" MinHeight="20" Content="−"
@@ -121,33 +146,14 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </ScrollViewer>
-          <TextBlock Text="仅已镶嵌进装备孔位的词条计 +0.25 权重，背包未镶嵌卷轴加成为 0；永久升级第一行只提品质档位，不改分桶权重。"
+          <TextBlock Text="按技能分桶模拟，不代表实战单孔概率。纪念品与已镶条数手录；派生技能的实际分桶和首次加成结束条件待核验。第 14 关只掉落（上限 +2），不计入商店。"
                      FontSize="10.5" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
-
-      <ScrollViewer IsVisible="{Binding ShowSkillFilterBar}" Classes="slim-hscroll">
-        <ItemsControl ItemsSource="{Binding SkillFilterChips}" Margin="0,0,0,2">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:AugmentSkillFilterChip">
-              <Button Classes="filter-pill" Classes.active="{Binding IsSelected}" Padding="7,2" MinHeight="22"
-                      Content="{Binding Label}"
-                      Command="{Binding #AugmentsRoot.((vm:AugmentsViewModel)DataContext).SelectSkillFilterCommand}"
-                      CommandParameter="{Binding SkillName}" />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-
-      <TextBlock Text="{Binding SummaryText}" FontSize="11.5" Classes="muted" />
-    </StackPanel>
+    </ScrollViewer>
 
     <!-- 虚拟化强化词条列表（直接内联 T1–T4 品质数值） -->
-    <Grid Grid.Row="2">
+    <Grid Grid.Row="2" IsVisible="{Binding !IsWeightPanelOpen}">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <ItemsControl ItemsSource="{Binding FilteredAugments}" Margin="0,0,2,4">
           <ItemsControl.ItemsPanel>

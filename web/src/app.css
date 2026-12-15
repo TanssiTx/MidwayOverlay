@@ -1868,6 +1868,8 @@ dialog.app-dialog {
 dialog.app-dialog::backdrop {
   background: var(--color-backdrop);
 }
+dialog.hm-import-dialog { max-width: min(28rem, calc(100% - var(--space-lg))); }
+dialog.hm-import-dialog h2, dialog.hm-import-dialog p { margin: 0; }
 dialog.app-dialog[open] {
   display: flex;
   flex-direction: column;
@@ -4490,7 +4492,7 @@ body.is-builder-view .builder-workarea {
   }
 
   dialog.inspector-dialog,
-  dialog.app-dialog {
+  dialog.app-dialog:not(.hm-import-dialog) {
     width: 100%;
     max-width: 100%;
     height: 100dvh;

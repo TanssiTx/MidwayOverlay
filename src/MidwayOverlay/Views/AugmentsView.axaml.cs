@@ -11,6 +11,7 @@ public partial class AugmentsView : UserControl
 
     public void FocusSearchBox()
     {
+        if (DataContext is MidwayOverlay.ViewModels.AugmentsViewModel vm) vm.IsWeightPanelOpen = false;
         AugmentSearchBox.Focus();
         AugmentSearchBox.SelectAll();
     }

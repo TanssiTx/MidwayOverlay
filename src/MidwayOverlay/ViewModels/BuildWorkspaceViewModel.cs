@@ -182,9 +182,10 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
     [ObservableProperty] private bool _hasMoreChoices;
 
     public IReadOnlyList<BuildGoal> DraftGoals => _draftGoals;
-    public BuildWorkspaceViewModel(OverlayDataPack pack, ActivityCatalog catalog, string? directory, IIconCatalog? icons = null)
+    public BuildWorkspaceViewModel(OverlayDataPack pack, ActivityCatalog catalog, string? directory, IIconCatalog? icons = null, TimeProvider? shelfClock = null)
     {
         _pack = pack; _catalog = catalog; _icons = icons; _advisor = new(pack, catalog); _store = new(directory);
+        _shelfClock = shelfClock ?? TimeProvider.System;
         try { _state = _store.Load(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
@@ -331,8 +332,9 @@ public sealed partial class BuildWorkspaceViewModel : ObservableObject, IDisposa
                 if (!Save(bound)) _state = bound; // 写入失败已提示；本次运行仍须区分前后两局。
             }
         }
-        bool changedShelfMatch = HasOffers && snapshot.MatchId is > 0 && _shelfMatchId != snapshot.MatchId;
-        bool invalidated = changedShelfMatch || _fresh && (!sameHero || !snapshot.IsConnected && previous.IsConnected ||
+        bool changedShelfMatch = HasOffers && _shelfMatchId is > 0 && snapshot.MatchId is > 0 && _shelfMatchId != snapshot.MatchId;
+        if (HasOffers && _shelfMatchId is null && snapshot.MatchId is > 0) _shelfMatchId = snapshot.MatchId;
+        bool invalidated = changedShelfMatch || IsShelfFresh && (!sameHero || !snapshot.IsConnected && previous.IsConnected ||
             snapshot.HasGameTime && previous.HasGameTime && snapshot.GameTimeSeconds < previous.GameTimeSeconds);
         if (changedShelfMatch) ClearShelfCore();
         else if (invalidated) InvalidateShelf();

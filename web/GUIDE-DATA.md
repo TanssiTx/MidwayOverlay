@@ -19,7 +19,11 @@ Dota 2、迷乱奇境及所有相关游戏资料归 Valve Corporation 所有，�
 2. 在仓库根目录运行 `python -m http.server 8080 --bind 127.0.0.1 --directory web`。
 3. 在浏览器打开 [本机图鉴](http://127.0.0.1:8080/)。修改 `web/src/` 的 CSS、JavaScript 或模板后刷新即可。直接双击原始离线 HTML 看到的是原文件自带的界面。
 
-隐藏机制的分析对应 Steam Build 27397758。使用不同版本的图鉴，或资料缺少永久升级节点数值和对应技能的范围标记时，此章会提示需要重新核验。普通图鉴检索与自组Build仍使用载入的资料。
+隐藏机制对应 Steam Build 27397758。版本不同，或永久升级的 8 轨 64 节点、商店参数不完整时，仅该专题标为**待核验**。普通图鉴和工坊仍可使用。
+
+在仓库根目录运行 `node web/tests/hidden-mechanics-regression.mjs`，可用上述离线图鉴核对十套配装的造价、孔位、词条和两档木桩输出。没有图鉴时加 `--synthetic` 只检查旧版本和残缺升级树能否安全加载，不校验榜单数值。
+
+本机已有 Playwright 和 Chromium 时，启动上面的源码预览，再运行 `node web/tests/hidden-mechanics-browser.mjs http://127.0.0.1:8080/src/template.html`。测试用临时浏览器配置验证坏包降级、导入与恢复、鞋子属性和旧链接。非默认安装可用 `PLAYWRIGHT_MODULE`、`PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向本机已有的模块与可执行文件。
 
 静态预览不提供投稿、审核或回执接口。需要这些功能时使用[作品服务](report-server/README.md)。
 

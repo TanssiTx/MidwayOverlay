@@ -339,7 +339,6 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, HeroOptionViewModel> _heroByName;
     private readonly Dictionary<string, HeroOptionViewModel> _heroByInternalName;
     private readonly HashSet<string> _craftedAntiques = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _quickShopShelfKeys = new(StringComparer.Ordinal);
     private Dictionary<string, int> _ownedComponents = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, PinnedEquipmentStatus> _pinnedStatuses = new Dictionary<string, PinnedEquipmentStatus>(StringComparer.Ordinal);
     private IEnumerable<string> PinnedEquipmentKeys => HudGroups.SelectMany(g => g.EquipmentKeys);
@@ -554,9 +553,9 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public string ShopFilterLabel => HasHero ? "商店池" : "普通装备";
     public string AntiqueFilterLabel => HasHero ? "直出古董" : "古董";
 
-    public int ActiveShopShelfCount => GetEffectiveShopShelfKeys().Count;
+    public int ActiveShopShelfCount => Builds.FreshOffers.Count(o => _equipByKey.ContainsKey(o.Key));
     public bool HasActiveShopShelf => ActiveShopShelfCount > 0;
-    public string ShopShelfPillLabel => HasActiveShopShelf ? $"本轮货架 ({ActiveShopShelfCount})" : "本轮货架";
+    public string ShopShelfPillLabel => Builds.ShelfNeedsConfirmation ? "货架待确认" : HasActiveShopShelf ? $"本轮货架 ({ActiveShopShelfCount})" : "本轮货架";
     public bool HasPinnedShopAlerts => PinnedShopAlerts.Count > 0;
     public bool HasOwnedUpgrades => OwnedUpgradeChips.Count > 0;
     public string OwnedUpgradeSummary => HasOwnedUpgrades
@@ -728,7 +727,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         IGsiStateFeed gsiFeed,
         IUserPreferencesStore prefsStore,
         string? workspaceDirectory = null,
-        IMatchRecorder? journal = null, ILiveMatchCapture? liveCapture = null, ActivityCatalog? activityCatalog = null,Uri? websiteEndpoint=null)
+        IMatchRecorder? journal = null, ILiveMatchCapture? liveCapture = null, ActivityCatalog? activityCatalog = null,Uri? websiteEndpoint=null,
+        TimeProvider? shelfClock = null)
     {
         _icons = iconCatalog;
         _windowService = windowService;
@@ -739,7 +739,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         _website=new(workspaceDirectory,websiteEndpoint);
         _capture = liveCapture;
         _journal = journal ?? new MatchJournal(new MatchSettlementSource(ReportHttp), workspaceDirectory, catalog: Catalog);
-        Builds = new(_pack, Catalog, workspaceDirectory, iconCatalog);
+        Builds = new(_pack, Catalog, workspaceDirectory, iconCatalog, shelfClock);
         Reports = new(_journal, Catalog, iconCatalog, (player, heroKey) =>
         {
             Builds.CreateFromReport(player, heroKey,Reports?.Current?.Run.Report);
@@ -1272,49 +1272,62 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void RecordFreeShopRefresh() => RecordShopRefreshCore(isPaid: false);
 
+    [RelayCommand] private void CountPaidRefreshOnly() => FinishShopRefresh(isPaid: true);
+    [RelayCommand] private void CountFreeRefreshOnly() => FinishShopRefresh(isPaid: false);
+
     [RelayCommand]
     public void AdvanceShopNextRound()
     {
         ResetShopMechanicsState();
-        _quickShopShelfKeys.Clear();
-        if (Builds.HasOffers) Builds.ResetShelfCommand.Execute(null);
-        NotifyShopShelfChanged();
+        ClearShopShelf();
+        RefreshPinnedAndShelfFeedback();
+    }
+
+    [RelayCommand]
+    private void StartNewShopMatch()
+    {
+        ResetShopMechanicsState();
+        ShopActIndex = 0;
+        Augments.ResetMatchSimulation();
+        if (!HasLiveInventory) _ownedComponents.Clear();
+        ClearShopShelf();
+        RecalculateAllOwnership();
     }
 
     private void RecordShopRefreshCore(bool isPaid)
     {
-        var shelfKeys = GetEffectiveShopShelfKeys();
-        foreach (string key in shelfKeys)
+        // 即使计时器的 UI 回调尚未执行，也不能把已过期的货架当成空架记账。
+        if (Builds.ShelfNeedsConfirmation) { Builds.CheckShelfExpiry(); return; }
+        foreach (var (key, quote) in GetShopShelfQuotes())
         {
             if (_ownedComponents.GetValueOrDefault(key) > 0 || !_equipByKey.TryGetValue(key, out EquipmentEntry? eq))
                 continue;
             _seenUnboughtShopKeys.Add(key);
-            if (!CurrentGold.HasValue || eq.Cost <= 0 || CurrentGold.Value >= eq.Cost)
+            int? price = quote ?? (eq.Cost > 0 && !eq.UsesReferencePrice() ? eq.Cost : null);
+            if (CurrentGold is int gold && price is int cost && gold >= cost)
                 _skippedAffordableShopKeys.Add(key);
         }
+        FinishShopRefresh(isPaid);
+    }
 
+    private void FinishShopRefresh(bool isPaid)
+    {
         if (isPaid) ShopPaidRerollCount++;
-        _quickShopShelfKeys.Clear();
         if (Builds.HasOffers) Builds.ResetShelfCommand.Execute(null);
-        NotifyShopShelfChanged();
+        else NotifyShopShelfChanged();
     }
 
     [RelayCommand]
     public void ToggleShopShelfItem(string? equipKey)
     {
         if (string.IsNullOrWhiteSpace(equipKey) || !_equipByKey.ContainsKey(equipKey)) return;
-        if (!_quickShopShelfKeys.Add(equipKey))
-            _quickShopShelfKeys.Remove(equipKey);
-        NotifyShopShelfChanged();
+        Builds.ToggleQuickOffer(equipKey);
     }
 
     [RelayCommand]
     public void ClearShopShelf()
     {
-        if (_quickShopShelfKeys.Count == 0 && !Builds.HasOffers) return;
-        _quickShopShelfKeys.Clear();
         if (Builds.HasOffers) Builds.ResetShelfCommand.Execute(null);
-        NotifyShopShelfChanged();
     }
 
     [RelayCommand]
@@ -1369,15 +1382,9 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CrossAugmentLabel));
     }
 
-    private HashSet<string> GetEffectiveShopShelfKeys()
-    {
-        HashSet<string> merged = new(_quickShopShelfKeys, StringComparer.Ordinal);
-        foreach (string key in Builds.FreshOfferItemKeys)
-        {
-            if (_equipByKey.ContainsKey(key)) merged.Add(key);
-        }
-        return merged;
-    }
+    private Dictionary<string, int?> GetShopShelfQuotes() => Builds.FreshOffers
+        .Where(o => _equipByKey.ContainsKey(o.Key)).GroupBy(o => o.Key, StringComparer.Ordinal)
+        .ToDictionary(g => g.Key, g => g.Min(o => o.Price), StringComparer.Ordinal);
 
     private void NotifyShopShelfChanged()
     {
@@ -1392,7 +1399,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
 
     private void RebuildShopShelfQuickCandidates()
     {
-        var shelfKeys = GetEffectiveShopShelfKeys();
+        var shelfKeys = GetShopShelfQuotes().Keys;
         string[] tokens = Tokenize(ShopShelfQuery);
         List<ShopShelfCandidateViewModel> items = [];
 
@@ -1477,7 +1484,6 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             ActivePoolFilter = EquipmentPoolFilter.AllCraftable;
             ReverseLookupComponentKey = null;
             ReverseLookupComponentName = null;
-            _quickShopShelfKeys.Clear();
             Souvenirs.SyncSelectedHero(target?.Name);
             Augments.SyncSelectedHero(target?.Profile, _lastBuildSnapshot);
             Codex.SyncSelectedHero(target?.Name);
@@ -1726,42 +1732,14 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         // 只结束已随这场对局使用的计划。留在结算页时，玩家可以为下一局另选参考。
         bool finishReference = ownEnd && (Builds.ReferenceMatchId is { } bound ? snapshot.MatchId == bound :
             _lastBuildSnapshot is { IsLocalParticipant: true, HasMidwayEvidence: true, MatchId: null });
-        bool shelfCleared = false;
-        if (snapshot.IsConnected && snapshot.IsLocalParticipant != false && !postGame && !alreadyEnded && snapshot.MatchId is { } midVal)
+        if (snapshot.IsConnected && snapshot.IsLocalParticipant != false && !postGame && !alreadyEnded)
         {
-            if (_lastShelfMatchId is { } prevShelfMid && prevShelfMid != midVal)
-            {
-                if (_quickShopShelfKeys.Count > 0 || ShopPaidRerollCount > 0 || _seenUnboughtShopKeys.Count > 0)
-                {
-                    _quickShopShelfKeys.Clear();
-                    ResetShopMechanicsState();
-                    shelfCleared = true;
-                }
-            }
-            _lastShelfMatchId = midVal;
+            bool newMatch = snapshot.MatchId is > 0 && _lastShelfMatchId is > 0 && snapshot.MatchId != _lastShelfMatchId;
+            bool timeRestarted = snapshot.HasGameTime && _lastBuildSnapshot.HasGameTime && snapshot.GameTimeSeconds < _lastBuildSnapshot.GameTimeSeconds;
+            if (newMatch || timeRestarted) StartNewShopMatch();
+            if (snapshot.MatchId is > 0) _lastShelfMatchId = snapshot.MatchId;
         }
-        if (ownEvent && snapshot.MatchId is { } eventId)
-        {
-            if (_lastLiveMatch is { } prevMatch && prevMatch != eventId)
-            {
-                if (_quickShopShelfKeys.Count > 0 || ShopPaidRerollCount > 0 || _seenUnboughtShopKeys.Count > 0)
-                {
-                    _quickShopShelfKeys.Clear();
-                    ResetShopMechanicsState();
-                    shelfCleared = true;
-                }
-            }
-            _lastLiveMatch = eventId;
-        }
-        if (snapshot.HasGameTime && _lastBuildSnapshot.HasGameTime && snapshot.GameTimeSeconds < _lastBuildSnapshot.GameTimeSeconds)
-        {
-            if (_quickShopShelfKeys.Count > 0 || ShopPaidRerollCount > 0 || _seenUnboughtShopKeys.Count > 0)
-            {
-                _quickShopShelfKeys.Clear();
-                ResetShopMechanicsState();
-                shelfCleared = true;
-            }
-        }
+        if (ownEvent && snapshot.MatchId is { } eventId) _lastLiveMatch = eventId;
         if (ownEnd && snapshot.MatchId.HasValue) _lastFinishedBuildMatch = snapshot.MatchId;
         _lastBuildSnapshot = postGame || alreadyEnded || snapshot.IsLocalParticipant == false ||
             (snapshot.MatchId.HasValue && !ownEvent && !sameRun) ? GameLiveSnapshot.Disconnected : snapshot;
@@ -1793,7 +1771,6 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         else
         {
             if (inventoryChanged || goldChanged) RecalculateAllOwnership();
-            if (shelfCleared) NotifyShopShelfChanged();
         }
     }
 
@@ -2146,7 +2123,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
 
     private void RefreshPinnedAndShelfFeedback()
     {
-        var shelfKeys = GetEffectiveShopShelfKeys();
+        var quotes = GetShopShelfQuotes();
+        var shelfKeys = quotes.Keys.ToHashSet(StringComparer.Ordinal);
         var pinnedList = PinnedEquipmentKeys.ToArray();
         EquipmentCardViewModel? FindCard(string key) =>
             _heroEquipmentCatalog.FirstOrDefault(c => c.Key == key) ?? _otherPinnedCards.GetValueOrDefault(key);
@@ -2158,7 +2136,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             CurrentGold,
             shelfKeys,
             FindCard,
-            iconKey => _icons.GetIcon(iconKey));
+            iconKey => _icons.GetIcon(iconKey),
+            quotes);
         _pinnedStatuses = eval.ByPinnedKey;
 
         foreach (var card in _heroEquipmentCatalog)
@@ -2201,7 +2180,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
                     card.Cost,
                     card.SourceKind == EquipmentSourceKind.DirectAntique ? ShopCandidateKind.DirectAntique : ShopCandidateKind.ShopItem,
                     card.OwnedComponentCount > 0,
-                    _ownedComponents.GetValueOrDefault(card.Key) > 0 || card.IsCraftedAntique));
+                    _ownedComponents.GetValueOrDefault(card.Key) > 0,
+                    quotes.GetValueOrDefault(card.Key)));
             }
         }
 

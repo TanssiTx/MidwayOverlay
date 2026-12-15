@@ -226,6 +226,8 @@ public sealed class BackendTests
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("水晶室女", vm.SelectedHero?.Name);
         Assert.Equal(2600, vm.CurrentGold);
+        Assert.False(vm.HasActiveShopShelf);
+        Assert.Equal(0, vm.ShopPaidRerollCount);
         Assert.Equal(-12, feed.CurrentSnapshot.GameTimeSeconds);
         Assert.Equal(["item_boots", "item_dc_telescope", "item_gauntlets", "item_gauntlets",
             "item_mithril_hammer", "item_ring_of_protection"], feed.CurrentSnapshot.OwnedItemKeys.Order(StringComparer.Ordinal));

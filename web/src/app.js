@@ -667,13 +667,21 @@
   const detailRows = [];
 
   // Blessing tree index
-  const BLESSING_TREE = DATA.blessingsTree || { tracks: [] };
+  const rawBlessingTracks = Array.isArray(DATA.blessingsTree && DATA.blessingsTree.tracks)
+    ? DATA.blessingsTree.tracks
+    : [];
+  const BLESSING_TREE = {
+    ...(DATA.blessingsTree || {}),
+    tracks: rawBlessingTracks
+      .filter((tr) => tr && typeof tr.id === 'string')
+      .map((tr) => ({ ...tr, nodes: Array.isArray(tr.nodes) ? tr.nodes.filter(Boolean) : [] })),
+  };
   const blessingNodeByItemId = new Map();
   let TOTAL_TREE_COST = 0;
   BLESSING_TREE.tracks.forEach((tr) => {
-    TOTAL_TREE_COST += tr.totalCost;
+    TOTAL_TREE_COST += Number(tr.totalCost) || 0;
     tr.nodes.forEach((n) => {
-      blessingNodeByItemId.set(n.itemId, { ...n, trackId: tr.id, trackName: tr.name });
+      if (n && n.itemId) blessingNodeByItemId.set(n.itemId, { ...n, trackId: tr.id, trackName: tr.name });
     });
   });
 
@@ -894,7 +902,10 @@
 
   // Blessing tree unlocked depth per track
   let treeDepth = {};
-  let activeBlessingItemId = BLESSING_TREE.tracks.length ? BLESSING_TREE.tracks[0].nodes[0].itemId : 'bl-1';
+  const firstBlessingNode = BLESSING_TREE.tracks
+    .flatMap((tr) => tr.nodes)
+    .find((n) => n && n.itemId);
+  let activeBlessingItemId = firstBlessingNode ? firstBlessingNode.itemId : 'bl-1';
   function loadTreeDepth() {
     BLESSING_TREE.tracks.forEach((tr) => { treeDepth[tr.id] = 0; });
     try {
@@ -965,7 +976,58 @@
 
   let buildState = createDefaultShowcaseBuild();
   let buildNotice = '';
+  let pendingUndoBuildDraft = null;
   let savedBuilds = [];
+
+  function normalizeChosenStat(itemKey, value) {
+    if (itemKey !== 'item_treads_of_ermacor') return null;
+    return value === 'str' || value === 'agi' || value === 'int' ? value : null;
+  }
+
+  function hasNonEmptyBuildDraft() {
+    return buildState.hero !== createDefaultShowcaseBuild().hero || heroLevel(buildState.level) !== 1 ||
+      !!(buildState.buildName || buildState.activeBuildId) || buildState.slots.some(Boolean) ||
+      (Array.isArray(buildState.souvenirs) && buildState.souvenirs.length > 0) ||
+      normalizeTreeMode(buildState.treeMode) !== 'off';
+  }
+
+  function snapshotBuildDraft() {
+    const slots = cloneBuildSlots(buildState.slots, true);
+    while (slots.length < MAX_BUILD_SLOTS) slots.push(null);
+    return {
+      hero: buildState.hero,
+      level: heroLevel(buildState.level),
+      activeSlot: buildState.activeSlot,
+      buildName: buildState.buildName || '',
+      activeBuildId: buildState.activeBuildId || null,
+      souvenirs: normalizeBuildSouvenirs(buildState.souvenirs),
+      treeMode: normalizeTreeMode(buildState.treeMode),
+      slots,
+    };
+  }
+
+  function restoreBuildDraft(snap) {
+    if (!snap) return false;
+    const slots = cloneBuildSlots(snap.slots, true);
+    while (slots.length < MAX_BUILD_SLOTS) slots.push(null);
+    Object.assign(buildState, createDefaultShowcaseBuild(), {
+      hero: heroByName.has(snap.hero) ? snap.hero : buildState.hero,
+      level: heroLevel(snap.level),
+      activeSlot: typeof snap.activeSlot === 'number' && snap.activeSlot >= 0 && snap.activeSlot < MAX_BUILD_SLOTS ? snap.activeSlot : 0,
+      buildName: snap.buildName || '',
+      activeBuildId: snap.activeBuildId || null,
+      souvenirs: normalizeBuildSouvenirs(snap.souvenirs),
+      treeMode: normalizeTreeMode(snap.treeMode),
+      targetSocket: null,
+      showTotalsPane: false,
+      showLibraryPane: false,
+      slots,
+    });
+    pendingUndoBuildDraft = null;
+    buildNotice = '已恢复导入前的自组Build草稿。';
+    saveBuildState();
+    return true;
+  }
 
   function loadSavedBuilds() {
     try {
@@ -997,7 +1059,10 @@
           socks.push(null);
         }
       }
-      return { itemKey: sl.itemKey, maxSockets: ms, sockets: socks };
+      const chosenStat = normalizeChosenStat(sl.itemKey, sl.chosenStat);
+      return chosenStat
+        ? { itemKey: sl.itemKey, maxSockets: ms, sockets: socks, chosenStat }
+        : { itemKey: sl.itemKey, maxSockets: ms, sockets: socks };
     });
   }
   function normalizeBuildSouvenirs(list) {
@@ -1067,7 +1132,10 @@
               socks.push(null);
             }
           }
-          return { itemKey: sl.itemKey, maxSockets: ms, sockets: socks };
+          const chosenStat = normalizeChosenStat(sl.itemKey, sl.chosenStat);
+          return chosenStat
+            ? { itemKey: sl.itemKey, maxSockets: ms, sockets: socks, chosenStat }
+            : { itemKey: sl.itemKey, maxSockets: ms, sockets: socks };
         });
       }
       if (typeof obj.activeSlot === 'number' && obj.activeSlot >= 0 && obj.activeSlot < MAX_BUILD_SLOTS) {
@@ -1111,6 +1179,9 @@
         existing.itemKey = eqKey;
         existing.maxSockets = realSockets;
         existing.sockets = nextSockets;
+        const keptChosen = normalizeChosenStat(eqKey, existing.chosenStat);
+        if (keptChosen) existing.chosenStat = keptChosen;
+        else delete existing.chosenStat;
       } else {
         buildState.slots[buildState.activeSlot] = makeSlot();
       }
@@ -1848,7 +1919,8 @@
   // Sidebar
   function buildSidebar() {
     document.getElementById('nav-overview-count').textContent = DATA.heroes.length;
-    document.getElementById('nav-blessing-count').textContent = catById.get('blessing').count;
+    const blessingCat = catById.get('blessing');
+    document.getElementById('nav-blessing-count').textContent = blessingCat ? blessingCat.count : 0;
     dom.navCategories.insertAdjacentHTML('beforeend', DATA.categories.filter(c => c.id !== 'blessing').map((c) => (
       '<li>' +
         '<button type="button" class="nav-item-btn" data-cat-nav="' + esc(c.id) + '">' +
@@ -6709,7 +6781,7 @@
       if (!eq) return;
       totalGold += eq.cost || 0;
       const calc = computeSlotCalc(slot);
-      collectEquipmentStats(statTotals,otherEffects,eq,sIdx,calc,attackType);
+      collectEquipmentStats(statTotals,otherEffects,eq,sIdx,calc,attackType,slot);
 
       slot.sockets.forEach((sock, kIdx) => {
         if (!sock) return;
@@ -6999,7 +7071,9 @@
     const directMagic = bonus('直接魔法抗性%');
     const baseMagic=s.magicResistance==null?null:clampPercent(s.magicResistance+whole.int*.125+directMagic);
     const hpAmp=bonus('生命恢复增强%'), mpAmp=bonus('魔法恢复增强%');
-    const mp=Math.floor(s.mp+whole.int*12+bonus('魔法值')+bonus('每级魔法值')*level);
+    const mpBase=s.mp+whole.int*12+bonus('魔法值')+bonus('每级魔法值')*level;
+    const mpPct=bonus('最大魔法值%');
+    const mp=Math.floor(mpBase*(1+mpPct/100));
     const mpFlat=s.mpRegen+whole.int*.05+bonus('魔法恢复');
     const mpRegen=mpFlat*(1+mpAmp/100), conversion=bonus('魔力转为额外生命%')/100;
     const hpFlat=s.hpRegen+whole.str*.1+bonus('生命恢复')+mpRegen*conversion;
@@ -7163,13 +7237,16 @@
         return '<span class="inv-pip inv-pip--' + rar.key + '" aria-hidden="true"></span>';
       }).join('');
 
+      const chosenTag = sl.itemKey === 'item_treads_of_ermacor' && HERO_ATTRIBUTES[sl.chosenStat]
+        ? '（' + HERO_ATTRIBUTES[sl.chosenStat] + '）' : '';
+
       return (
-        '<div class="inv-slot' + (isActive ? ' is-active' : '') + '" data-inv-slot="' + idx + '" tabindex="0" role="button" aria-label="槽位 ' + (idx + 1) + ' ' + esc(eq ? eq.name : '') + '">' +
+        '<div class="inv-slot' + (isActive ? ' is-active' : '') + '" data-inv-slot="' + idx + '" tabindex="0" role="button" aria-label="槽位 ' + (idx + 1) + ' ' + esc((eq ? eq.name : '') + chosenTag) + '">' +
           '<span class="inv-slot-num">' + (idx + 1) + '</span>' +
           '<button type="button" class="inv-slot-remove" data-remove-slot="' + idx + '" title="移除" aria-label="移除装备">×</button>' +
           (eq ? renderIconAsset(eq.icon, 'inv-slot-img', '', 44, 32) : '') +
           '<span class="inv-slot-info">' +
-            '<span class="inv-slot-name">' + esc(eq ? eq.name : '') + '</span>' +
+            '<span class="inv-slot-name">' + esc((eq ? eq.name : '') + chosenTag) + '</span>' +
             '<span class="inv-socket-pips">' + pips + '</span>' +
           '</span>' +
         '</div>'
@@ -7225,7 +7302,18 @@
           (ovBlocks.length ? '<div class="report-col" style="margin-top:var(--space-sm)">' + ovBlocks.join('') + '</div>' : '') +
         '</div>';
     } else if (activeSlot && activeEq) {
-      paneTooltipHtml = renderDotaItemTooltip(activeEq, activeCalc, { showRecipe: true });
+      const curChosen = normalizeChosenStat(activeSlot.itemKey, activeSlot.chosenStat) || '';
+      const chosenStatBar = activeSlot.itemKey === 'item_treads_of_ermacor'
+        ? '<div class="builder-tree-row" id="builder-chosen-stat-row">' +
+            '<span class="builder-sv-title">切换属性</span>' +
+            '<div class="seg-group" role="group" aria-label="艾莫克之鞋切换属性">' +
+              [['', '未选'], ['str', '力量'], ['agi', '敏捷'], ['int', '智力']].map(([val, lbl]) => (
+                '<button type="button" class="seg-btn" data-slot-chosen-stat="' + val + '" aria-pressed="' + (curChosen === val ? 'true' : 'false') + '">' + lbl + '</button>'
+              )).join('') +
+            '</div>' +
+          '</div>'
+        : '';
+      paneTooltipHtml = chosenStatBar + renderDotaItemTooltip(activeEq, activeCalc, { showRecipe: true });
     } else {
       paneTooltipHtml =
         '<div class="build-totals-panel">' +
@@ -7561,6 +7649,9 @@
 
         (buildNotice
           ? '<div class="status-banner" role="status"><span>' + esc(buildNotice) + '</span><span class="view-header-tools">' +
+              (pendingUndoBuildDraft
+                ? '<button type="button" class="btn btn--quiet btn--compact" id="builder-undo-import">恢复原草稿</button>'
+                : '') +
               '<button type="button" class="btn btn--quiet btn--compact" id="builder-dismiss-notice">关闭</button>' +
             '</span></div>'
           : '') +
@@ -7634,6 +7725,7 @@
       buildState.activeSlot = 0;
       buildState.targetSocket = null;
       buildState.showTotalsPane = false;
+      pendingUndoBuildDraft = null;
       buildNotice = '';
       saveBuildState();
       renderBuilderView();
@@ -7651,6 +7743,7 @@
         buildState.targetSocket = null;
         buildState.libMode = 'equip';
         buildState.showTotalsPane = false;
+        pendingUndoBuildDraft = null;
         buildNotice = '';
         saveBuildState();
         renderBuilderView();
@@ -7694,9 +7787,17 @@
       });
     }
 
+    const undoImportBtn = document.getElementById('builder-undo-import');
+    if (undoImportBtn) {
+      undoImportBtn.addEventListener('click', () => {
+        if (restoreBuildDraft(pendingUndoBuildDraft)) renderBuilderView();
+      });
+    }
+
     const dismissBtn = document.getElementById('builder-dismiss-notice');
     if (dismissBtn) {
       dismissBtn.addEventListener('click', () => {
+        pendingUndoBuildDraft = null;
         buildNotice = '';
         renderBuilderView();
       });
@@ -7988,9 +8089,10 @@
 
     BLESSING_TREE.tracks.forEach((tr) => {
       const depth = treeDepth[tr.id] || 0;
-      for (let i = 0; i < depth; i++) {
+      for (let i = 0; i < depth && i < tr.nodes.length; i++) {
         const node = tr.nodes[i];
-        spent += node.cost;
+        if (!node) continue;
+        spent += Number(node.cost) || 0;
         unlockedCount += 1;
         const it = itemById.get(node.itemId);
         if (it) {
@@ -10020,6 +10122,19 @@
       return;
     }
 
+    const chosenStatBtn = e.target.closest('[data-slot-chosen-stat]');
+    if (chosenStatBtn) {
+      const sl = buildState.slots[buildState.activeSlot];
+      if (sl && sl.itemKey === 'item_treads_of_ermacor') {
+        const next = normalizeChosenStat(sl.itemKey, chosenStatBtn.getAttribute('data-slot-chosen-stat'));
+        if (next) sl.chosenStat = next;
+        else delete sl.chosenStat;
+        saveBuildState();
+        renderBuilderView();
+      }
+      return;
+    }
+
     const addSvBtn = e.target.closest('[data-builder-add-souvenir]');
     if (addSvBtn) {
       const sid = addSvBtn.getAttribute('data-builder-add-souvenir');
@@ -10132,6 +10247,7 @@
         buildState.showTotalsPane = false;
         buildState.showLibraryPane = false;
         buildState.targetSocket = null;
+        pendingUndoBuildDraft = null;
         buildNotice = '已载入Build：' + found.name + '。';
         saveBuildState();
         renderBuilderView();

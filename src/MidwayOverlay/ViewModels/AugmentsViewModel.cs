@@ -124,30 +124,37 @@ public sealed partial class AugmentsViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(
         nameof(IsRoundBand1To3), nameof(IsRoundBand4To5), nameof(IsRoundBand6To7),
         nameof(IsRoundBand8To9), nameof(IsRoundBand10To11), nameof(IsRoundBand12To13))]
-    private int _weightRoundNumber = 6;
+    private int _weightRoundNumber = 1;
     public bool IsRoundBand1To3 => WeightRoundNumber <= 3;
     public bool IsRoundBand4To5 => WeightRoundNumber is >= 4 and <= 5;
     public bool IsRoundBand6To7 => WeightRoundNumber is >= 6 and <= 7;
     public bool IsRoundBand8To9 => WeightRoundNumber is >= 8 and <= 9;
     public bool IsRoundBand10To11 => WeightRoundNumber is >= 10 and <= 11;
-    public bool IsRoundBand12To13 => WeightRoundNumber >= 12;
+    public bool IsRoundBand12To13 => WeightRoundNumber is 12 or 13;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CarrierToggleLabel))]
     private bool _isComponentCarrier;
     public string CarrierToggleLabel => IsComponentCarrier ? "载体：散件孔（100% 专属）" : "载体：独立卷轴（90% 专属 / 10% 通用）";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShardScepterToggleLabel))]
-    private bool _manualShardScepterUnlocked;
-    public string ShardScepterToggleLabel => IsShardScepterEffectivelyUnlocked ? "魔晶/神杖：已解锁 ✓" : "魔晶/神杖：未解锁";
-    private bool IsShardScepterEffectivelyUnlocked => _hasScepter == true || _hasShard == true || ManualShardScepterUnlocked;
+    private bool _manualShard, _manualScepter;
+    public bool CanSetShard => !_hasShard.HasValue;
+    public bool CanSetScepter => !_hasScepter.HasValue;
+    private bool ShardUnlocked => _hasShard ?? _manualShard;
+    private bool ScepterUnlocked => _hasScepter ?? _manualScepter;
+    public string ShardToggleLabel => UpgradeLabel("魔晶", ShardUnlocked, CanSetShard);
+    public string ScepterToggleLabel => UpgradeLabel("神杖", ScepterUnlocked, CanSetScepter);
+    private static string UpgradeLabel(string name, bool unlocked, bool manual) =>
+        $"{name}：{(unlocked ? "已解锁" : "未解锁")}（{(manual ? "手动" : "同步")}）";
+    [ObservableProperty] private bool _simulateFirstUnlockBonus;
+    partial void OnSimulateFirstUnlockBonusChanged(bool value) => RecalculateBucketWeights();
 
     [ObservableProperty]
-    private int _simulatedSouvenirCount = 2;
+    private int _simulatedSouvenirCount;
 
     [ObservableProperty]
     private string _weightSummaryText = "";
 
-    private readonly Dictionary<string, int> _bucketSocketCounts = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string? Hero, string Id), int> _bucketSocketCounts = [];
 
     public int TotalCount => _allAugments.Length;
     public bool HasHero => !string.IsNullOrWhiteSpace(ActiveHeroName);
@@ -281,8 +288,9 @@ public sealed partial class AugmentsViewModel : ObservableObject
     public void SyncSelectedHero(HeroPoolProfile? hero, GameLiveSnapshot snapshot)
     {
         bool heroChanged = !string.Equals(_activeHero?.Name, hero?.Name, StringComparison.Ordinal);
-        bool? scepter = BuildAdvisor.UpgradeState(BuildAdvisor.Scepter, snapshot);
-        bool? shard = BuildAdvisor.UpgradeState(BuildAdvisor.Shard, snapshot);
+        bool sameHero = snapshot.HeroInternalName is null || snapshot.HeroInternalName == hero?.InternalName;
+        bool? scepter = sameHero ? BuildAdvisor.UpgradeState(BuildAdvisor.Scepter, snapshot) : null;
+        bool? shard = sameHero ? BuildAdvisor.UpgradeState(BuildAdvisor.Shard, snapshot) : null;
         bool upgradeChanged = _hasScepter != scepter || _hasShard != shard;
 
         _activeHero = hero;
@@ -293,15 +301,14 @@ public sealed partial class AugmentsViewModel : ObservableObject
         {
             foreach (var item in _allAugments)
                 item.PoolBadge = FormatPoolBadge(item.BasePool, _hasScepter, _hasShard);
-            OnPropertyChanged(nameof(ShardScepterToggleLabel));
-            RebuildBucketWeights();
+            NotifyUpgradeToggles();
+            if (!heroChanged) RebuildBucketWeights();
         }
 
         if (!heroChanged) return;
 
         ActiveHeroName = hero?.Name;
         SelectedSkillFilter = "";
-        _bucketSocketCounts.Clear();
         if (HasHero)
         {
             if (Scope == "All")
@@ -330,7 +337,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
     {
         if (int.TryParse(roundText, out int round))
         {
-            WeightRoundNumber = Math.Clamp(round, 1, 14);
+            WeightRoundNumber = Math.Clamp(round, 1, 13);
             RecalculateBucketWeights();
         }
     }
@@ -343,9 +350,37 @@ public sealed partial class AugmentsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void ToggleManualShardScepter()
+    private void ToggleShard()
     {
-        ManualShardScepterUnlocked = !ManualShardScepterUnlocked;
+        if (!CanSetShard) return;
+        _manualShard = !_manualShard;
+        OnPropertyChanged(nameof(ShardToggleLabel));
+        RebuildBucketWeights();
+    }
+
+    [RelayCommand]
+    private void ToggleScepter()
+    {
+        if (!CanSetScepter) return;
+        _manualScepter = !_manualScepter;
+        OnPropertyChanged(nameof(ScepterToggleLabel));
+        RebuildBucketWeights();
+    }
+
+    private void NotifyUpgradeToggles()
+    {
+        OnPropertyChanged(nameof(ShardToggleLabel)); OnPropertyChanged(nameof(CanSetShard));
+        OnPropertyChanged(nameof(ScepterToggleLabel)); OnPropertyChanged(nameof(CanSetScepter));
+    }
+
+    internal void ResetMatchSimulation()
+    {
+        _bucketSocketCounts.Clear();
+        _manualShard = _manualScepter = false;
+        SimulatedSouvenirCount = 0;
+        SimulateFirstUnlockBonus = false;
+        WeightRoundNumber = 1;
+        NotifyUpgradeToggles();
         RebuildBucketWeights();
     }
 
@@ -374,7 +409,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
     {
         if (row is null || !row.IsUnlocked || row.SocketedCount >= 12) return;
         row.SocketedCount++;
-        _bucketSocketCounts[row.Id] = row.SocketedCount;
+        _bucketSocketCounts[(_activeHero?.InternalName, row.Id)] = row.SocketedCount;
         RecalculateBucketWeights();
     }
 
@@ -383,14 +418,15 @@ public sealed partial class AugmentsViewModel : ObservableObject
     {
         if (row is null || row.SocketedCount <= 0) return;
         row.SocketedCount--;
-        _bucketSocketCounts[row.Id] = row.SocketedCount;
+        _bucketSocketCounts[(_activeHero?.InternalName, row.Id)] = row.SocketedCount;
         RecalculateBucketWeights();
     }
 
     [RelayCommand]
     public void ResetBucketSockets()
     {
-        _bucketSocketCounts.Clear();
+        foreach (var key in _bucketSocketCounts.Keys.Where(k => k.Hero == _activeHero?.InternalName).ToArray())
+            _bucketSocketCounts.Remove(key);
         foreach (var row in BucketWeights) row.SocketedCount = 0;
         RecalculateBucketWeights();
     }
@@ -398,27 +434,33 @@ public sealed partial class AugmentsViewModel : ObservableObject
     private void RebuildBucketWeights()
     {
         BucketWeights.Clear();
-        bool shardScepterUnlocked = IsShardScepterEffectivelyUnlocked;
+        void Add(string id, string name, AugmentBucketKind kind, string tag, bool unlocked = true) =>
+            BucketWeights.Add(new(id, name, kind, tag, unlocked)
+            {
+                SocketedCount = _bucketSocketCounts.GetValueOrDefault((_activeHero?.InternalName, id))
+            });
 
         if (_activeHero is { BaseAbilities.Count: > 0 } hero)
         {
+            var upgrades = _allAugments.Where(a => a.HeroName == hero.Name && a.Category == "hero_skill" &&
+                    !a.Entry.DropDisabled && a.BasePool is "shard" or "scepter")
+                .ToLookup(a => a.TargetName, a => a.BasePool, StringComparer.Ordinal);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (HeroBaseAbilityEntry ab in hero.BaseAbilities)
             {
                 if (!seen.Add(ab.Name)) continue;
-                bool isInnate = ab.Role.Contains("先天", StringComparison.Ordinal);
-                bool isShardOrScepter = ab.Role.Contains("魔晶", StringComparison.Ordinal) ||
-                                        ab.Role.Contains("神杖", StringComparison.Ordinal);
-                AugmentBucketKind kind = isInnate
-                    ? AugmentBucketKind.InnateSkill
-                    : isShardOrScepter ? AugmentBucketKind.ShardOrScepterSkill : AugmentBucketKind.RegularSkill;
-                string tag = isInnate ? "先天 0.5" : isShardOrScepter ? "魔晶/神杖" : "技能 1.0";
-                string id = $"skill:{ab.Key}";
-                var row = new AugmentBucketRowViewModel(id, ab.Name, kind, tag, !isShardOrScepter || shardScepterUnlocked)
-                {
-                    SocketedCount = _bucketSocketCounts.GetValueOrDefault(id),
-                };
-                BucketWeights.Add(row);
+                bool innate = ab.Role == "innate";
+                string tag = innate ? "先天 0.5" : "技能 1.0";
+                if (upgrades[ab.Name].Contains("shard")) tag += ShardUnlocked ? " · 魔晶词条已开" : " · 魔晶词条未开";
+                if (upgrades[ab.Name].Contains("scepter")) tag += ScepterUnlocked ? " · 神杖词条已开" : " · 神杖词条未开";
+                Add($"skill:{ab.Key}", ab.Name, innate ? AugmentBucketKind.InnateSkill : AugmentBucketKind.RegularSkill, tag);
+            }
+            foreach (var target in upgrades.Where(g => !string.IsNullOrEmpty(g.Key) && !seen.Contains(g.Key)))
+            {
+                bool shard = target.Contains("shard"), scepter = target.Contains("scepter");
+                Add($"upgrade:{target.Key}", target.Key, AugmentBucketKind.ShardOrScepterSkill,
+                    shard && scepter ? "魔晶或神杖" : shard ? "魔晶技能" : "神杖技能",
+                    shard && ShardUnlocked || scepter && ScepterUnlocked);
             }
         }
         else
@@ -430,24 +472,19 @@ public sealed partial class AugmentsViewModel : ObservableObject
                 ("skill:e", "常规技能（示例 3）", AugmentBucketKind.RegularSkill, "技能 1.0", true),
                 ("skill:r", "终极技能（示例 4）", AugmentBucketKind.RegularSkill, "技能 1.0", true),
                 ("skill:innate", "英雄先天技能", AugmentBucketKind.InnateSkill, "先天 0.5", true),
-                ("skill:shard", "魔晶/神杖解锁技能", AugmentBucketKind.ShardOrScepterSkill, "魔晶/神杖", shardScepterUnlocked),
+                ("skill:shard", "魔晶技能示例", AugmentBucketKind.ShardOrScepterSkill, "魔晶技能", ShardUnlocked),
+                ("skill:scepter", "神杖技能示例", AugmentBucketKind.ShardOrScepterSkill, "神杖技能", ScepterUnlocked),
             };
             foreach (var d in defaults)
             {
-                BucketWeights.Add(new AugmentBucketRowViewModel(d.Id, d.Name, d.Kind, d.Tag, d.Unlocked)
-                {
-                    SocketedCount = _bucketSocketCounts.GetValueOrDefault(d.Id),
-                });
+                Add(d.Id, d.Name, d.Kind, d.Tag, d.Unlocked);
             }
         }
 
         for (int i = 1; i <= SimulatedSouvenirCount; i++)
         {
             string id = $"souvenir:{i}";
-            BucketWeights.Add(new AugmentBucketRowViewModel(id, $"已持有纪念品 #{i}", AugmentBucketKind.Souvenir, "纪念品 1.0", true)
-            {
-                SocketedCount = _bucketSocketCounts.GetValueOrDefault(id),
-            });
+            Add(id, $"手录纪念品 {i}", AugmentBucketKind.Souvenir, "纪念品 1.0");
         }
 
         RecalculateBucketWeights();
@@ -461,7 +498,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
             b.Kind,
             b.IsUnlocked,
             b.SocketedCount,
-            HasFirstUnlockBonus: b.Kind == AugmentBucketKind.ShardOrScepterSkill && b.IsUnlocked && b.SocketedCount == 0)).ToArray();
+            HasFirstUnlockBonus: b.Kind == AugmentBucketKind.ShardOrScepterSkill && b.IsUnlocked && SimulateFirstUnlockBonus)).ToArray();
 
         var eval = MidwayMechanicsCalculator.EvaluateAugmentBuckets(inputs, WeightRoundNumber, IsComponentCarrier);
         WeightSummaryText = eval.SummaryText;
@@ -479,7 +516,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
             else
             {
                 row.WeightText = $"权重 {res.EffectiveWeight:0.00}（占专属 {res.ExclusiveSharePct:0.#}%）";
-                row.ChanceText = $"单孔约 {res.OverallChancePct:0.#}%";
+                row.ChanceText = $"模拟占比 {res.OverallChancePct:0.#}%";
             }
         }
     }
@@ -493,6 +530,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
 
     public void ApplyExternalQuery(string query)
     {
+        IsWeightPanelOpen = false;
         if (HasHero) Scope = "All";
         SelectedSkillFilter = "";
         NotifyScopeProperties();
