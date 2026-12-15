@@ -84,6 +84,9 @@ public sealed partial class EquipmentCardViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPinnedTargetHint))]
     private string _pinnedTargetHint = "";
     public bool HasPinnedTargetHint => PinnedTargetHint.Length > 0;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNextRefreshHint))]
+    private string _nextRefreshHint = "";
+    public bool HasNextRefreshHint => NextRefreshHint.Length > 0;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShelfButtonLabel))]
     private bool _isOnShopShelf;
     public string ShelfButtonLabel => IsOnShopShelf ? "在售 ✓" : "货架 +";

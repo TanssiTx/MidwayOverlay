@@ -23,6 +23,16 @@ internal static class GuidePackIntegrity
             pack.Intermission is null || (pack.GameUpdates?.Count ?? 0) == 0)
             return false;
 
+        // 先校验会参与配装的四档数据，避免下载的残缺表替换可用图鉴。
+        if (pack.WebAffixes is null) return false;
+        foreach (var id in new[] { "is-1", "is-2", "is-3", "is-4", "is-5" })
+        {
+            var affix = pack.WebAffixes.FirstOrDefault(a => a.Id == id);
+            if (affix is null) return false;
+            for (int tier = 1; tier <= 4; tier++)
+                if (!BuildWorkshopCalculator.TrySocketValue(affix, tier, out _)) return false;
+        }
+
         var equipKeys = pack.Equipment.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var eq in pack.Equipment)
         {

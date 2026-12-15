@@ -280,7 +280,7 @@ public sealed class OverlayUiVisualTests
                 scroll.ScrollToEnd();
                 drawer.UpdateLayout();
                 if (!wide) Assert.True(scroll.Offset.Y > 0);
-                Open("秘银锤", "黯灭");
+                Open("黯灭", "黯灭");
                 AssertRecipePills("秘银锤", "秘银锤", "枯萎之珠");
                 Assert.Equal(0d, scroll.Offset.Y);
 

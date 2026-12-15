@@ -2,6 +2,8 @@
 
   const BATCH_SIZE = 60;
   const MAX_BUILD_SLOTS = 6;
+  const MAX_ITEM_SOCKETS = 8;
+  const MAX_AFFIX_TIER = 5;
   const MAX_HERO_LEVEL = 30;
   const HERO_ATTRIBUTES = { str: '力量', agi: '敏捷', int: '智力' };
   const PINS_STORAGE_KEY = 'midway_of_madness_pins_v1';
@@ -28,6 +30,7 @@
     { tier: 2, key: 'uncommon', label: '罕见' },
     { tier: 3, key: 'rare', label: '稀有' },
     { tier: 4, key: 'legendary', label: '传说' },
+    { tier: 5, key: 'ancient', label: '远古' },
   ];
 
   const EQUIP_KIND_LABELS = {
@@ -49,6 +52,7 @@
     navDetailsCount: document.getElementById('nav-details-count'),
     navAchCount: document.getElementById('nav-ach-count'),
     navMechCount: document.getElementById('nav-mech-count'),
+    navHiddenCount: document.getElementById('nav-hidden-count'),
     navStagesCount: document.getElementById('nav-stages-count'),
     navBossesCount: document.getElementById('nav-bosses-count'),
     navBonusCount: document.getElementById('nav-bonus-count'),
@@ -363,9 +367,10 @@
   }
 
   function renderTierCog(tierNum) {
-    const k = UI_ICONS['tier' + tierNum];
+    const isAncient = tierNum === 5;
+    const k = isAncient ? (UI_ICONS.tier5 || UI_ICONS.boostCog || UI_ICONS.tier4) : UI_ICONS['tier' + tierNum];
     if (!k || !ASSETS[k]) return '';
-    return '<img class="tier-cog-icon" src="' + ASSETS[k] + '" width="14" height="14" alt="" decoding="async">';
+    return '<img class="tier-cog-icon' + (isAncient ? ' tier-cog-icon--ancient' : '') + '" src="' + ASSETS[k] + '" width="14" height="14" alt="" decoding="async">';
   }
 
   function renderBoostCog() {
@@ -585,6 +590,71 @@
     ].join(' ').toLowerCase();
   });
 
+  const leafDecompCache = new Map();
+  function decomposeLeafComponents(eqKey, visited = new Set()) {
+    if (!visited.size && leafDecompCache.has(eqKey)) return leafDecompCache.get(eqKey);
+    const eq = equipByKey.get(eqKey);
+    if (!eq || !eq.recipe || referencePrice(eq) || visited.has(eqKey)) return null;
+    const expandRoute = (keys, seen) => {
+      const leaves = [];
+      for (const ck of (keys || [])) {
+        if (String(ck).startsWith('item_recipe_')) continue;
+        const sub = equipByKey.get(ck);
+        if (!sub) continue;
+        if (sub.recipe && !referencePrice(sub) && !seen.has(ck) && sub.recipe.components?.length) {
+          const ns = new Set(seen); ns.add(ck);
+          leaves.push(...expandRoute(sub.recipe.components, ns));
+        } else leaves.push({ key: sub.key, name: sub.name, cost: sub.cost || 0, icon: sub.icon || '' });
+      }
+      return leaves;
+    };
+    const rootSeen = new Set(visited); rootSeen.add(eqKey);
+    const primary = expandRoute(eq.recipe.components || [], rootSeen);
+    const altDecomps = (Array.isArray(eq.recipe.altRoutes) ? eq.recipe.altRoutes : []).map(rt => expandRoute(rt, rootSeen)).filter(a => a.length > 0);
+    const res = { count: primary.length, leaves: primary, altDecomps };
+    if (!visited.size) leafDecompCache.set(eqKey, res);
+    return res;
+  }
+  function getEquipSocketCount(eqKey) {
+    if (!eqKey || String(eqKey).startsWith('item_recipe_')) return 0;
+    const eq = equipByKey.get(eqKey);
+    if (!eq || referencePrice(eq) || !eq.recipe?.components?.length) return 1;
+    const d = decomposeLeafComponents(eqKey);
+    return Math.max(1, Math.min(MAX_ITEM_SOCKETS, d && d.count > 0 ? d.count : 1));
+  }
+  const isMultiplicativeReductionLabel = l => /冷却缩减|魔耗降低|充能恢复/.test(String(l || ''));
+  function formatAncientCellValue(label, t3Str, t4Str) {
+    const s3 = String(t3Str ?? '').trim(), s4 = String(t4Str ?? '').trim();
+    const m3 = /^([+-]?)(\d*\.?\d+)(%?)$/.exec(s3), m4 = /^([+-]?)(\d*\.?\d+)(%?)$/.exec(s4);
+    if (!m3 || !m4) return '';
+    const v3 = (m3[1] === '-' ? -1 : 1) * parseFloat(m3[2]), v4 = (m4[1] === '-' ? -1 : 1) * parseFloat(m4[2]);
+    if (!Number.isFinite(v3) || !Number.isFinite(v4)) return '';
+    const pre = m4[1] === '+' ? '+' : '', suf = m4[3] || m3[3] || '';
+    if (isMultiplicativeReductionLabel(label) && m3[3] === '%' && m4[3] === '%' && v3 > 0 && v4 > v3 && v4 < 100) {
+      const r = Math.max(0, Math.min(1, (100 - v4) / (100 - v3)));
+      return pre + Math.min(99, Math.ceil(100 - (100 - v4) * r - 1e-6)) + '%';
+    }
+    let v5 = v4 + (v4 - v3);
+    if ((v4 > 0 && v5 < 0) || (v4 < 0 && v5 > 0)) v5 = 0;
+    let rd = Math.round(v5 * 100) / 100;
+    if (Math.abs(rd) < 1e-9) rd = 0;
+    return (rd > 0 ? pre : '') + rd + suf;
+  }
+  function getAffixRowTierString(row, tier) {
+    if (!Array.isArray(row) || row.length < 2) return '';
+    if (row.length <= 2) return row[1] || '';
+    const t = Math.max(1, Math.min(MAX_AFFIX_TIER, parseInt(tier, 10) || 1));
+    return t === 5 ? (row.length >= 5 ? formatAncientCellValue(row[0], row[3], row[4]) : (row[row.length - 1] || '')) : (row[t] || row[4] || row[1] || '');
+  }
+  function isAffixTierAllowed(item, tier) {
+    if (!item || !Number.isInteger(tier) || tier < 1 || tier > MAX_AFFIX_TIER) return false;
+    return item.cat === 'eldritch' ? tier === 1 : item.id === 'is-3' ? (tier === 4 || tier === 5) : item.id === 'is-5' ? tier >= 2 : true;
+  }
+  function normalizeAffixTier(item, tier) {
+    const t = Math.max(1, Math.min(MAX_AFFIX_TIER, parseInt(tier, 10) || 4));
+    return !item || item.cat === 'eldritch' ? 1 : item.id === 'is-3' ? (t >= 5 ? 5 : 4) : item.id === 'is-5' ? Math.max(2, t) : t;
+  }
+
   const itemById = new Map();
   const itemsByCat = new Map();
   DATA.categories.forEach((c) => itemsByCat.set(c.id, []));
@@ -680,8 +750,9 @@
         const t2 = a[2] || '';
         const t3 = a[3] || '';
         const t4 = a[4] || '';
-        const hasT4 = Boolean(t4 && t4.trim() !== '');
-        const num4 = hasT4 ? parseFloat(t4) : NaN;
+        const hasFour = a.length >= 5 && Boolean(t4 && t4.trim() !== '');
+        const t5 = hasFour ? formatAncientCellValue(a[0], t3, t4) : '';
+        const numTop = t5 ? parseFloat(t5) : (hasFour ? parseFloat(t4) : NaN);
         detailRows.push({
           idx: detailRows.length + 1,
           item,
@@ -694,8 +765,9 @@
           t2,
           t3,
           t4,
+          t5,
           hasTiers: Boolean(t2 || t3 || t4),
-          sortNum: hasT4 && Number.isFinite(num4) ? num4 : -Infinity,
+          sortNum: Number.isFinite(numTop) ? numTop : -Infinity,
           _hay: (
             item.name + ' ' + (item.en || '') + ' ' +
             (item.hero || '') + ' ' + (item.refHero || '') + ' ' +
@@ -865,7 +937,7 @@
       pickerTab: 'hero_shop',     // hero_shop | hero_antique | all_shop | all_antique
       pickerQuery: '',
       paletteTab: 'item_socket',  // item_socket | hero_skill | souvenir_affix | event | eldritch
-      paletteTier: 4,             // 1..4
+      paletteTier: 4,             // 1..5
       paletteQuery: '',
       souvenirTab: 'hero_main',   // hero_main | hero_flex | all
       souvenirQuery: '',
@@ -893,7 +965,6 @@
 
   let buildState = createDefaultShowcaseBuild();
   let buildNotice = '';
-  let lastSocketShrinkUndo = null;
   let savedBuilds = [];
 
   function loadSavedBuilds() {
@@ -910,14 +981,21 @@
       localStorage.setItem(SAVED_BUILDS_STORAGE_KEY, JSON.stringify(savedBuilds.slice(0, 40)));
     } catch { /* ignore */ }
   }
-  function cloneBuildSlots(slots) {
+  function cloneBuildSlots(slots, padToReal) {
     return (slots || []).slice(0, MAX_BUILD_SLOTS).map((sl) => {
       if (!sl || !sl.itemKey || !equipByKey.has(sl.itemKey)) return null;
-      const ms = Math.max(1, Math.min(6, parseInt(sl.maxSockets, 10) || 3));
+      const realSockets = getEquipSocketCount(sl.itemKey) || 1;
+      const rawMs = Math.max(1, Math.min(MAX_ITEM_SOCKETS, parseInt(sl.maxSockets, 10) || realSockets));
+      const ms = padToReal ? Math.max(rawMs, realSockets) : rawMs;
       const socks = [];
       for (let i = 0; i < ms; i++) {
         const s = Array.isArray(sl.sockets) ? sl.sockets[i] : null;
-        socks.push(s && s.id && itemById.has(s.id) ? { id: s.id, tier: Math.max(1, Math.min(4, parseInt(s.tier, 10) || 4)) } : null);
+        if (s && s.id && itemById.has(s.id)) {
+          const it = itemById.get(s.id);
+          socks.push({ id: s.id, tier: normalizeAffixTier(it, s.tier) });
+        } else {
+          socks.push(null);
+        }
       }
       return { itemKey: sl.itemKey, maxSockets: ms, sockets: socks };
     });
@@ -979,13 +1057,12 @@
       if (Array.isArray(obj.slots) && obj.slots.length === MAX_BUILD_SLOTS) {
         buildState.slots = obj.slots.map((sl) => {
           if (!sl || !sl.itemKey || !equipByKey.has(sl.itemKey)) return null;
-          const ms = Math.max(1, Math.min(6, parseInt(sl.maxSockets, 10) || 3));
+          const ms = getEquipSocketCount(sl.itemKey) || 1;
           const socks = [];
           for (let i = 0; i < ms; i++) {
             const s = Array.isArray(sl.sockets) ? sl.sockets[i] : null;
             if (s && s.id && itemById.has(s.id)) {
-              const t = Math.max(1, Math.min(4, parseInt(s.tier, 10) || 4));
-              socks.push({ id: s.id, tier: t });
+              socks.push({ id: s.id, tier: normalizeAffixTier(itemById.get(s.id), s.tier) });
             } else {
               socks.push(null);
             }
@@ -1020,18 +1097,28 @@
 
   function equipItemToBuild(eqKey, replaceCurrent) {
     if (!equipByKey.has(eqKey)) return false;
-    const makeSlot = () => ({ itemKey: eqKey, maxSockets: 3, sockets: [null, null, null] });
+    const realSockets = getEquipSocketCount(eqKey) || 1;
+    const makeSlot = () => ({ itemKey: eqKey, maxSockets: realSockets, sockets: Array(realSockets).fill(null) });
     if (replaceCurrent) {
       const existing = buildState.slots[buildState.activeSlot];
+      let dropped = 0;
       if (existing) {
+        const prevSockets = Array.isArray(existing.sockets) ? existing.sockets : [];
+        if (prevSockets.length > realSockets) {
+          dropped = prevSockets.slice(realSockets).filter(Boolean).length;
+        }
+        const nextSockets = Array.from({ length: realSockets }, (_, i) => prevSockets[i] || null);
         existing.itemKey = eqKey;
+        existing.maxSockets = realSockets;
+        existing.sockets = nextSockets;
       } else {
         buildState.slots[buildState.activeSlot] = makeSlot();
       }
       buildState.showTotalsPane = false;
       buildState.targetSocket = null;
-      lastSocketShrinkUndo = null;
-      buildNotice = '';
+      buildNotice = dropped > 0
+        ? '新装备默认 ' + realSockets + ' 孔，超出孔位的 ' + dropped + ' 枚强化已自动卸下。'
+        : '';
       saveBuildState();
       return true;
     }
@@ -1045,7 +1132,6 @@
     buildState.targetSocket = 0;
     buildState.libMode = 'affix';
     buildState.showTotalsPane = false;
-    lastSocketShrinkUndo = null;
     buildNotice = '';
     saveBuildState();
     return true;
@@ -1059,37 +1145,7 @@
       buildState.activeSlot = nextFilled >= 0 ? nextFilled : slotIdx;
       buildState.targetSocket = null;
     }
-    lastSocketShrinkUndo = null;
     buildNotice = '';
-    saveBuildState();
-  }
-
-  function setBuildSlotSocketCount(slotIdx, count) {
-    const sl = buildState.slots[slotIdx];
-    if (!sl) return;
-    const next = Math.max(1, Math.min(6, count));
-    if (next < sl.sockets.length) {
-      const dropped = sl.sockets.slice(next).filter(Boolean).length;
-      if (dropped > 0) {
-        lastSocketShrinkUndo = {
-          slotIdx,
-          prevMax: sl.maxSockets,
-          prevSockets: sl.sockets.map((s) => (s ? { id: s.id, tier: s.tier } : null)),
-          dropped,
-        };
-        buildNotice = '槽位 ' + (slotIdx + 1) + ' 缩减为 ' + next + ' 孔，已移除 ' + dropped + ' 枚已装入强化。';
-      } else {
-        lastSocketShrinkUndo = null;
-      }
-    } else {
-      lastSocketShrinkUndo = null;
-    }
-    sl.maxSockets = next;
-    while (sl.sockets.length < next) sl.sockets.push(null);
-    if (sl.sockets.length > next) sl.sockets.length = next;
-    if (buildState.targetSocket != null && buildState.targetSocket >= next) {
-      buildState.targetSocket = null;
-    }
     saveBuildState();
   }
 
@@ -1097,10 +1153,7 @@
     const sl = buildState.slots[slotIdx];
     if (!sl || !itemById.has(affixId)) return false;
     const item = itemById.get(affixId);
-    let effTier = Math.max(1, Math.min(4, parseInt(tier, 10) || 4));
-    if (affixId === 'is-3') effTier = 4;
-    if (affixId === 'is-5' && effTier === 1) effTier = 2;
-    if (item.cat === 'eldritch') effTier = 1;
+    const effTier = normalizeAffixTier(item, tier);
 
     let targetIdx = socketIdx;
     if (targetIdx == null || targetIdx < 0) {
@@ -1110,14 +1163,8 @@
         targetIdx = sl.sockets.findIndex((s) => s === null);
       }
       if (targetIdx === -1) {
-        if (sl.maxSockets < 6) {
-          sl.maxSockets += 1;
-          sl.sockets.push(null);
-          targetIdx = sl.sockets.length - 1;
-        } else {
-          buildNotice = '当前装备 6 个镶孔已满，请先卸下已有词条。';
-          return false;
-        }
+        buildNotice = '当前装备的 ' + sl.maxSockets + ' 个默认镶孔已满，请先卸下或替换已有词条。';
+        return false;
       }
     }
     sl.sockets[targetIdx] = { id: affixId, tier: effTier };
@@ -1147,8 +1194,19 @@
   function getItemAffixBaseValue(id, tier) {
     const tpl = AFFIX_TEMPLATES[id];
     if (!tpl || !Array.isArray(tpl.values)) return 0;
-    const idx = Math.max(0, Math.min(3, (tier || 1) - 1));
-    return Number(tpl.values[idx] || 0);
+    const t = Math.max(1, Math.min(MAX_AFFIX_TIER, tier || 1));
+    if (t <= tpl.values.length) return Number(tpl.values[t - 1] || 0);
+    if (t === 5 && tpl.values.length >= 4) {
+      const v3 = Number(tpl.values[2] || 0);
+      const v4 = Number(tpl.values[3] || 0);
+      return v4 + (v4 - v3);
+    }
+    return Number(tpl.values[tpl.values.length - 1] || 0);
+  }
+
+  // 充能按每孔计整次，强化百分比保留两位小数。装备实际乘算仍使用未舍入值。
+  function socketDisplayValue(id, value) {
+    return id === 'is-3' ? Math.round(value) : value;
   }
 
   function formatSmartNumber(num, rawOriginal) {
@@ -1171,7 +1229,7 @@
     if (!str) return '';
     const parts = str.split(/\s+/);
     const out = parts.map((p) => {
-      const m = /^([+-]?)(\d+(?:\.\d+)?)(%?)$/.exec(p);
+      const m = /^([+-]?)(\d*\.?\d+)(%?)$/.exec(p);
       if (!m) return p;
       const sign = m[1];
       const base = parseFloat(m[2]);
@@ -1235,7 +1293,7 @@
       if (!s) continue;
       if (s.id === 'is-1') totalStatPct += details[i].effVal;
       else if (s.id === 'is-2') totalActivePct += details[i].effVal;
-      else if (s.id === 'is-3') extraCharges += Math.round(details[i].effVal);
+      else if (s.id === 'is-3') extraCharges += socketDisplayValue(s.id, details[i].effVal);
     }
 
     return {
@@ -1276,37 +1334,6 @@
 
     out = out.replace(/%%/g, '%');
     return out;
-  }
-
-  const leafDecompCache = new Map();
-  function decomposeLeafComponents(eqKey, visited = new Set()) {
-    if (!visited.size && leafDecompCache.has(eqKey)) return leafDecompCache.get(eqKey);
-    const eq = equipByKey.get(eqKey);
-    if (!eq || !eq.recipe || referencePrice(eq) || visited.has(eqKey)) return null;
-    const expandRoute = (compKeys, seen) => {
-      const leaves = [];
-      for (const ck of (compKeys || [])) {
-        const sub = equipByKey.get(ck);
-        if (!sub) continue;
-        if (sub.recipe && !referencePrice(sub) && !seen.has(ck) && Array.isArray(sub.recipe.components) && sub.recipe.components.length) {
-          const nextSeen = new Set(seen);
-          nextSeen.add(ck);
-          leaves.push(...expandRoute(sub.recipe.components, nextSeen));
-        } else {
-          leaves.push({ key: sub.key, name: sub.name, cost: sub.cost || 0, icon: sub.icon || '' });
-        }
-      }
-      return leaves;
-    };
-    const rootSeen = new Set(visited);
-    rootSeen.add(eqKey);
-    const primary = expandRoute(eq.recipe.components || [], rootSeen);
-    const altDecomps = (Array.isArray(eq.recipe.altRoutes) ? eq.recipe.altRoutes : [])
-      .map((rt) => expandRoute(rt, rootSeen))
-      .filter((arr) => arr.length > 0);
-    const result = { count: primary.length, leaves: primary, altDecomps };
-    if (!visited.size) leafDecompCache.set(eqKey, result);
-    return result;
   }
 
   function renderDotaItemTooltip(eq, calc, opts) {
@@ -1548,7 +1575,7 @@
 
   function getRarityForSocket(item, tier) {
     if (item.cat === 'eldritch') return { key: 'eldritch', label: '邪异' };
-    const idx = Math.max(0, Math.min(3, (tier || 1) - 1));
+    const idx = Math.max(0, Math.min(RARITY_TIERS.length - 1, (tier || 1) - 1));
     return RARITY_TIERS[idx];
   }
 
@@ -1566,7 +1593,7 @@
     if (tpl) {
       const bv = getItemAffixBaseValue(item.id, sock.tier);
       const ev = bv * detail.ampMult;
-      const disp = '+' + formatSmartNumber(ev, String(bv)) + tpl.unit;
+      const disp = '+' + gearNumber(socketDisplayValue(item.id, ev)) + tpl.unit;
       lines.push(
         '<span>' + esc(tpl.statLabel) + ' ' +
           '<span class="aug-effect-val' + (detail.boosted ? ' is-boosted' : '') + '">' +
@@ -1576,8 +1603,7 @@
       );
     } else if (item.attrs && item.attrs.length) {
       item.attrs.slice(0, 3).forEach((a) => {
-        const hasTiers = a.length > 2;
-        const rawV = hasTiers ? (a[sock.tier] || a[4] || a[1] || '') : (a[1] || '');
+        const rawV = getAffixRowTierString(a, sock.tier);
         const scaledV = detail.boosted ? scaleNumberString(rawV, detail.ampMult) : rawV;
         lines.push(
           '<span>' + esc(a[0]) + '：' +
@@ -1592,7 +1618,7 @@
     }
 
     const iconKey = (item.icons && item.icons[0]) || item.icon;
-    const hasTierSwitch = editable && item.cat !== 'eldritch' && item.id !== 'is-3' && (
+    const hasTierSwitch = editable && item.cat !== 'eldritch' && (
       Boolean(tpl) || (item.attrs && item.attrs.some((a) => a.length > 2))
     );
 
@@ -1622,7 +1648,7 @@
         (hasTierSwitch
           ? '<div class="aug-tier-switcher" role="group" aria-label="切换强化品质">' +
               RARITY_TIERS.map((rt) => {
-                const disabled = item.id === 'is-5' && rt.tier === 1;
+                const disabled = !isAffixTierAllowed(item, rt.tier);
                 return (
                   '<button type="button" class="aug-tier-pill" data-sock-tier="' + sockIdx + ':' + rt.tier + '"' +
                     ' aria-pressed="' + (sock.tier === rt.tier ? 'true' : 'false') + '"' +
@@ -1693,7 +1719,8 @@
     const h = (window.location.hash || '').replace(/^#/, '');
     const params = new URLSearchParams(h);
     const v = params.get('view') || 'overview';
-    state.view = ['updates', 'overview', 'report', 'plaza', 'overlay-guide', 'builder', 'equipment', 'hero', 'all', 'details', 'cat', 'achievements', 'mechanics', 'stages', 'bosses', 'bonus', 'intermission'].includes(v) ? v : 'overview';
+    state.view = ['updates', 'overview', 'report', 'plaza', 'overlay-guide', 'builder', 'equipment', 'hero', 'all', 'details', 'cat', 'achievements', 'mechanics', 'hidden-mechanics', 'stages', 'bosses', 'bonus', 'intermission'].includes(v) ? v : 'overview';
+    if (state.view === 'hidden-mechanics') setHiddenMechanicsCategory(params.get('hmcat'), params.get('hmq'));
     // Old #view=heroes&q= links searched the hero roster, not the whole guide.
     state.rosterFilter = state.view === 'overview' ? (params.get('roster') || (v === 'heroes' ? params.get('q') : '') || '') : '';
     const cat = params.get('cat');
@@ -1710,7 +1737,7 @@
     const scope = params.get('scope');
     state.scope = ['all', 'generic', 'hero'].includes(scope) ? scope : 'all';
     const tier = parseInt(params.get('tier') || '0', 10);
-    state.tier = tier >= 1 && tier <= 4 ? tier : 0;
+    state.tier = tier >= 1 && tier <= MAX_AFFIX_TIER ? tier : 0;
     state.group = params.get('group') !== '0';
     state.blessingView = params.get('bview') === 'list' ? 'list' : 'tree';
     const tm = params.get('tarot');
@@ -1801,6 +1828,11 @@
       if (state.bonusArchived) params.set('bnarch', '1');
     }
     if (state.view === 'intermission' && state.interTab !== 'flow') params.set('itab', state.interTab);
+    if (state.view === 'hidden-mechanics') {
+      const defaultHmCat = typeof HIDDEN_MECHANICS_GROUPS !== 'undefined' && HIDDEN_MECHANICS_GROUPS.length ? HIDDEN_MECHANICS_GROUPS[0].groupKey : 'prob-truth';
+      if (hmState.section || hmState.cat !== defaultHmCat || hmState.q.trim()) params.set('hmcat', hmState.section || hmState.cat);
+      if (hmState.q.trim()) params.set('hmq', hmState.q.trim());
+    }
     if (state.view === 'plaza' && state.plazaHero) params.set('phero', state.plazaHero);
     if (state.q.trim()) params.set('q', state.q.trim());
     if (state.item) params.set('item', state.item);
@@ -1982,7 +2014,7 @@
     const hasTiered = attrs.some((a) => a.length > 2);
     if (hasTiered) {
       const rowsHtml = attrs.map((a) => {
-        const vals = [a[1] || '', a[2] || '', a[3] || '', a[4] || ''];
+        const vals = [a[1] || '', a[2] || '', a[3] || '', a[4] || '', a.length >= 5 ? formatAncientCellValue(a[0], a[3], a[4]) : ''];
         return (
           '<div class="tier-row">' +
             '<span class="tier-attr-name">' + highlightText(a[0], tokens) + '</span>' +
@@ -2006,6 +2038,7 @@
           '<span class="tier-th-inner">' + renderTierCog(2) + '罕见</span>' +
           '<span class="tier-th-inner">' + renderTierCog(3) + '稀有</span>' +
           '<span class="tier-th-inner">' + renderTierCog(4) + '传说</span>' +
+          '<span class="tier-th-inner">' + renderTierCog(5) + '远古</span>' +
         '</div>' +
         '<div class="tier-matrix">' + rowsHtml + '</div>'
       );
@@ -2498,6 +2531,7 @@
       [2, '罕见'],
       [3, '稀有'],
       [4, '传说'],
+      [5, '远古'],
     ];
     return (
       '<div class="filter-group">' +
@@ -2603,8 +2637,8 @@
     item_preserved_skull: { name: '坚韧之颅（光环）', pct: 10 },
     item_longclaws_amulet: { name: '长爪护符', pct: 8 },
   };
-  const REPORT_RANK_LABELS = { 1: '普通', 2: '罕见', 3: '稀有', 4: '传说' };
-  const REPORT_RARITY_KEYS = { 1: 'common', 2: 'uncommon', 3: 'rare', 4: 'legendary' };
+  const REPORT_RANK_LABELS = { 1: '普通', 2: '罕见', 3: '稀有', 4: '传说', 5: '远古' };
+  const REPORT_RARITY_KEYS = { 1: 'common', 2: 'uncommon', 3: 'rare', 4: 'legendary', 5: 'ancient' };
 
   let crc32Table = null;
   function getCrc32Table() {
@@ -3228,7 +3262,13 @@
             const isPct = rawLbl.includes('（%）') || rawLbl.includes('(%)');
             const cleanLbl = rawLbl.replace(/（%）|\(%\)/g, '').trim();
             const isNeg = isNegativeReportProp(pk, cleanLbl);
-            const rawVal = Array.isArray(vals) && level >= 1 && level <= vals.length ? vals[level - 1] : null;
+            let rawVal = Array.isArray(vals) && level >= 1 && level <= vals.length ? vals[level - 1] : null;
+            if (rawVal == null && level === 5 && Array.isArray(vals) && vals.length >= 4) {
+              const s3 = String(vals[2] ?? '') + (isPct ? '%' : '');
+              const s4 = String(vals[3] ?? '') + (isPct ? '%' : '');
+              const calc5 = formatAncientCellValue(cleanLbl, s3, s4);
+              rawVal = calc5 ? calc5.replace(/%$/, '') : null;
+            }
             if (rawVal != null && rawVal !== '') {
               const num = parseFloat(String(rawVal));
               if (Number.isFinite(num)) {
@@ -3468,6 +3508,7 @@
         skippedEquip += 1;
         return;
       }
+      const realSockets = getEquipSocketCount(eq.key) || 1;
       const mappedSockets = [];
       (it.affixes || []).forEach((af) => {
         const ent = rcLookup(af.key);
@@ -3476,19 +3517,16 @@
           unmappedAffix += 1;
           return;
         }
-        if (mappedSockets.length < 6) {
+        if (mappedSockets.length < MAX_ITEM_SOCKETS) {
           const itemObj = itemById.get(eid);
-          let tier = Math.max(1, Math.min(4, af.level || 1));
-          if (eid === 'is-3') tier = 4;
-          if (eid === 'is-5' && tier === 1) tier = 2;
-          if (itemObj && itemObj.cat === 'eldritch') tier = 1;
+          const tier = normalizeAffixTier(itemObj, af.level || 1);
           mappedSockets.push({ id: eid, tier });
           importedAffix += 1;
         } else {
           overflowAffix += 1;
         }
       });
-      const maxSockets = Math.max(3, Math.min(6, mappedSockets.length || 3));
+      const maxSockets = Math.max(realSockets, Math.min(MAX_ITEM_SOCKETS, mappedSockets.length));
       while (mappedSockets.length < maxSockets) mappedSockets.push(null);
       const targetIdx = newSlots[it.slot] === null ? it.slot : newSlots.findIndex((s) => s === null);
       if (targetIdx >= 0 && targetIdx < MAX_BUILD_SLOTS) {
@@ -3499,7 +3537,7 @@
 
     const skipParts = [];
     if (skippedEquip) skipParts.push(skippedEquip + ' 件未收录或散件');
-    if (overflowAffix) skipParts.push(overflowAffix + ' 条超出单件 6 孔上限');
+    if (overflowAffix) skipParts.push(overflowAffix + ' 条超出单件 ' + MAX_ITEM_SOCKETS + ' 孔上限');
     if (unmappedAffix) skipParts.push(unmappedAffix + ' 条未匹配强化');
 
     const importedSouvenirs = [];
@@ -3525,7 +3563,6 @@
     buildState.showLibraryPane = false;
     buildState.activeBuildId = null;
     buildState.buildName = heroName + ' · 战报 #' + report.matchId;
-    lastSocketShrinkUndo = null;
     buildNotice =
       '已从战报 #' + report.matchId + ' 导入「' + heroName + '」：' +
       importedEquip + ' 件装备、' + importedAffix + ' 条强化' +
@@ -5168,6 +5205,7 @@
             '<span class="view-subtitle">难度、稀有度、镶孔工具与精英词缀</span>' +
           '</div>' +
           '<div class="view-header-tools">' +
+            '<button type="button" class="btn btn--quiet" data-nav="hidden-mechanics">查看隐藏机制</button>' +
             '<button type="button" class="btn btn--quiet" data-nav="achievements">查看成就（' + completedAchievements.size + '/' + ACHIEVEMENTS.length + '）</button>' +
           '</div>' +
         '</div>' +
@@ -5564,7 +5602,8 @@
     const milestones = [];
     if (asc >= 1) milestones.push('蛋叔任务开放');
     if (asc >= 2) milestones.push('邪异强化附带代价');
-    if (asc >= 4) milestones.push('终章首领触发安可二阶段');
+    const encore = BOSSES.find(b => b.skillPhase?.number === 2);
+    if (encore && asc >= encore.minAscension) milestones.push('终章首领触发安可二阶段');
     if (asc >= 5) milestones.push('疯魔无尽层数叠加');
 
     return (
@@ -5586,7 +5625,7 @@
               '<span class="tag-static">当前规则：' + esc(curAsc.desc || '标准规则') + '</span>' +
               '<span class="tag-static">齿轮倍率 +' + cogsBonusPct + '%</span>' +
               '<span class="tag-static">每幕精英期望 ' + expElites.join(' / ') + '</span>' +
-              '<span class="tag-static">金经滚存保留 ' + rollKeep + '%</span>' +
+              '<span class="tag-static">奖励结转比例 ' + rollKeep + '%</span>' +
               '<span class="tag-static">额外生命 ' + formatNumber(lifeCost) + ' 金</span>' +
               '<span class="tag-static">轮换遭遇已解锁 ' + unlockedCount + ' / ' + totalActiveStages + '</span>' +
               (cfg.bonusHealthPerLevel != null ? '<span class="tag-static">客户端每级增益配置：生命 +' + cfg.bonusHealthPerLevel + '% / 攻击 +' + (cfg.bonusDamagePerLevel || 0) + '%</span>' : '') +
@@ -6365,8 +6404,7 @@
                 '<h3>强化、卷轴与消耗品定价</h3>' +
                 '<div class="weight-bar-list">' +
                   '<div class="weight-row"><span><strong>普通 / 罕见 / 稀有 / 传说强化单价</strong></span><span class="weight-pct">' + (as.costs || []).join(' / ') + '</span></div>' +
-                  '<div class="weight-row"><span><strong>附魔卷轴品级概率</strong></span><span class="weight-pct">' + (as.scrollWeights || []).map((w) => w + '%').join(' / ') + '</span></div>' +
-                  '<div class="weight-row"><span><strong>阿哈利姆技能书价格</strong></span><span class="weight-pct">' + as.tomeStartCost + ' 起（每次 +' + as.tomeEscalatingCost + '）</span></div>' +
+                  '<div class="weight-row"><span><strong>附魔卷轴品级权重</strong></span><span class="weight-pct">' + (as.scrollWeights || []).join(' / ') + '</span></div>' +
                   '<div class="weight-row"><span><strong>额外生命价格</strong></span><span class="weight-pct">' + as.lifePrice + ' 起（每难度 +' + as.lifeIncreasePerAsc + '，上限 ' + as.lifeMaxPrice + '）</span></div>' +
                   (() => {
                     const groups = as.rerollBaseCosts || [];
@@ -6379,11 +6417,11 @@
                 '</div>' +
               '</article>' +
               '<article class="rule-card">' +
-                '<h3>限时特惠槽位规则（8 折）</h3>' +
+                '<h3>限时特惠栏位权重（8 折）</h3>' +
                 '<div class="weight-bar-list">' +
                   '<div class="weight-row"><span><strong>统一折扣</strong>（第 ' + lto.lateRoundStart + ' 关起装备最低 ' + formatNumber(lto.lateMinCost) + ' 金）</span><span class="weight-pct">-' + lto.discountPct + '%</span></div>' +
                   (lto.weights || []).map((w) => (
-                    '<div class="weight-row"><span><strong>' + esc(w.label) + '</strong>' + (w.label === '限定池装备' ? '（' + lto.poolSize + ' 件全英雄通用）' : '') + '</span><span class="weight-pct">' + w.weight + '%</span></div>'
+                    '<div class="weight-row"><span><strong>' + esc(w.label) + '</strong>' + (w.label === '限定池装备' ? '（' + lto.poolSize + ' 件全英雄通用）' : '') + '</span><span class="weight-pct">' + w.weight + '</span></div>'
                   )).join('') +
                 '</div>' +
               '</article>' +
@@ -6631,6 +6669,15 @@
 
   // ==================== SIX EQUIPMENT SLOTS AND THEIR AUGMENTS ====================
 
+  function buildAffixSummary(it, tier, detail) {
+    const tpl = AFFIX_TEMPLATES[it.id];
+    if (tpl) return tpl.statLabel + ' +' + gearNumber(socketDisplayValue(it.id, detail.effVal)) + tpl.unit;
+    return (it.attrs || []).slice(0, 2).map(a => {
+      const raw = getAffixRowTierString(a, tier);
+      return a[0] + ' ' + (detail.boosted ? scaleNumberString(raw, detail.ampMult) : raw);
+    }).join('，');
+  }
+
   function computeBuildTotals(build = buildState) {
     const statTotals = new Map(); // flat and percentage bonuses must not share a bucket
     const otherEffects = [];
@@ -6684,13 +6731,7 @@
         }
 
         const tpl = AFFIX_TEMPLATES[it.id];
-        const attrSummary = tpl
-          ? (tpl.statLabel + ' +' + formatSmartNumber(det.effVal, String(det.baseVal)) + tpl.unit)
-          : (it.attrs || []).slice(0, 2).map((a) => {
-              const rawV = a.length > 2 ? (a[sock.tier] || a[4] || a[1] || '') : (a[1] || '');
-              const scV = det.boosted ? scaleNumberString(rawV, det.ampMult) : rawV;
-              return a[0] + ' ' + scV;
-            }).join('，');
+        const attrSummary = buildAffixSummary(it, sock.tier, det);
 
         let cat = 'other';
         let gName = '物品与奇遇强化';
@@ -6728,12 +6769,12 @@
           const isPct = tpl.unit === '%';
           const pKey = tpl.statLabel + '||' + (isPct ? '1' : '0') + '||0';
           const prevP = g.propTotals.get(pKey) || { label: tpl.statLabel, sum: 0, isPct, isNeg: false };
-          prevP.sum += Number(det.effVal || 0);
+          prevP.sum += socketDisplayValue(it.id, det.effVal);
           g.propTotals.set(pKey, prevP);
         } else if (Array.isArray(it.attrs)) {
           it.attrs.forEach((a) => {
-            const rawV = String(a.length > 2 ? (a[sock.tier] || a[4] || a[1] || '') : (a[1] || '')).trim();
-            const m = /^([+-]?)(\d+(?:\.\d+)?)(%?)$/.exec(rawV);
+            const rawV = String(getAffixRowTierString(a, sock.tier)).trim();
+            const m = /^([+-]?)(\d*\.?\d+)(%?)$/.exec(rawV);
             if (!m) return;
             const num = parseFloat(m[2]) * (det.ampMult || 1);
             if (!Number.isFinite(num)) return;
@@ -6758,7 +6799,7 @@
         carrierLinks: Array.from(g.carrierMap.values()),
         totals: Array.from(g.propTotals.values()).map((pt) => ({
           label: pt.label,
-          value: formatReportSignedNum(pt.sum, pt.isNeg, pt.isPct),
+          value: (pt.isNeg ? '-' : '+') + gearNumber(Math.abs(pt.sum)) + (pt.isPct ? '%' : ''),
         })),
       }))
       .sort((a, b) => (b.rows.length - a.rows.length) || a.name.localeCompare(b.name, 'zh-CN'));
@@ -6778,7 +6819,10 @@
           blessingCount += 1;
           if (it) {
             unlockedNodes.push({
+              key: n.key,
               itemId: n.itemId,
+              type: n.type,
+              value: n.value,
               name: it.name,
               desc: it.desc === ICU_LUCKY_RAW ? ICU_LUCKY_READABLE : (it.desc || ''),
               trackName: tr.name,
@@ -7199,10 +7243,6 @@
     // Pane 2: Active Item Socket Stack (click-only targeting, no drag & drop)
     let paneSocketsHtml = '';
     if (activeSlot && activeEq) {
-      const socketCountBtns = [1, 2, 3, 4, 5, 6].map((n) => (
-        '<button type="button" class="seg-btn" data-set-sockets="' + n + '" aria-pressed="' + (activeSlot.maxSockets === n ? 'true' : 'false') + '">' + n + '孔</button>'
-      )).join('');
-
       const socketsHtml = activeSlot.sockets.map((sock, kIdx) => {
         if (!sock) {
           const targeted = buildState.targetSocket === kIdx;
@@ -7219,24 +7259,16 @@
         return renderAugmentCardHtml(sock, kIdx, activeCalc, { editable: true, totalSockets: activeSlot.maxSockets });
       }).join('');
 
-      const activeDecomp = decomposeLeafComponents(activeEq.key);
-      const leafSockHint = activeDecomp && activeDecomp.count >= 1 && activeDecomp.count <= 6
-        ? '<button type="button" class="btn btn--quiet btn--compact" data-set-sockets="' + activeDecomp.count + '" title="按拆到底基础散件数设置孔位">散件 ' + activeDecomp.count + ' 孔</button>'
-        : '';
-
       paneSocketsHtml =
         '<div class="socket-col-head">' +
           '<h2 class="socket-col-title">强化</h2>' +
-          '<div class="socket-col-tools">' +
-            leafSockHint +
-            '<div class="seg-group" role="group" aria-label="镶孔数量">' + socketCountBtns + '</div>' +
-          '</div>' +
+          '<span class="section-meta">默认 ' + activeSlot.maxSockets + ' 孔（已镶 ' + filledSocketCount + ' / ' + activeSlot.maxSockets + '）</span>' +
         '</div>' +
         '<div class="socket-stack">' + socketsHtml + '</div>';
     } else {
       paneSocketsHtml =
         '<div class="socket-col-head"><h2 class="socket-col-title">强化</h2></div>' +
-        '<p class="ledger-desc">先为当前槽位选择一件装备。</p>';
+        '<p class="ledger-desc">先为当前槽位选择一件装备，系统将按装备真实孔位自动生成（1–8 孔）。</p>';
     }
 
     // Pane 3: Unified Library (Switch cleanly between 强化库 and 装备库)
@@ -7285,6 +7317,7 @@
                   '<span class="picker-row-sub">' +
                     (eq.isLto ? '限时特惠 / ' : '') +
                     (eq.cost > 0 ? (referencePrice(eq) ? '配置标价 ' : '') + formatNumber(eq.cost) + ' 金' : '') +
+                    (getEquipSocketCount(eq.key) > 0 ? (eq.cost > 0 ? ' · ' : '') + getEquipSocketCount(eq.key) + ' 孔' : '') +
                     (eq.stats && eq.stats.length ? ' / ' + eq.stats.slice(0, 2).map((s) => (s.prefix || '+') + s.value + ' ' + s.label.replace(/<[^>]+>/g, '')).join(' ') : '') +
                   '</span>' +
                 '</div>' +
@@ -7398,13 +7431,13 @@
       const palListHtml = page.items.length
         ? page.items.map((it) => {
             const iconKey = (it.icons && it.icons[0]) || it.icon;
-            const t = it.id === 'is-3' ? 4 : (it.id === 'is-5' && buildState.paletteTier === 1 ? 2 : buildState.paletteTier);
+            const t = normalizeAffixTier(it, buildState.paletteTier);
             const tpl = AFFIX_TEMPLATES[it.id];
             let previewVal = '';
             if (tpl) {
               previewVal = tpl.statLabel + ' +' + getItemAffixBaseValue(it.id, t) + tpl.unit;
             } else if (it.attrs && it.attrs.length) {
-              previewVal = it.attrs.slice(0, 2).map((a) => a[0] + ' ' + (a.length > 2 ? (a[t] || a[4] || a[1]) : a[1])).join('，');
+              previewVal = it.attrs.slice(0, 2).map((a) => a[0] + ' ' + getAffixRowTierString(a, t)).join('，');
             } else if (it.desc) {
               previewVal = it.desc.slice(0, 42);
             }
@@ -7528,7 +7561,6 @@
 
         (buildNotice
           ? '<div class="status-banner" role="status"><span>' + esc(buildNotice) + '</span><span class="view-header-tools">' +
-              (lastSocketShrinkUndo ? '<button type="button" class="btn btn--primary btn--compact" id="builder-undo-shrink-btn">撤销</button>' : '') +
               '<button type="button" class="btn btn--quiet btn--compact" id="builder-dismiss-notice">关闭</button>' +
             '</span></div>'
           : '') +
@@ -7602,7 +7634,6 @@
       buildState.activeSlot = 0;
       buildState.targetSocket = null;
       buildState.showTotalsPane = false;
-      lastSocketShrinkUndo = null;
       buildNotice = '';
       saveBuildState();
       renderBuilderView();
@@ -7620,7 +7651,6 @@
         buildState.targetSocket = null;
         buildState.libMode = 'equip';
         buildState.showTotalsPane = false;
-        lastSocketShrinkUndo = null;
         buildNotice = '';
         saveBuildState();
         renderBuilderView();
@@ -7664,29 +7694,9 @@
       });
     }
 
-    const undoShrinkBtn = document.getElementById('builder-undo-shrink-btn');
-    if (undoShrinkBtn) {
-      undoShrinkBtn.addEventListener('click', () => {
-        if (!lastSocketShrinkUndo) return;
-        const u = lastSocketShrinkUndo;
-        const sl = buildState.slots[u.slotIdx];
-        if (sl) {
-          sl.maxSockets = u.prevMax;
-          sl.sockets = u.prevSockets.map((s) => (s ? { id: s.id, tier: s.tier } : null));
-          buildState.activeSlot = u.slotIdx;
-          buildState.targetSocket = null;
-          saveBuildState();
-        }
-        lastSocketShrinkUndo = null;
-        buildNotice = '';
-        renderBuilderView();
-      });
-    }
-
     const dismissBtn = document.getElementById('builder-dismiss-notice');
     if (dismissBtn) {
       dismissBtn.addEventListener('click', () => {
-        lastSocketShrinkUndo = null;
         buildNotice = '';
         renderBuilderView();
       });
@@ -7889,6 +7899,27 @@
                     '<span class="relation-btn-title">' + highlightText(a.desc, tokens) + '</span>' +
                     '<span class="relation-btn-meta">#' + a.id + '</span>' +
                   '</span>' +
+                '</button>'
+              )).join('') +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      const mHidden = searchHiddenMechanics(tokens);
+      if (mHidden.length) {
+        crossMatchCount += mHidden.length;
+        groupBlocks.push(
+          '<div class="global-search-group">' +
+            '<div class="global-search-group-head"><h2>隐藏机制</h2><span class="section-meta">' + mHidden.length + ' 项</span></div>' +
+            '<div class="global-search-grid">' +
+              mHidden.map((h) => (
+                '<button type="button" class="relation-btn" data-jump-hm-cat="' + esc(h.sectionId) + '">' +
+                  '<span class="relation-btn-head">' +
+                    '<span class="relation-btn-title">' + highlightText(h.cardTitle, tokens) + '</span>' +
+                    '<span class="relation-btn-meta">' + esc(h.sectionTitle) + '</span>' +
+                  '</span>' +
+                  '<span class="relation-btn-desc">' + highlightText(h.summary, tokens) + '</span>' +
                 '</button>'
               )).join('') +
             '</div>' +
@@ -8126,6 +8157,7 @@
             '<span class="section-meta">已模拟点亮 ' + unlockedCount + ' / 64</span>' +
           '</div>' +
           '<div class="view-header-tools">' +
+            '<button type="button" class="btn btn--quiet" data-nav="hidden-mechanics">比较升级收益</button>' +
             '<button type="button" class="btn btn--quiet" id="tree-unlock-all-btn"' + (unlockedCount === 64 ? ' disabled' : '') + '>全部解锁</button>' +
             '<button type="button" class="btn" id="tree-reset-btn"' + (unlockedCount === 0 ? ' disabled' : '') + '>重置点数</button>' +
           '</div>' +
@@ -8653,14 +8685,14 @@
             '<select id="det-hero-select" class="select-control">' + heroOpts + '</select>' +
           '</div>' +
           '<div class="filter-group">' +
-            '<button type="button" class="seg-btn" id="det-only-tiers-btn" aria-pressed="' + (state.onlyTiers ? 'true' : 'false') + '">仅看 1~4 档</button>' +
+            '<button type="button" class="seg-btn" id="det-only-tiers-btn" aria-pressed="' + (state.onlyTiers ? 'true' : 'false') + '">仅看 1~5 档</button>' +
           '</div>' +
           '<div class="filter-group">' +
             '<label for="det-sort-select" class="filter-label">排序</label>' +
             '<select id="det-sort-select" class="select-control">' +
               '<option value="default"' + (state.detailSort === 'default' ? ' selected' : '') + '>表格原序</option>' +
               '<option value="attr"' + (state.detailSort === 'attr' ? ' selected' : '') + '>按属性名</option>' +
-              '<option value="t4desc"' + (state.detailSort === 't4desc' ? ' selected' : '') + '>按 4 档降序</option>' +
+              '<option value="t4desc"' + (state.detailSort === 't4desc' ? ' selected' : '') + '>按最高档降序</option>' +
             '</select>' +
           '</div>' +
         '</div>' +
@@ -8691,6 +8723,7 @@
               '<th scope="col" class="num"><span class="tier-th-inner">' + renderTierCog(2) + '罕见</span></th>' +
               '<th scope="col" class="num"><span class="tier-th-inner">' + renderTierCog(3) + '稀有</span></th>' +
               '<th scope="col" class="num"><span class="tier-th-inner">' + renderTierCog(4) + '传说</span></th>' +
+              '<th scope="col" class="num"><span class="tier-th-inner">' + renderTierCog(5) + '远古</span></th>' +
             '</tr>' +
           '</thead>' +
           '<tbody id="detail-tbody"></tbody>' +
@@ -8710,8 +8743,9 @@
           ? '<td data-label="普通" class="num">' + esc(r.t1 || '-') + '</td>' +
             '<td data-label="罕见" class="num">' + esc(r.t2 || '-') + '</td>' +
             '<td data-label="稀有" class="num">' + esc(r.t3 || '-') + '</td>' +
-            '<td data-label="传说" class="num">' + esc(r.t4 || '-') + '</td>'
-          : '<td data-label="固定值" class="num detail-single-val" colspan="4">' +
+            '<td data-label="传说" class="num">' + esc(r.t4 || '-') + '</td>' +
+            '<td data-label="远古" class="num">' + esc(r.t5 || '-') + '</td>'
+          : '<td data-label="固定值" class="num detail-single-val" colspan="5">' +
               esc(r.t1 || '-') +
               '<span class="detail-single-tag">无分档</span>' +
             '</td>';
@@ -9005,14 +9039,14 @@
       }
     } else if (['hero_skill', 'souvenir_affix', 'item_socket', 'event', 'eldritch'].includes(item.cat)) {
       const hasTiers = item.attrs && item.attrs.some((a) => a.length > 2);
-      const previewTier = item.id === 'is-3' ? 4 : (item.id === 'is-5' && inspectorTierPreview === 1 ? 2 : inspectorTierPreview);
+      const previewTier = normalizeAffixTier(item, inspectorTierPreview);
       html +=
         '<div class="inspector-block">' +
           '<h3 class="inspector-block-title">强化效果</h3>' +
-          (hasTiers && item.id !== 'is-3'
+          (hasTiers && item.cat !== 'eldritch'
             ? '<div class="seg-group" role="group" aria-label="预览强化品质">' +
                 RARITY_TIERS.map((rt) => (
-                  '<button type="button" class="seg-btn" data-inspector-preview-tier="' + rt.tier + '" aria-pressed="' + (previewTier === rt.tier ? 'true' : 'false') + '"' + (item.id === 'is-5' && rt.tier === 1 ? ' disabled' : '') + '>' +
+                  '<button type="button" class="seg-btn" data-inspector-preview-tier="' + rt.tier + '" aria-pressed="' + (previewTier === rt.tier ? 'true' : 'false') + '"' + (!isAffixTierAllowed(item, rt.tier) ? ' disabled' : '') + '>' +
                     '<span class="tier-th-inner">' + renderTierCog(rt.tier) + rt.label + '</span>' +
                   '</button>'
                 )).join('') +
@@ -9338,6 +9372,7 @@
       { type: 'unowned_antiques', value: 'all', title: '未获取古董速查', sub: '筛选尚未获取的古董与可用英雄', tag: '古董', hay: '未获取 古董 未收集 antique weihuoqu gudong' },
       { type: 'nav', value: 'equipment', title: '装备与配方', sub: EQUIPMENT.length + ' 件装备与合成树', tag: '视图', hay: '装备 合成 配方 限时特惠 equipment peifang' },
       { type: 'nav', value: 'mechanics', title: '机制与词缀', sub: '难度、稀有度、工具与 ' + (MECHANICS.elites || []).length + ' 种邪异精英词缀', tag: '视图', hay: '机制 邪异精英 精英 词缀 难度 mechanics jizhi' },
+      { type: 'nav', value: 'hidden-mechanics', title: '隐藏机制', sub: '隐藏机制、进阶攻略与黑科技套路 · 最新客户端核验', tag: '视图', hay: '隐藏机制 进阶攻略 黑科技 商店控池 洗邪异 质变奇点 极限输出 首领盲区 hidden mechanics yincang' },
       { type: 'nav', value: 'all', title: '全部图鉴条目', sub: formatNumber(DATA.items.length) + ' 条图鉴条目与全站搜索', tag: '强化分类', hay: '全部图鉴条目 全部强化 all quanbu' },
       { type: 'nav', value: 'details', title: '属性明细', sub: formatNumber(detailRows.length) + ' 行属性参数', tag: '强化分类', hay: '属性明细 details shuxing' },
     ].concat(DATA.categories.map((c) => ({
@@ -9355,6 +9390,21 @@
     }
 
     if (tokens.length) {
+      const matchedHidden = searchHiddenMechanics(tokens).slice(0, 6);
+      if (matchedHidden.length) {
+        groups.push({
+          title: '隐藏机制',
+          entries: matchedHidden.map((h) => ({
+            type: 'hm',
+            value: h.sectionId,
+            query: rawQuery,
+            title: h.cardTitle,
+            sub: h.sectionTitle,
+            tag: '隐藏机制',
+          })),
+        });
+      }
+
       const matchedBosses = BOSSES.filter((b) => tokens.every((t) => b._hay.includes(t))).slice(0, 5);
       const matchedStages = STAGES.filter((s) => tokens.every((t) => s._hay.includes(t))).slice(0, 6);
       const matchedBonus = BONUS_ROUNDS.filter((br) => tokens.every((t) => br._hay.includes(t))).slice(0, 4);
@@ -9542,6 +9592,7 @@
     if (entry.type === 'nav') {
       state.view = entry.value;
       if (state.view === 'overview') { state.rosterFilter = ''; state.q = ''; }
+      if (state.view === 'hidden-mechanics') { setHiddenMechanicsCategory(); state.q = ''; }
       state.item = '';
       state.equip = '';
       writeHash(true);
@@ -9580,6 +9631,8 @@
       writeHash(true);
       renderApp();
       window.scrollTo({ top: 0, behavior: 'auto' });
+    } else if (entry.type === 'hm') {
+      openHiddenMechanicsResult(entry.value, entry.query);
     } else if (entry.type === 'ach') {
       state.view = 'achievements';
       state.achStatus = 'all';
@@ -9827,6 +9880,7 @@
     else if (state.view === 'details') renderDetailsMatrixView();
     else if (state.view === 'achievements') renderAchievementsView();
     else if (state.view === 'mechanics') renderMechanicsView();
+    else if (state.view === 'hidden-mechanics') renderHiddenMechanicsView();
     else if (state.view === 'stages') renderStagesView();
     else if (state.view === 'bosses') renderBossesView();
     else if (state.view === 'bonus') renderBonusView();
@@ -9851,8 +9905,9 @@
       state.view = viewBtn.getAttribute('data-nav');
       state.item = '';
       state.equip = '';
-      if (['updates', 'overview', 'overlay-guide', 'builder', 'stages', 'bosses', 'bonus', 'intermission'].includes(state.view)) state.q = '';
+      if (['updates', 'overview', 'overlay-guide', 'hidden-mechanics', 'builder', 'stages', 'bosses', 'bonus', 'intermission'].includes(state.view)) state.q = '';
       if (state.view === 'overview') state.rosterFilter = '';
+      if (state.view === 'hidden-mechanics') setHiddenMechanicsCategory();
       writeHash(true);
       renderApp();
       closeMobileSidebar();
@@ -10066,7 +10121,7 @@
       if (found) {
         buildState.hero = heroByName.has(found.hero) ? found.hero : buildState.hero;
         buildState.level = heroLevel(found.level);
-        buildState.slots = cloneBuildSlots(found.slots);
+        buildState.slots = cloneBuildSlots(found.slots, true);
         while (buildState.slots.length < MAX_BUILD_SLOTS) buildState.slots.push(null);
         buildState.souvenirs = normalizeBuildSouvenirs(found.souvenirs);
         buildState.treeMode = normalizeTreeMode(found.treeMode);
@@ -10186,13 +10241,6 @@
       return;
     }
 
-    const setSocksBtn = e.target.closest('[data-set-sockets]');
-    if (setSocksBtn) {
-      setBuildSlotSocketCount(buildState.activeSlot, parseInt(setSocksBtn.getAttribute('data-set-sockets'), 10));
-      renderBuilderView();
-      return;
-    }
-
     const sockMoveBtn = e.target.closest('[data-sock-move]');
     if (sockMoveBtn) {
       const [idxStr, deltaStr] = sockMoveBtn.getAttribute('data-sock-move').split(':');
@@ -10233,7 +10281,8 @@
       const tier = parseInt(tierStr, 10);
       const sl = buildState.slots[buildState.activeSlot];
       if (sl && sl.sockets[idx]) {
-        sl.sockets[idx].tier = tier;
+        const it = itemById.get(sl.sockets[idx].id);
+        sl.sockets[idx].tier = normalizeAffixTier(it, tier);
         saveBuildState();
         renderBuilderView();
       }
@@ -10507,11 +10556,11 @@
       return;
     }
 
-    const catBtn = e.target.closest('[data-jump-cat]');
+    const catBtn = e.target.closest('[data-jump-cat], [data-cat-nav]');
     if (catBtn) {
       e.stopPropagation();
       state.view = 'cat';
-      state.cat = catBtn.getAttribute('data-jump-cat');
+      state.cat = catBtn.getAttribute('data-jump-cat') || catBtn.getAttribute('data-cat-nav');
       state.hero = '';
       state.skill = '';
       state.scope = 'all';
@@ -10544,6 +10593,10 @@
     if (navBtn) {
       state.view = navBtn.getAttribute('data-nav');
       if (state.view === 'overview') { state.rosterFilter = ''; state.q = ''; }
+      if (state.view === 'hidden-mechanics') {
+        state.q = '';
+        setHiddenMechanicsCategory();
+      }
       if (state.view === 'plaza') state.plazaHero = '';
       if (state.view === 'stages') state.stageMode = 'list';
       state.item = '';
@@ -10551,6 +10604,12 @@
       writeHash(true);
       renderApp();
       window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+
+    const jumpHmBtn = e.target.closest('[data-jump-hm-cat]');
+    if (jumpHmBtn) {
+      openHiddenMechanicsResult(jumpHmBtn.getAttribute('data-jump-hm-cat'), state.q);
       return;
     }
 
@@ -10895,7 +10954,7 @@
     clearTimeout(searchDebounce);
     searchDebounce = setTimeout(() => {
       state.q = val;
-      if (val.trim() && ['updates', 'overview', 'overlay-guide', 'mechanics', 'builder', 'report'].includes(state.view)) {
+      if (val.trim() && ['updates', 'overview', 'overlay-guide', 'mechanics', 'hidden-mechanics', 'builder', 'report'].includes(state.view)) {
         state.view = 'all';
         state.allCat = 'all';
       }
@@ -10978,6 +11037,8 @@
       if (!eq) return '';
       const dec = decomposeLeafComponents(eq.key);
       const foot = [];
+      const defaultSockets = getEquipSocketCount(eq.key);
+      if (defaultSockets > 0) foot.push('默认 ' + defaultSockets + ' 孔');
       if (dec && dec.count > 0) foot.push('拆到底基础散件 ' + dec.count + ' 件');
       if (isAntiqueEquip(eq)) {
         const acc = getAntiqueHeroAccess(eq);
@@ -11404,6 +11465,9 @@
       return;
     }
     if (publicGuide && location.origin === 'https://dota2.tydesc.com') loadGuideStats();
+    if (dom.navHiddenCount && typeof getHiddenMechanicsNavBadge === 'function') {
+      dom.navHiddenCount.textContent = getHiddenMechanicsNavBadge();
+    }
     parseHash();
     buildSidebar();
     applySidebarState();

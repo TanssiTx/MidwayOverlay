@@ -25,6 +25,96 @@ public sealed class WorkshopParityTests
     private const string Fixture = """[1,"27160998/27219811","hoodwink",11,[null,null,null,null,null,["item_greater_crit",[["is-1",4],["is-1",4],["is-5",3]]]]]""";
 
     [AvaloniaFact]
+    public void WorkshopUsesTheLoadedGuideForEveryTierPreviewAndTotal()
+    {
+        var pack = Data.LoadPack();
+        var original = pack.WebAffixes!.Single(a => a.Id == "is-2");
+        var slot = new BuildSlotConfig("item_pipe", 2, [new("is-2", 1), new("is-5", 2)]);
+        var build = new BuildLoadout(15, [slot, null, null, null, null, null]);
+
+        // 两份图鉴同时使用，第二份故意给出与任何已发布版本都不同的数值。
+        var updated = pack with { WebAffixes = pack.WebAffixes!.Select(a => a.Id switch
+        {
+            "is-2" => a with { Attrs = [[a.Attrs[0][0], "40", "57.5", "82", "110"]] },
+            "is-5" => a with { Attrs = [[a.Attrs[0][0], "0", "20", "26", "37"]] },
+            _ => a,
+        }).ToArray() };
+        var lookup = updated.WebAffixes!.ToDictionary(a => a.Id);
+        foreach (int tier in Enumerable.Range(1, 4))
+        {
+            var variant = slot with { Sockets = [new("is-2", tier), null] };
+            var value = double.Parse(lookup["is-2"].Attrs[0][tier], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(value, BuildWorkshopCalculator.ComputeSlotCalc(variant, lookup).TotalActivePct);
+            Assert.Equal(double.Parse(original.Attrs[0][tier], System.Globalization.CultureInfo.InvariantCulture),
+                BuildWorkshopCalculator.ComputeSlotCalc(variant).TotalActivePct);
+        }
+        using var workspace = new BuildWorkspaceViewModel(updated, new(updated), null);
+        var hero = updated.Heroes.First();
+        workspace.Workshop.LoadFromLoadout(hero, build);
+        Assert.Equal("主动 +48%", workspace.Workshop.ActiveBoostSummary);
+        Assert.Contains(workspace.Workshop.LiveAbilities, a => a.HasBoostedVar && a.Body.Contains("11.84"));
+        var totals = BuildWorkshopCalculator.ComputeBuildTotals(updated, hero, build);
+        var group = Assert.Single(totals.OtherGroups, g => g.Name == "装备自身强化");
+        Assert.Equal("+48%", Assert.Single(group.Totals).Value);
+        Assert.Contains("+48%", Assert.Single(group.Rows).Summary);
+        Assert.True(GuidePackIntegrity.Verify(updated));
+        var broken = updated with { WebAffixes = updated.WebAffixes.Select(a =>
+            a.Id == "is-2" ? a with { Attrs = [["主动技能加成", "40", "57.5", "NaN", "110"]] } : a).ToArray() };
+        Assert.False(GuidePackIntegrity.Verify(broken));
+        Assert.Throws<InvalidDataException>(() => BuildWorkshopCalculator.FormatAffixPreview(broken.WebAffixes.Single(a => a.Id == "is-2"), 3));
+    }
+
+    [Fact]
+    public void WearerAuraStrengthAndRadiusFollowSeparateItemFlags()
+    {
+        var pack = Data.LoadPack();
+        BuildTotalsResult Equipped(string key) => BuildWorkshopCalculator.ComputeBuildTotals(
+            pack, pack.Heroes.First(h => h.Name == "斧王"),
+            new BuildLoadout(1, [new BuildSlotConfig(key, 1, [new("is-1", 1)])]));
+        var armor = Equipped("item_dc_arcanists_armor").StatTotals;
+        var robe = Equipped("item_dc_vermillion_robe").StatTotals;
+        Assert.Equal(12.5, armor["护甲"].Sum);
+        Assert.Equal(6.25, armor["护甲"].Sources.Single(s => s.Note == "盾护").Value);
+        Assert.Equal(12.5, armor["魔法抗性%"].Sources.Single(s => s.Note == "盾护").Value);
+        Assert.Equal(9.5, robe["护甲"].Sum);
+        Assert.Equal(2, robe["护甲"].Sources.Single(s => s.Note == "玄冥光环").Value);
+    }
+
+    [Fact]
+    public void BlessingValuesUseTheSnapshotAndSupportGuidesBeforeNumericFields()
+    {
+        var pack = Data.LoadPack();
+        var hero = pack.Heroes.First(h => h.BaseStats?.Primary == "all");
+        var tree = pack.BlessingsTree!;
+        var build = new BuildLoadout(20, [null, null, null, null, null, null], TreeMode: "custom", TreeDepths: "17060000");
+        BuildTotalsResult Compute(Func<BlessingNodeEntry, BlessingNodeEntry> edit)
+        {
+            var variant = tree with { Tracks = tree.Tracks.Select(t => t with { Nodes = t.Nodes.Select(edit).ToArray() }).ToArray() };
+            return BuildWorkshopCalculator.ComputeBuildTotals(pack with { BlessingsTree = variant }, hero, build);
+        }
+        var legacy = Compute(n => n with { Value = null });
+        Assert.Equal(9, legacy.StatTotals["每级生命值"].Sum);
+        Assert.Equal(9, legacy.StatTotals["每级魔法值"].Sum);
+        Assert.Equal(1, legacy.StatTotals["敏捷"].Sum);
+        var current = Compute(n => n.ItemId switch
+        {
+            "bl-17" => n with { Value = 6 },
+            "bl-60" => n with { Value = 7.5 },
+            "bl-62" => n with { Value = 60 },
+            _ => n,
+        });
+        var v = BuildWorkshopCalculator.ComputeHeroPanelValues(hero, build.Level, current);
+        var naked = BuildWorkshopCalculator.ComputeHeroPanelValues(hero, build.Level, null);
+        Assert.Equal(220, v.Hp - naked.Hp);
+        Assert.Equal(204, v.Mp - naked.Mp);
+        Assert.Equal(7.5, v.Cooldown, 8);
+        Assert.Equal(60, v.Aoe);
+        var sheet = BuildWorkshopCalculator.BuildHeroDetailSheet(hero, build.Level, current).SelectMany(g=>g.Rows);
+        Assert.Equal("+60", sheet.Single(r=>r.Key == "aoe").DiffText);
+        Assert.Single(sheet.Single(r=>r.Key == "aoe").Sources);
+    }
+
+    [AvaloniaFact]
     public void WebBuildHasSixOrderedSlotsAndMatchesHeroAndSocketCalculations()
     {
         var pack = Data.LoadPack();
@@ -41,7 +131,7 @@ public sealed class WorkshopParityTests
         Assert.Equal(920, v.Hp);
         Assert.Equal(36, v.Str);
         Assert.Equal("391–398", v.AttackText);
-        Assert.Equal([7, 6, 8, 7], BuildWorkshopCalculator.BuildHeroDetailSheet(d.Hero, 11, totals).Select(g => g.Rows.Count));
+        Assert.Equal([9, 6, 8, 10], BuildWorkshopCalculator.BuildHeroDetailSheet(d.Hero, 11, totals).Select(g => g.Rows.Count));
         Assert.True(d.RevisionMismatch);
         Assert.Equal(WebCode(Fixture.Replace(d.Revision, BuildShareCodec.CurrentRevision(pack))), BuildShareCodec.PackBuildCode(pack, d.Hero, loadout));
         Assert.False(BuildShareCodec.TryUnpackBuildLink(WebCode(Fixture.Replace("\"is-5\",3", "\"is-5\",1")), pack, out _, out _));
@@ -81,7 +171,7 @@ public sealed class WorkshopParityTests
         Assert.Contains("附属邪异", conversionNote);
         Assert.Equal(6, simulation!.Slots.Length);
         var simBoots = simulation.Slots.Single(s => s?.ItemKey == boots.Key)!;
-        Assert.Equal(6, simBoots.Sockets.Length);
+        Assert.Equal(7, simBoots.Sockets.Length);
         Assert.DoesNotContain(simBoots.Sockets, s => s?.AffixId.StartsWith("eld-",StringComparison.Ordinal) == true);
         string link = PortableSettlementCodec.PackSummaryLink(report, player.Slot);
         var (summary, slot) = PortableSettlementCodec.UnpackSummaryLink(link);
@@ -180,6 +270,43 @@ public sealed class WorkshopParityTests
             File.WriteAllBytes(Path.Combine(Evidence,"build-share.png"),png);
             Capture("wide-build-sharing.png");
             ws.CloseShare();
+            var link = WebCode("""[1,"27160998/27219811","axe",20,[["item_pipe",[["is-2",1],["is-5",2]]],["item_dc_spell_prism",[["is-1",1]]],null,null,null,null]]""");
+            ws.OpenImport(); ws.ImportInputText = "#view=builder&b=" + link + "&tm=custom&td=00060000";
+            ws.ParseImport(); Assert.True(ws.HasImportPreview);
+            Assert.Contains(ws.ImportPreviewSlots, line => line.Contains("6 项，共 12 点"));
+            if (pack.SourceBuildId == "27368621") Assert.Contains(ws.ImportPreviewSlots, line => line.Contains("+34.5%"));
+            ws.ApplyImportedToWorkshop();
+            Assert.Equal("斧王", ws.SelectedHero.Name);
+            Assert.Equal("00060000", ws.CurrentLoadout.TreeDepths);
+            Assert.Equal("进度快照 · 6 项 / 12 点", ws.TreeLabel);
+            Assert.Equal(33, ws.StatSheetGroups.Sum(g => g.Rows.Count));
+            var rows = ws.StatSheetGroups.SelectMany(g => g.Rows).ToDictionary(r => r.Key);
+            Assert.Equal("28.75%", rows["cooldown"].TotalText);
+            Assert.Contains("7.125 秒", rows["cooldown"].Explanation);
+            Assert.Equal(ws.StrText, rows["str"].TotalText);
+            Assert.Equal(ws.AgiText, rows["agi"].TotalText);
+            Assert.Equal(ws.IntText, rows["int"].TotalText);
+            Assert.Equal("50", rows["aoe"].TotalText);
+            if (pack.SourceBuildId == "27368621")
+            {
+                Assert.Equal("主动 +34.5%", ws.ActiveBoostSummary);
+                Assert.Contains(ws.LiveAbilities, a => a.Body.Contains("10.76"));
+            }
+            ws.ShowDetails = true;
+            Layout();
+            var sheet = Named("ToggleStatSheetButton");
+            if (!ws.IsStatSheetOpen) Click(sheet);
+            Layout();
+            var details = w.GetVisualDescendants().OfType<Expander>().Where(e => e.IsEffectivelyVisible &&
+                e.DataContext is HeroSheetRowResult).ToDictionary(e => ((HeroSheetRowResult)e.DataContext!).Key);
+            Assert.Equal(33, details.Count);
+            details["bonusAttack"].IsExpanded = true;
+            details["attack"].BringIntoView(); Capture("wide-attack-breakdown.png");
+            details["cooldown"].IsExpanded = true;
+            Layout(); details["cooldown"].BringIntoView(); Capture("wide-blessing-cooldown.png");
+            vm.ToggleWideModeCommand.Execute(null); w.Width=376; w.Height=740; Layout();
+            details["bonusAttack"].BringIntoView(); Capture("compact-attack-breakdown.png");
+            vm.ToggleWideModeCommand.Execute(null); w.Width=1100; w.Height=800; Layout();
             Click(w.GetVisualDescendants().OfType<Button>().Single(b=>b.IsEffectivelyVisible && Equals(b.Content,"← 方案库")));
             Assert.True(vm.Builds.IsLibrary);
         }

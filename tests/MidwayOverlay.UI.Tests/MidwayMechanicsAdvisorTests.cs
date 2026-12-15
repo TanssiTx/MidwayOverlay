@@ -1,0 +1,234 @@
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
+using MidwayOverlay.Models;
+using MidwayOverlay.Services;
+using MidwayOverlay.ViewModels;
+using MidwayOverlay.Views;
+
+namespace MidwayOverlay.UI.Tests;
+
+public sealed class MidwayMechanicsAdvisorTests
+{
+    private static (MainOverlayViewModel Vm, NoOpWindowOverlayService WinSvc, NoOpGsiStateFeed Gsi, OverlayDataPack Pack) CreateSut()
+    {
+        EmbeddedFullPackDataProvider dataProvider = new();
+        OverlayDataPack pack = dataProvider.LoadPack();
+        SkiaIconCatalog icons = new(pack.WebpAssets, pack.SvgAssets);
+        NoOpWindowOverlayService winSvc = new();
+        NoOpGsiStateFeed gsi = new();
+        InMemoryPreferencesStore prefs = new();
+        MainOverlayViewModel vm = new(dataProvider, icons, winSvc, gsi, prefs);
+        return (vm, winSvc, gsi, pack);
+    }
+
+    [Fact]
+    public void ShopWeightsAndRerollCostMatchBuild27397758Rules()
+    {
+        // 三幕加速刷新费：Base + 15n + 5n^2
+        Assert.Equal(50, MidwayMechanicsCalculator.CalculateNextRerollCost(0, 0));
+        Assert.Equal(70, MidwayMechanicsCalculator.CalculateNextRerollCost(0, 1));
+        Assert.Equal(100, MidwayMechanicsCalculator.CalculateNextRerollCost(0, 2));
+        Assert.Equal(125, MidwayMechanicsCalculator.CalculateNextRerollCost(1, 0));
+        Assert.Equal(200, MidwayMechanicsCalculator.CalculateNextRerollCost(2, 0));
+        Assert.Equal(290, MidwayMechanicsCalculator.CalculateNextRerollCost(2, 3));
+
+        // 属性书热度：-0.25 起，每次付刷 +0.25
+        Assert.Equal(-0.25, MidwayMechanicsCalculator.CalculateTomeHeatDelta(0), 6);
+        Assert.Equal(0.0, MidwayMechanicsCalculator.CalculateTomeHeatDelta(1), 6);
+        Assert.Equal(0.50, MidwayMechanicsCalculator.CalculateTomeHeatDelta(3), 6);
+
+        // 8 重权重：配件定向 ×12、古董配件 ×9.25、买得起跳过冷宫 ×0.025、买不起不进冷宫
+        var candidates = new[]
+        {
+            new ShopWeightCandidate("item_bkb", "黑皇杖", 4050, ShopCandidateKind.ShopItem, HasOwnedComponent: true, IsAlreadyOwned: false),
+            new ShopWeightCandidate("item_antique", "古董A", 5000, ShopCandidateKind.DirectAntique, HasOwnedComponent: true, IsAlreadyOwned: false),
+            new ShopWeightCandidate("item_skipped", "跳过装", 2500, ShopCandidateKind.ShopItem, HasOwnedComponent: false, IsAlreadyOwned: false),
+            new ShopWeightCandidate("item_expensive", "贵装", 8000, ShopCandidateKind.ShopItem, HasOwnedComponent: false, IsAlreadyOwned: false),
+        };
+
+        var eval = MidwayMechanicsCalculator.EvaluateShopWeights(
+            candidates,
+            currentGold: 5500,
+            currentShelfKeys: new HashSet<string>(StringComparer.Ordinal),
+            seenUnboughtKeys: new HashSet<string>(StringComparer.Ordinal) { "item_skipped", "item_expensive" },
+            skippedAffordableKeys: new HashSet<string>(StringComparer.Ordinal) { "item_skipped" },
+            actIndex: 1,
+            paidRerollCount: 1,
+            isRerollPreview: true);
+
+        Assert.Equal(12.0, eval.ByKey["item_bkb"].Weight, 4);
+        Assert.Equal(9.25, eval.ByKey["item_antique"].Weight, 4);
+        Assert.Equal(0.025, eval.ByKey["item_skipped"].Weight, 4);   // 1.0 * 0.50 * 0.05
+        Assert.Equal(0.10, eval.ByKey["item_expensive"].Weight, 4);  // 1.0 * 0.20 (unaffordable reroll) * 0.50 (seen)
+        Assert.Equal(145, eval.NextPaidRerollCost);
+    }
+
+    [Fact]
+    public void AugmentBucketWeightsRespectRoundCapsAndCarrierChannels()
+    {
+        var inputs = new[]
+        {
+            new AugmentBucketInput("q", "技能Q", AugmentBucketKind.RegularSkill, IsUnlocked: true, SocketedCount: 4),
+            new AugmentBucketInput("innate", "先天", AugmentBucketKind.InnateSkill, IsUnlocked: true, SocketedCount: 0),
+            new AugmentBucketInput("shard", "魔晶", AugmentBucketKind.ShardOrScepterSkill, IsUnlocked: true, SocketedCount: 0, HasFirstUnlockBonus: true),
+            new AugmentBucketInput("scepter_locked", "神杖未买", AugmentBucketKind.ShardOrScepterSkill, IsUnlocked: false, SocketedCount: 0),
+        };
+
+        // 第 6 关封顶 +0.50（4 条也截断到 +0.50）；独立卷轴 90% 专属 / 10% 通用
+        var r6 = MidwayMechanicsCalculator.EvaluateAugmentBuckets(inputs, roundNumber: 6, isComponentCarrier: false);
+        Assert.Equal(0.50, r6.SocketBonusCap, 6);
+        Assert.Equal(90.0, r6.ExclusiveChannelPct, 6);
+        Assert.Equal(1.50, r6.Buckets[0].EffectiveWeight, 6);
+        Assert.True(r6.Buckets[0].IsCapped);
+        Assert.Equal(0.50, r6.Buckets[1].EffectiveWeight, 6);
+        Assert.Equal(1.85, r6.Buckets[2].EffectiveWeight, 6); // 1.25 + 0.60 首次倾斜
+        Assert.Equal(0.0, r6.Buckets[3].EffectiveWeight, 6);
+
+        // 第 3 关封顶 0.00；配件孔 100% 专属
+        var r3 = MidwayMechanicsCalculator.EvaluateAugmentBuckets(inputs, roundNumber: 3, isComponentCarrier: true);
+        Assert.Equal(0.0, r3.SocketBonusCap, 6);
+        Assert.Equal(100.0, r3.ExclusiveChannelPct, 6);
+        Assert.Equal(1.0, r3.Buckets[0].EffectiveWeight, 6);
+        Assert.Equal(r3.Buckets[0].ExclusiveSharePct, r3.Buckets[0].OverallChancePct, 6);
+    }
+
+    [Fact]
+    public void RolloverAndExtraLifePricesMatchDifficultyCurve()
+    {
+        Assert.Equal(500, MidwayMechanicsCalculator.GetExtraLifePrice(0));
+        Assert.Equal(600, MidwayMechanicsCalculator.GetExtraLifePrice(1));
+        Assert.Equal(700, MidwayMechanicsCalculator.GetExtraLifePrice(2));
+        Assert.Equal(800, MidwayMechanicsCalculator.GetExtraLifePrice(3));
+        Assert.Equal(800, MidwayMechanicsCalculator.GetExtraLifePrice(5)); // 封顶 800
+
+        var asc1 = MidwayMechanicsCalculator.CalculateRollover(ascensionLevel: 0, roundNumber: 3, roundGoldPool: 1500, earnedGold: 1000);
+        Assert.Equal(500, asc1.UnearnedGold);
+        Assert.Equal(100, asc1.GoldKeepPct);
+        Assert.Equal(500, asc1.RecoverableGold);
+        Assert.Equal(0, asc1.LostGold);
+        Assert.Equal(100, asc1.XpKeepPct);
+
+        var asc6 = MidwayMechanicsCalculator.CalculateRollover(ascensionLevel: 5, roundNumber: 13, roundGoldPool: 4000, earnedGold: 3000);
+        Assert.Equal(1000, asc6.UnearnedGold);
+        Assert.Equal(75, asc6.GoldKeepPct);
+        Assert.Equal(750, asc6.RecoverableGold);
+        Assert.Equal(250, asc6.LostGold);
+        Assert.Equal(100, asc6.XpKeepPct);
+    }
+
+    [AvaloniaFact]
+    public void OverlayViewsSyncShopWeightsAugmentBucketsAndRolloverCalculator()
+    {
+        var (vm, windows, feed, _) = CreateSut();
+        using (vm)
+        using (windows)
+        {
+            var drawer = new OverlayDrawerWindow(vm, windows) { Width = 1040, Height = 760 };
+            try
+            {
+                drawer.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                // 1. 商店货架 + 跳过并付费刷新 + 新对局自动重置
+                vm.SelectHero("斧王");
+                vm.ToggleShopShelfPanelCommand.Execute(null);
+                vm.SelectShopActCommand.Execute("2");
+                var target = vm.FilteredEquipment.First(c => c.SourceKind == EquipmentSourceKind.ShopPool);
+                vm.ToggleShopShelfItemCommand.Execute(target.Key);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.True(target.HasNextRefreshHint);
+                Assert.Contains("第 3 幕已付刷 0 次", vm.ShopMechanicsSummaryText);
+
+                vm.RecordPaidShopRerollCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(1, vm.ShopPaidRerollCount);
+                Assert.Contains("下次刷新 220 金", vm.ShopMechanicsSummaryText);
+                Assert.Contains("跳过冷宫", target.NextRefreshHint);
+
+                // 新对局 MatchId 变化自动重置刷新计数与冷宫记录
+                feed.PushSnapshot(new GameLiveSnapshot(true, "npc_dota_hero_axe", null, 3000, [], 60)
+                {
+                    MatchId = 1001,
+                    IsLocalParticipant = true,
+                    HasMidwayEvidence = true,
+                });
+                feed.PushSnapshot(new GameLiveSnapshot(true, "npc_dota_hero_axe", null, 3000, [], 65)
+                {
+                    MatchId = 1002,
+                    IsLocalParticipant = true,
+                    HasMidwayEvidence = true,
+                });
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(0, vm.ShopPaidRerollCount);
+
+                // 2. 强化分桶权重推算面板
+                vm.SwitchSectionCommand.Execute("Augments");
+                vm.Augments.ToggleWeightPanelCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(vm.Augments.IsWeightPanelOpen);
+                Assert.NotEmpty(vm.Augments.BucketWeights);
+                var firstSkill = vm.Augments.BucketWeights.First(b => b.IsUnlocked);
+                string beforeWeight = firstSkill.WeightText;
+                vm.Augments.IncrementBucketSocketCommand.Execute(firstSkill);
+                vm.Augments.IncrementBucketSocketCommand.Execute(firstSkill);
+                Dispatcher.UIThread.RunJobs();
+                Assert.NotEqual(beforeWeight, firstSkill.WeightText);
+                Assert.True(firstSkill.IsCapped);
+
+                // 3. 16 关速览难度摘要修正（800 金上限 + 金币/经验分开结转）与结转试算器
+                vm.SwitchSectionCommand.Execute("Route");
+                vm.Encounters.SelectAscensionCommand.Execute(5);
+                vm.Encounters.ToggleRolloverCalcCommand.Execute(null);
+                vm.Encounters.UnearnedGoldInput = "1000";
+                Dispatcher.UIThread.RunJobs();
+                Assert.Contains("额外生命 800 金", vm.Encounters.AscensionMetricsSummary);
+                Assert.Contains("金币滚存 75%", vm.Encounters.AscensionMetricsSummary);
+                Assert.Contains("经验滚存 100%", vm.Encounters.AscensionMetricsSummary);
+                Assert.Contains("下关实际可多拿 750 金", vm.Encounters.RolloverResultText);
+            }
+            finally
+            {
+                drawer.Close();
+            }
+        }
+    }
+
+    [Fact]
+    public void AncientTierExtrapolationAnd38kAffixBudgetFeasibilityMatchClientRules()
+    {
+        // 1. 常规词条线性跨度外推：V5 = V4 + (V4 - V3)
+        Assert.Equal(125.0, MidwayMechanicsCalculator.CalculateAncientAffixValue(75.0, 100.0, isCooldownOrManaReduction: false), 4);
+        Assert.Equal(130.0, MidwayMechanicsCalculator.CalculateAncientAffixValue(80.0, 105.0, isCooldownOrManaReduction: false), 4);
+        Assert.Equal(45.0, MidwayMechanicsCalculator.CalculateAncientAffixValue(25.0, 35.0, isCooldownOrManaReduction: false), 4);
+        Assert.Equal(2.0, MidwayMechanicsCalculator.CalculateAncientAffixValue(0.0, 1.0, isCooldownOrManaReduction: false), 4);
+        Assert.Equal(3.0, MidwayMechanicsCalculator.CalculateAncientAffixValue(1.0, 2.0, isCooldownOrManaReduction: false), 4);
+
+        // 2. 冷却/魔耗类按剩余比例等比递减并向上取整（封顶 99%）
+        Assert.Equal(24.0, MidwayMechanicsCalculator.CalculateAncientAffixValue(16.0, 20.0, isCooldownOrManaReduction: true), 4);
+        Assert.Equal(30.0, MidwayMechanicsCalculator.CalculateAncientAffixValue(20.0, 25.0, isCooldownOrManaReduction: true), 4);
+
+        // 3. 强化双轨价差：散件附带加价仅独立卷轴一半
+        Assert.Equal(250, MidwayMechanicsCalculator.GetComponentAffixSurcharge(1));
+        Assert.Equal(1200, MidwayMechanicsCalculator.GetComponentAffixSurcharge(4));
+        Assert.Equal(1140, MidwayMechanicsCalculator.GetComponentAffixSurcharge(4, hasAugmentCostBlessing: true));
+        Assert.Equal(500, MidwayMechanicsCalculator.GetStandaloneScrollCost(1));
+        Assert.Equal(2400, MidwayMechanicsCalculator.GetStandaloneScrollCost(4));
+        Assert.Equal(2280, MidwayMechanicsCalculator.GetStandaloneScrollCost(4, hasAugmentCostBlessing: true));
+
+        // 4. 38,000 金满强化可行性：4 件核心高孔可行，6 件 34 孔超支
+        var fourItem = MidwayMechanicsCalculator.EvaluateFullAugmentFeasibility(bareEquipmentCost: 20500, totalSockets: 24);
+        Assert.True(fourItem.IsFeasible);
+        Assert.True(fourItem.RemainingGold > 0);
+
+        var sixItem = MidwayMechanicsCalculator.EvaluateFullAugmentFeasibility(bareEquipmentCost: 34500, totalSockets: 34);
+        Assert.False(sixItem.IsFeasible);
+        Assert.True(sixItem.RemainingGold < -10000);
+
+        // 5. CodexPropertyRow 远古悬浮提示
+        CodexPropertyRow statRow = new("属性和被动加成", "25", "50", "75", "100", HasFourTiers: true);
+        Assert.Contains("远古（5 档上限）：125", statRow.AncientTooltip);
+        CodexPropertyRow cdrRow = new("冷却缩减（%）", "8", "12", "16", "20", HasFourTiers: true);
+        Assert.Contains("远古（5 档上限）：24", cdrRow.AncientTooltip);
+    }
+}

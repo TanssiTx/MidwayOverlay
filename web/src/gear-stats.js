@@ -27,7 +27,8 @@ wearer('headdress','恢复光环','headdress',[['aura_health_regen','生命恢�
 wearer('mekansm','梅肯斯姆光环','mekansm',[['aura_health_regen','生命恢复']]);
 wearer('pipe','洞察光环','insight',[['magic_resistance_aura','魔法抗性',true]]);
 wearer('bear_cloak','毛糙熊皮','bear',[['aura_bonus_magic_resist','魔法抗性',true]]);
-wearer('buckler crimson_guard','玄冥光环','buckler',[['bonus_aoe_armor','护甲']]);
+wearer('buckler crimson_guard dc_vermillion_robe','玄冥光环','buckler',[['bonus_aoe_armor','护甲']]);
+wearer('dc_arcanists_armor','盾护','arcanist',[['bonus_aoe_armor','护甲'],['bonus_aoe_mres','魔法抗性',true]]);
 const offering = [['lifesteal_aura','攻击吸血',true],['damage_aura','基础攻击力增幅',true],['armor_aura','护甲'],['mana_regen_aura','魔法恢复']];
 wearer('vladmir','弗拉迪米尔光环','offering',offering);
 wearer('ristuls_devotion','瑞斯图尔光环','offering',[...offering,['spell_lifesteal_aura','法术吸血',true]]);
@@ -84,7 +85,7 @@ function collectEquipmentStats(table, otherEffects, eq, slot, calc, attackType) 
   if(passive) for(const [field,label,pct,requiredType] of passive.fields) {
     const meta=eq.values[field];
     if(!meta) continue;
-    const priority=['item_crimson_guard','item_ristuls_devotion'].includes(eq.key)?1:0;
+    const priority=['item_crimson_guard','item_dc_vermillion_robe','item_ristuls_devotion'].includes(eq.key)?1:0;
     add(label,pct,field,meta,{group:passive.group,priority,note:passive.name+(requiredType?' · 仅'+requiredType:''),
       reason:requiredType&&attackType!==requiredType?'当前为'+attackType+'英雄':''});
   }
@@ -124,43 +125,25 @@ function finalizeEquipmentStats(table) {
   }
 }
 
-// Client-verified 64-node Blessings modifier mapping (blessings.vdata_c + dark_carnival_game_mode_modifiers.vdata_c).
-// Top-level stays pure data + functions so hero-detail.cjs vm.runInNewContext works standalone.
-const BLESSING_STAT_RULES = {
-  'bl-9':  { kind: 'stat', label: '每级生命值', value: 3 },
-  'bl-10': { kind: 'stat', label: '每级魔法值', value: 3 },
-  'bl-14': { kind: 'stat', label: '每级魔法值', value: 6 },
-  'bl-15': { kind: 'stat', label: '每级生命值', value: 6 },
-  'bl-17': { kind: 'primary', value: 3 },
-  'bl-18': { kind: 'primary', value: 3 },
-  'bl-19': { kind: 'stat', label: '全属性', value: 2 },
-  'bl-21': { kind: 'primary', value: 3 },
-  'bl-23': { kind: 'stat', label: '全属性', value: 3 },
-  'bl-41': { kind: 'stat', label: '直接魔法抗性', pct: true, value: 2 },
-  'bl-42': { kind: 'stat', label: '移动速度', value: 4 },
-  'bl-43': { kind: 'stat', label: '护甲', value: 2 },
-  'bl-44': { kind: 'stat', label: '闪避', pct: true, value: 4 },
-  'bl-45': { kind: 'stat', label: '移动速度', value: 4 },
-  'bl-46': { kind: 'stat', label: '直接魔法抗性', pct: true, value: 4 },
-  'bl-47': { kind: 'stat', label: '移动速度', value: 4 },
-  'bl-48': { kind: 'stat', label: '移动速度', pct: true, value: 5 },
-  'bl-49': { kind: 'stat', label: '攻击力', value: 4 },
-  'bl-50': { kind: 'stat', label: '攻击速度', value: 5 },
-  'bl-51': { kind: 'stat', label: '攻击力', value: 3 },
-  'bl-52': { kind: 'attack_range', value: 80 },
-  'bl-53': { kind: 'stat', label: '攻击速度', value: 10 },
-  'bl-54': { kind: 'stat', label: '攻击力', value: 8 },
-  'bl-55': { kind: 'stat', label: '攻击速度', pct: true, value: 5 },
-  'bl-56': { kind: 'stat', label: '攻击吸血', pct: true, value: 8 },
-  'bl-57': { kind: 'stat', label: '施法距离', value: 40 },
-  'bl-58': { kind: 'stat', label: '技能增强', pct: true, value: 2 },
-  'bl-59': { kind: 'stat', label: '施法距离', value: 40 },
-  'bl-60': { kind: 'stat', label: '冷却时间减少', pct: true, value: 5 },
-  'bl-61': { kind: 'stat', label: '技能增强', pct: true, value: 2 },
-  'bl-62': { kind: 'stat', label: '作用范围', value: 50 },
-  'bl-63': { kind: 'stat', label: '技能增强', pct: true, value: 2 },
-  'bl-64': { kind: 'stat', label: '法术吸血', pct: true, value: 8 },
+// 节点效果由本版永久升级配置提供。这里只描述数值进入哪一项，百分比与固定值分开。
+const BLESSING_STATS = {
+  max_health_per_level: '每级生命值', max_mana_per_level: '每级魔法值',
+  bonus_primary_stat: '主属性', bonus_all_stat: '全属性',
+  bonus_magic_resistance: '直接魔法抗性%', bonus_movement_speed: '移动速度',
+  bonus_armor: '护甲', bonus_evasion: '闪避%', bonus_movement_speed_pct: '移动速度%',
+  bonus_attack_damage: '攻击力', bonus_attack_speed: '攻击速度', bonus_attack_range: '攻击距离',
+  bonus_attack_speed_pct: '攻击速度%', bonus_lifesteal: '攻击吸血%',
+  bonus_cast_range: '施法距离', bonus_spell_amp: '技能增强%', cooldown_reduction: '冷却时间减少%',
+  bonus_aoe: '作用范围', bonus_spell_lifesteal: '法术吸血%',
 };
+
+// 旧版离线图鉴只有节点键和“+数值”说明。保留这些快照的面板计算，不借用新版数值。
+function legacyBlessingType(key) {
+  const kind = key.replace(/_\d+$/, '');
+  const special = { health_per_level: 'max_health_per_level', mana_per_level: 'max_mana_per_level',
+    cooldown: 'cooldown_reduction', aoe_bonus: 'bonus_aoe' };
+  return special[kind] || 'bonus_' + kind;
+}
 
 function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
   const primaryNames = { str: '力量', agi: '敏捷', int: '智力' };
@@ -184,8 +167,8 @@ function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
     table.set(id, entry);
   };
   for (const node of (unlockedNodes || [])) {
-    const rule = BLESSING_STAT_RULES[node.itemId];
-    if (!rule) {
+    const stat = BLESSING_STATS[node.type || legacyBlessingType(node.key)];
+    if (!stat) {
       if (node.desc) {
         otherEffects.push({
           slot: -1,
@@ -196,22 +179,24 @@ function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
       }
       continue;
     }
-    if (rule.kind === 'primary') {
+    const value = node.type ? node.value : Number(/^\+(\d+(?:\.\d+)?)(?:%|\s)/.exec(node.desc)?.[1]);
+    if (!Number.isFinite(value)) throw new Error('永久升级数值缺失：' + node.name);
+    if (stat === '主属性') {
       if (heroStats && heroStats.primary === 'all') {
-        const split = +(rule.value / 3).toFixed(4);
+        const split = value / 3;
         add('力量', false, node, split, '全才三分之一');
         add('敏捷', false, node, split, '全才三分之一');
         add('智力', false, node, split, '全才三分之一');
       } else {
         const lbl = primaryNames[heroStats && heroStats.primary] || '力量';
-        add(lbl, false, node, rule.value, '主属性');
+        add(lbl, false, node, value, '主属性');
       }
-    } else if (rule.kind === 'attack_range') {
+    } else if (stat === '攻击距离') {
       const isMelee = heroStats && heroStats.attackType === '近战';
-      const val = isMelee ? rule.value * 0.5 : rule.value;
+      const val = isMelee ? value * 0.5 : value;
       add('攻击距离', false, node, val, isMelee ? '近战折半' : '远程全额');
     } else {
-      add(rule.label, !!rule.pct, node, rule.value, '');
+      add(stat.replace(/%$/, ''), stat.endsWith('%'), node, value, '');
     }
   }
 }

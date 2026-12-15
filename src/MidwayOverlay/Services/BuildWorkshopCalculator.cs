@@ -68,7 +68,11 @@ public sealed record BuildTotalsResult(
     IReadOnlyList<BuildOverviewGroup> SkillGroups,
     IReadOnlyList<BuildOverviewGroup> SouvenirGroups,
     IReadOnlyList<BuildOverviewGroup> OtherGroups,
-    IReadOnlyList<BuildEldritchSummary> EldritchList);
+    IReadOnlyList<BuildEldritchSummary> EldritchList)
+{
+    public int BlessingCount { get; init; }
+    public int BlessingPoints { get; init; }
+}
 
 public sealed record HeroPanelValues(
     double Str, double Agi, double Int,
@@ -82,7 +86,16 @@ public sealed record HeroPanelValues(
     double Status, double Slow, double Evasion,
     double SpellAmp, double Lifesteal, double CreepLife,
     double SpellLifesteal, double CreepSpell,
-    double CastRange, double Cooldown, int Move);
+    double CastRange, double Cooldown, int Move)
+{
+    public int BaseAttackMin { get; init; }
+    public int BaseAttackMax { get; init; }
+    public int BonusAttackMin => AttackMin - BaseAttackMin;
+    public int BonusAttackMax => AttackMax - BaseAttackMax;
+    public double Aoe { get; init; }
+    public double ManaCost { get; init; }
+    public double DebuffAmp { get; init; }
+}
 
 public sealed record HeroStatSourceDisplay(string Text, bool IsCovered);
 
@@ -108,19 +121,14 @@ public sealed record LiveAbilityDisplay(string Heading, string Kind, string Body
 public static partial class BuildWorkshopCalculator
 {
     public const int MaxBuildSlots = 6;
+    public const int MaxItemSockets = 8;
+    public const int MaxAffixTier = 5;
     public const int MaxHeroLevel = 30;
 
-    internal sealed record AffixTemplateInfo(string Key, string Role, string StatLabel, int[] Values, string Unit, bool DropDisabled = false);
-
-    internal static readonly IReadOnlyDictionary<string, AffixTemplateInfo> AffixTemplates =
-        new Dictionary<string, AffixTemplateInfo>(StringComparer.Ordinal)
-        {
-            ["is-1"] = new("item_dark_carnival_affix_item_stat_bonus", "item_stat", "属性和被动加成：", [25, 50, 75, 100], "%"),
-            ["is-2"] = new("item_dark_carnival_affix_item_active_bonus", "item_active", "主动技能加成：", [25, 50, 75, 100], "%"),
-            ["is-3"] = new("item_dark_carnival_affix_item_extra_charge", "item_charge", "额外充能次数：", [0, 0, 0, 1], ""),
-            ["is-4"] = new("item_dark_carnival_affix_support_adjacent", "support_adjacent", "相邻强化威力：", [25, 50, 75, 100], "%", true),
-            ["is-5"] = new("item_dark_carnival_affix_support_all", "support_all", "强化威力：", [0, 15, 25, 35], "%"),
-        };
+    // 仅供未传资料包的旧调用使用。编辑、汇总和分享都使用当前图鉴（可能是更新后的本地缓存）。
+    private static readonly Lazy<IReadOnlyDictionary<string, WebAffixEntry>> EmbeddedSockets = new(() =>
+        (EmbeddedFullPackDataProvider.ReadEmbedded().WebAffixes ?? [])
+            .Where(a => a.Category == "item_socket").ToDictionary(a => a.Id, StringComparer.Ordinal));
 
     private static readonly (string Key, string Label)[] RarityTiers =
     [
@@ -128,6 +136,7 @@ public static partial class BuildWorkshopCalculator
         ("uncommon", "罕见"),
         ("rare", "稀有"),
         ("legendary", "传说"),
+        ("ancient", "远古"),
     ];
 
     private static readonly HashSet<string> Boots =
@@ -185,7 +194,8 @@ public static partial class BuildWorkshopCalculator
         Add("mekansm", "梅肯斯姆光环", "mekansm", new WearerField("aura_health_regen", "生命恢复"));
         Add("pipe", "洞察光环", "insight", new WearerField("magic_resistance_aura", "魔法抗性", true));
         Add("bear_cloak", "毛糙熊皮", "bear", new WearerField("aura_bonus_magic_resist", "魔法抗性", true));
-        Add("buckler crimson_guard", "玄冥光环", "buckler", new WearerField("bonus_aoe_armor", "护甲"));
+        Add("buckler crimson_guard dc_vermillion_robe", "玄冥光环", "buckler", new WearerField("bonus_aoe_armor", "护甲"));
+        Add("dc_arcanists_armor", "盾护", "arcanist", new("bonus_aoe_armor", "护甲"), new("bonus_aoe_mres", "魔法抗性", true));
         WearerField[] offering =
         [
             new("lifesteal_aura", "攻击吸血", true),
@@ -203,6 +213,16 @@ public static partial class BuildWorkshopCalculator
         return map;
     }
 
+    public static int GetDefaultSocketCount(string? itemKey, IReadOnlyDictionary<string, EquipmentEntry> equipByKey)
+    {
+        if (string.IsNullOrWhiteSpace(itemKey) || itemKey.StartsWith("item_recipe_", StringComparison.Ordinal))
+            return 0;
+        if (!equipByKey.TryGetValue(itemKey, out var entry) || entry.UsesReferencePrice() || entry.Recipe is not { Components.Count: > 0 })
+            return 1;
+        int count = PinnedShopMatcher.DecomposeLeafComponents(entry, equipByKey).Count;
+        return Math.Clamp(count > 0 ? count : 1, 1, MaxItemSockets);
+    }
+
     public static bool IsEquippableInBuild(EquipmentEntry? eq) =>
         eq is not null && (!string.Equals(eq.Kind, "component", StringComparison.Ordinal) || eq.IsLto);
 
@@ -211,17 +231,17 @@ public static partial class BuildWorkshopCalculator
     public static int NormalizeTier(WebAffixEntry affix, int tier)
     {
         if (string.Equals(affix.Category, "eldritch", StringComparison.Ordinal)) return 1;
-        if (affix.Id == "is-3") return 4;
-        int eff = Math.Clamp(tier, 1, 4);
+        int eff = Math.Clamp(tier, 1, MaxAffixTier);
+        if (affix.Id == "is-3") return eff >= 5 ? 5 : 4;
         if (affix.Id == "is-5" && eff == 1) eff = 2;
         return eff;
     }
 
     public static bool IsTierAllowed(WebAffixEntry affix, int tier)
     {
-        if (tier is < 1 or > 4) return false;
+        if (tier is < 1 or > MaxAffixTier) return false;
         if (string.Equals(affix.Category, "eldritch", StringComparison.Ordinal)) return tier == 1;
-        if (affix.Id == "is-3") return tier == 4;
+        if (affix.Id == "is-3") return tier is 4 or 5;
         if (affix.Id == "is-5") return tier >= 2;
         return true;
     }
@@ -230,14 +250,61 @@ public static partial class BuildWorkshopCalculator
     {
         if (affix is not null && string.Equals(affix.Category, "eldritch", StringComparison.Ordinal))
             return ("eldritch", "邪异");
-        return RarityTiers[Math.Clamp(tier, 1, 4) - 1];
+        return RarityTiers[Math.Clamp(tier, 1, MaxAffixTier) - 1];
     }
 
-    public static double GetItemAffixBaseValue(string id, int tier)
+    public static double GetItemAffixBaseValue(string id, int tier) =>
+        SocketValue(EmbeddedSockets.Value, id, tier);
+
+    // 图鉴属性行：[名称，普通，罕见，稀有，传说]，第 5 档（远古）由 3→4 档线性外推。0 是合法档位值，不能与缺失/损坏混用。
+    internal static bool TrySocketValue(WebAffixEntry affix, int tier, out double value)
     {
-        if (!AffixTemplates.TryGetValue(id, out var tpl)) return 0;
-        return tpl.Values[Math.Clamp(tier, 1, 4) - 1];
+        value = 0;
+        if (affix.Category != "item_socket" || affix.Attrs is not [{ Count: 5 } row] || string.IsNullOrWhiteSpace(row[0]))
+            return false;
+        int clamped = Math.Clamp(tier, 1, MaxAffixTier);
+        if (clamped <= 4)
+        {
+            return double.TryParse(row[clamped], NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                && double.IsFinite(value);
+        }
+        if (!double.TryParse(row[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double v3) ||
+            !double.TryParse(row[4], NumberStyles.Float, CultureInfo.InvariantCulture, out double v4) ||
+            !double.IsFinite(v3) || !double.IsFinite(v4))
+        {
+            return false;
+        }
+        value = v4 + (v4 - v3);
+        return double.IsFinite(value);
     }
+
+    internal static string GetAffixRowTierString(IReadOnlyList<string> row, int effTier)
+    {
+        if (row.Count < 2) return "";
+        if (row.Count <= 2) return row[1];
+        int t = Math.Clamp(effTier, 1, MaxAffixTier);
+        if (t == 5)
+        {
+            return row.Count >= 5
+                ? MidwayMechanicsCalculator.ComputeAncientTierValueText(row[0], row[3], row[4], true)
+                : row[^1];
+        }
+        return t < row.Count && !string.IsNullOrEmpty(row[t])
+            ? row[t]
+            : row.Count > 4 && !string.IsNullOrEmpty(row[4]) ? row[4] : row[1];
+    }
+
+    private static double SocketValue(WebAffixEntry affix, int tier) =>
+        TrySocketValue(affix, tier, out double value) ? value :
+            throw new InvalidDataException($"图鉴中的{affix.Name}缺少有效的第 {tier} 档数值。");
+
+    private static double SocketValue(IReadOnlyDictionary<string, WebAffixEntry> affixes, string id, int tier) =>
+        affixes.TryGetValue(id, out var affix) && affix.Category == "item_socket" ? SocketValue(affix, tier) : 0;
+
+    private static string SocketLabel(WebAffixEntry affix) => affix.Attrs[0][0].TrimEnd('：', ':') + "：";
+
+    private static double SocketDisplayValue(string id, double value) =>
+        id == "is-3" ? Math.Round(value, MidpointRounding.AwayFromZero) : value;
 
     public static bool IsHeroInSouvenirAffixPool(WebAffixEntry affix, HeroPoolProfile hero)
     {
@@ -267,7 +334,9 @@ public static partial class BuildWorkshopCalculator
         return (hero, new BuildLoadout(1, slots));
     }
 
-    public static SlotCalcResult ComputeSlotCalc(BuildSlotConfig? slot)
+    public static SlotCalcResult ComputeSlotCalc(BuildSlotConfig? slot) => ComputeSlotCalc(slot, EmbeddedSockets.Value);
+
+    public static SlotCalcResult ComputeSlotCalc(BuildSlotConfig? slot, IReadOnlyDictionary<string, WebAffixEntry> affixById)
     {
         if (slot is null || slot.Sockets.IsDefaultOrEmpty)
             return SlotCalcResult.Empty;
@@ -285,7 +354,7 @@ public static partial class BuildWorkshopCalculator
             }
             if (IsSupportAffix(s.AffixId))
             {
-                double bv = GetItemAffixBaseValue(s.AffixId, s.Tier);
+                double bv = SocketValue(affixById, s.AffixId, s.Tier);
                 details[i] = new(0, 1, false, bv, bv);
                 continue;
             }
@@ -294,12 +363,12 @@ public static partial class BuildWorkshopCalculator
             for (int j = 0; j < socks.Length; j++)
             {
                 if (j == i || socks[j] is not { } sup) continue;
-                if (sup.AffixId == "is-5") ampPct += GetItemAffixBaseValue("is-5", sup.Tier);
-                else if (sup.AffixId == "is-4" && Math.Abs(j - i) == 1) ampPct += GetItemAffixBaseValue("is-4", sup.Tier);
+                if (sup.AffixId == "is-5" || (sup.AffixId == "is-4" && Math.Abs(j - i) == 1))
+                    ampPct += SocketValue(affixById, sup.AffixId, sup.Tier);
             }
 
             double ampMult = 1.0 + ampPct / 100.0;
-            double baseVal = AffixTemplates.ContainsKey(s.AffixId) ? GetItemAffixBaseValue(s.AffixId, s.Tier) : 0;
+            double baseVal = SocketValue(affixById, s.AffixId, s.Tier);
             details[i] = new(ampPct, ampMult, ampPct > 0, baseVal, baseVal * ampMult);
         }
 
@@ -310,7 +379,7 @@ public static partial class BuildWorkshopCalculator
             if (socks[i] is not { } s) continue;
             if (s.AffixId == "is-1") totalStatPct += details[i].EffVal;
             else if (s.AffixId == "is-2") totalActivePct += details[i].EffVal;
-            else if (s.AffixId == "is-3") extraCharges += (int)Math.Round(details[i].EffVal, MidpointRounding.AwayFromZero);
+            else if (s.AffixId == "is-3") extraCharges += (int)SocketDisplayValue(s.AffixId, details[i].EffVal);
         }
 
         return new(totalStatPct, totalActivePct, extraCharges, details);
@@ -350,20 +419,19 @@ public static partial class BuildWorkshopCalculator
     public static string FormatAffixPreview(WebAffixEntry affix, int tier, double ampMult = 1.0)
     {
         int effTier = NormalizeTier(affix, tier);
-        if (AffixTemplates.TryGetValue(affix.Id, out var tpl))
+        if (affix.Category == "item_socket")
         {
-            double bv = GetItemAffixBaseValue(affix.Id, effTier);
+            double bv = SocketValue(affix, effTier);
             double ev = IsSupportAffix(affix.Id) ? bv : bv * ampMult;
-            return $"{tpl.StatLabel} +{FormatSmartNumber(ev, bv.ToString(CultureInfo.InvariantCulture))}{tpl.Unit}";
+            string unit = affix.Id == "is-3" ? "" : "%";
+            return $"{SocketLabel(affix)} +{GearNumber(SocketDisplayValue(affix.Id, ev))}{unit}";
         }
         if (affix.Attrs is null || affix.Attrs.Count == 0) return affix.Description;
         var parts = new List<string>();
         foreach (var row in affix.Attrs.Take(2))
         {
             if (row.Count < 2) continue;
-            string rawV = row.Count > 2
-                ? (effTier < row.Count && !string.IsNullOrEmpty(row[effTier]) ? row[effTier] : row.Count > 4 && !string.IsNullOrEmpty(row[4]) ? row[4] : row[1])
-                : row[1];
+            string rawV = GetAffixRowTierString(row, effTier);
             string scV = ampMult > 1.0001 ? ScaleNumberString(rawV, ampMult) : rawV;
             parts.Add($"{row[0]} {scV}".Trim());
         }
@@ -471,7 +539,7 @@ public static partial class BuildWorkshopCalculator
             if (slot is null || !equipByKey.TryGetValue(slot.ItemKey, out var eq)) continue;
 
             totalGold += eq.Cost;
-            var calc = ComputeSlotCalc(slot);
+            var calc = ComputeSlotCalc(slot, affixById);
             CollectEquipmentStats(statBuckets, statOrder, otherEffects, eq, sIdx, calc, attackType);
 
             for (int kIdx = 0; kIdx < slot.Sockets.Length; kIdx++)
@@ -504,13 +572,14 @@ public static partial class BuildWorkshopCalculator
                 else
                     carrier.Count++;
 
-                if (AffixTemplates.TryGetValue(it.Id, out var tpl))
+                if (it.Category == "item_socket")
                 {
-                    bool isPct = tpl.Unit == "%";
-                    string pKey = $"{tpl.StatLabel}||{(isPct ? '1' : '0')}||0";
+                    string label = SocketLabel(it);
+                    bool isPct = it.Id != "is-3";
+                    string pKey = $"{label}||{(isPct ? '1' : '0')}||0";
                     if (!g.PropTotals.TryGetValue(pKey, out var pt))
-                        g.PropTotals[pKey] = pt = new MutablePropTotal(tpl.StatLabel, 0, isPct, false);
-                    pt.Sum += det.EffVal;
+                        g.PropTotals[pKey] = pt = new MutablePropTotal(label, 0, isPct, false);
+                    pt.Sum += SocketDisplayValue(it.Id, det.EffVal);
                 }
                 else if (it.Attrs is not null)
                 {
@@ -518,9 +587,7 @@ public static partial class BuildWorkshopCalculator
                     {
                         if (row.Count < 2) continue;
                         int effTier = NormalizeTier(it, sock.Tier);
-                        string rawV = (row.Count > 2
-                            ? (effTier < row.Count && !string.IsNullOrEmpty(row[effTier]) ? row[effTier] : row.Count > 4 && !string.IsNullOrEmpty(row[4]) ? row[4] : row[1])
-                            : row[1]).Trim();
+                        string rawV = GetAffixRowTierString(row, effTier).Trim();
                         var m = NumberTokenRegex().Match(rawV);
                         if (!m.Success || !double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double num) || !double.IsFinite(num))
                             continue;
@@ -536,8 +603,9 @@ public static partial class BuildWorkshopCalculator
             }
         }
 
-        if (loadout.TreeMode != null && pack.BlessingsTree is { } tree)
-            CollectBlessings(tree, loadout, hero, statBuckets, statOrder, otherEffects);
+        var (nodeCount, pointCost) = loadout.TreeMode != null && pack.BlessingsTree is { } tree
+            ? CollectBlessings(tree, loadout, hero, statBuckets, statOrder, otherEffects)
+            : (0, 0);
         var finalizedStats = FinalizeEquipmentStats(statBuckets, statOrder);
         var orderedStats = statOrder.Select(k => finalizedStats[k]).ToArray();
         double cdr = finalizedStats.TryGetValue("冷却时间减少%", out var cdrEntry) ? cdrEntry.Sum : 0;
@@ -565,13 +633,18 @@ public static partial class BuildWorkshopCalculator
             FinalizeGroups("skill"),
             FinalizeGroups("souvenir"),
             FinalizeGroups("other"),
-            eldritchList);
+            eldritchList)
+        {
+            BlessingCount = nodeCount,
+            BlessingPoints = pointCost,
+        };
     }
 
     // 同 web/src/gear-stats.js。按线路顺序读取快照，不能按 bl-* 的编号推断解锁顺序。
-    private static void CollectBlessings(BlessingsTreeData tree, BuildLoadout loadout, HeroPoolProfile hero,
+    private static (int Count, int Points) CollectBlessings(BlessingsTreeData tree, BuildLoadout loadout, HeroPoolProfile hero,
         Dictionary<string, MutableGearStatEntry> table, List<string> order, List<GearOtherEffect> effects)
     {
+        int count = 0, points = 0;
         for (var i = 0; i < tree.Tracks.Count; i++)
         {
             var track = tree.Tracks[i];
@@ -579,7 +652,9 @@ public static partial class BuildWorkshopCalculator
                 loadout.TreeDepths is { } depths && i < depths.Length ? depths[i] - '0' : 0;
             foreach (var node in track.Nodes.Take(depth))
             {
-                void Add(string label, int value, bool pct = false)
+                count++;
+                points += node.Cost;
+                void Add(string label, double value, bool pct = false, string? note = null)
                 {
                     string id = label + (pct ? "%" : "");
                     if (!table.TryGetValue(id, out var entry))
@@ -587,46 +662,59 @@ public static partial class BuildWorkshopCalculator
                         table[id] = entry = new(id, label, pct);
                         order.Add(id);
                     }
-                    entry.Sources.Add(new(-1, node.ItemId, node.Name, node.ItemId, value, 1, value, "", 0,
-                        $"{track.Name} 第{node.Col + 1}阶", ""));
+                    string origin = $"{track.Name} 第{node.Col + 1}阶" + (note is null ? "" : $" · {note}");
+                    entry.Sources.Add(new(-1, node.ItemId, node.Name, node.ItemId, value, 1, value, "", 0, origin, ""));
+                }
+                // 旧图鉴没有结构化数值；只有计入面板的节点使用其“+数值”前缀。
+                double Amount()
+                {
+                    if (node.Value is { } value) return value;
+                    var prefix = node.Description.AsSpan();
+                    int end = prefix.IndexOfAny(' ', '%');
+                    if (end > 1 && prefix[0] == '+' &&
+                        double.TryParse(prefix[1..end], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var legacy))
+                        return legacy;
+                    throw new InvalidDataException($"无法读取永久升级“{node.Name}”的属性值。");
                 }
                 switch (node.ItemId)
                 {
-                    case "bl-9": Add("每级生命值", 3); break;
-                    case "bl-10": Add("每级魔法值", 3); break;
-                    case "bl-14": Add("每级魔法值", 6); break;
-                    case "bl-15": Add("每级生命值", 6); break;
+                    case "bl-9" or "bl-15": Add("每级生命值", Amount()); break;
+                    case "bl-10" or "bl-14": Add("每级魔法值", Amount()); break;
                     case "bl-17" or "bl-18" or "bl-21":
-                        if (hero.BaseStats?.Primary == "all") { Add("力量", 1); Add("敏捷", 1); Add("智力", 1); }
-                        else Add(hero.BaseStats?.Primary switch { "agi" => "敏捷", "int" => "智力", _ => "力量" }, 3);
+                        if (hero.BaseStats?.Primary == "all")
+                        {
+                            double split = Amount() / 3;
+                            foreach (string attribute in new[] { "力量", "敏捷", "智力" })
+                                Add(attribute, split, note: "全才三分之一");
+                        }
+                        else Add(hero.BaseStats?.Primary switch { "agi" => "敏捷", "int" => "智力", _ => "力量" }, Amount(), note: "主属性");
                         break;
-                    case "bl-19": Add("全属性", 2); break;
-                    case "bl-23": Add("全属性", 3); break;
-                    case "bl-41": Add("直接魔法抗性", 2, true); break;
-                    case "bl-42" or "bl-45" or "bl-47": Add("移动速度", 4); break;
-                    case "bl-43": Add("护甲", 2); break;
-                    case "bl-44": Add("闪避", 4, true); break;
-                    case "bl-46": Add("直接魔法抗性", 4, true); break;
-                    case "bl-48": Add("移动速度", 5, true); break;
-                    case "bl-49": Add("攻击力", 4); break;
-                    case "bl-50": Add("攻击速度", 5); break;
-                    case "bl-51": Add("攻击力", 3); break;
-                    case "bl-52": Add("攻击距离", (hero.BaseStats?.AttackType ?? hero.AttackType) == "近战" ? 40 : 80); break;
-                    case "bl-53": Add("攻击速度", 10); break;
-                    case "bl-54": Add("攻击力", 8); break;
-                    case "bl-55": Add("攻击速度", 5, true); break;
-                    case "bl-56": Add("攻击吸血", 8, true); break;
-                    case "bl-57" or "bl-59": Add("施法距离", 40); break;
-                    case "bl-58" or "bl-61" or "bl-63": Add("技能增强", 2, true); break;
-                    case "bl-60": Add("冷却时间减少", 5, true); break;
-                    case "bl-62": Add("作用范围", 50); break;
-                    case "bl-64": Add("法术吸血", 8, true); break;
+                    case "bl-19" or "bl-23": Add("全属性", Amount()); break;
+                    case "bl-41" or "bl-46": Add("直接魔法抗性", Amount(), true); break;
+                    case "bl-42" or "bl-45" or "bl-47": Add("移动速度", Amount()); break;
+                    case "bl-43": Add("护甲", Amount()); break;
+                    case "bl-44": Add("闪避", Amount(), true); break;
+                    case "bl-48": Add("移动速度", Amount(), true); break;
+                    case "bl-49" or "bl-51" or "bl-54": Add("攻击力", Amount()); break;
+                    case "bl-50" or "bl-53": Add("攻击速度", Amount()); break;
+                    case "bl-52":
+                        bool melee = (hero.BaseStats?.AttackType ?? hero.AttackType) == "近战";
+                        Add("攻击距离", melee ? Amount() / 2 : Amount(), note: melee ? "近战折半" : "远程全额");
+                        break;
+                    case "bl-55": Add("攻击速度", Amount(), true); break;
+                    case "bl-56": Add("攻击吸血", Amount(), true); break;
+                    case "bl-57" or "bl-59": Add("施法距离", Amount()); break;
+                    case "bl-58" or "bl-61" or "bl-63": Add("技能增强", Amount(), true); break;
+                    case "bl-60": Add("冷却时间减少", Amount(), true); break;
+                    case "bl-62": Add("作用范围", Amount()); break;
+                    case "bl-64": Add("法术吸血", Amount(), true); break;
                     default:
                         if (node.Description.Length > 0) effects.Add(new(-1, $"永久升级 · {track.Name}", node.Name, node.Description));
                         break;
                 }
             }
         }
+        return (count, points);
     }
 
     private static string EquipmentGroup(EquipmentEntry eq, string label, bool isPct)
@@ -711,7 +799,7 @@ public static partial class BuildWorkshopCalculator
 
         if (passive is not null && eq.RawValues is not null)
         {
-            int priority = eq.Key is "item_crimson_guard" or "item_ristuls_devotion" ? 1 : 0;
+            int priority = eq.Key is "item_crimson_guard" or "item_dc_vermillion_robe" or "item_ristuls_devotion" ? 1 : 0;
             foreach (var f in passive.Fields)
             {
                 if (!eq.RawValues.TryGetValue(f.Field, out var meta)) continue;
@@ -816,9 +904,9 @@ public static partial class BuildWorkshopCalculator
         double Bonus(string label) => totals is not null && totals.StatTotals.TryGetValue(label, out var e) ? e.Sum : 0.0;
 
         double allBonus = Bonus("全属性");
-        double str = Math.Round(s.Str + (level - 1) * s.StrGain + allBonus + Bonus("力量"), 3);
-        double agi = Math.Round(s.Agi + (level - 1) * s.AgiGain + allBonus + Bonus("敏捷"), 3);
-        double intel = Math.Round(s.Int + (level - 1) * s.IntGain + allBonus + Bonus("智力"), 3);
+        double str = Math.Round(s.Str + (level - 1) * s.StrGain + allBonus + Bonus("力量"), 3, MidpointRounding.AwayFromZero);
+        double agi = Math.Round(s.Agi + (level - 1) * s.AgiGain + allBonus + Bonus("敏捷"), 3, MidpointRounding.AwayFromZero);
+        double intel = Math.Round(s.Int + (level - 1) * s.IntGain + allBonus + Bonus("智力"), 3, MidpointRounding.AwayFromZero);
         int wStr = (int)Math.Floor(str);
         int wAgi = (int)Math.Floor(agi);
         int wInt = (int)Math.Floor(intel);
@@ -859,12 +947,19 @@ public static partial class BuildWorkshopCalculator
             attackPoints / (100.0 * s.AttackTime), 100.0 * s.AttackTime / attackPoints,
             s.Range + Bonus("攻击距离"), hp, mp, hpFlat, mpFlat,
             hpRegen, mpRegen, hpAmp, mpAmp,
-            armorExact, Math.Round(armorExact, 1), physical,
+            armorExact, Math.Round(armorExact, 1, MidpointRounding.AwayFromZero), physical,
             baseMagic, magic,
             Bonus("状态抗性%"), Bonus("减速抗性%"), Bonus("闪避%"),
             Bonus("技能增强%"), lifesteal, lifesteal * 0.6,
             spellLifesteal, spellLifesteal * 0.2,
-            Bonus("施法距离"), Bonus("冷却时间减少%"), move);
+            Bonus("施法距离"), Bonus("冷却时间减少%"), move)
+        {
+            BaseAttackMin = (int)Math.Floor(s.AttackMin + attackAttr),
+            BaseAttackMax = (int)Math.Floor(s.AttackMax + attackAttr),
+            Aoe = Bonus("作用范围"),
+            ManaCost = Bonus("魔法消耗降低%"),
+            DebuffAmp = Bonus("负面状态持续时间%"),
+        };
     }
 
     private sealed record SheetRowDef(string Key, string Label, string Unit, int Digits, bool SmallerBetter = false);
@@ -873,6 +968,8 @@ public static partial class BuildWorkshopCalculator
     [
         ("攻击", [
             new("attack", "攻击力", "", 0),
+            new("baseAttack", "基础攻击力 · 白字", "", 0),
+            new("bonusAttack", "额外攻击力 · 绿字", "", 0),
             new("attackPoints", "攻速点数", "点", 1),
             new("attackRate", "实际攻击速度", "次/秒", 2),
             new("interval", "攻击间隔", "秒/次", 2, true),
@@ -899,13 +996,16 @@ public static partial class BuildWorkshopCalculator
             new("creepSpell", "法术吸血 · 非英雄", "%", 2),
         ]),
         ("属性与施法", [
-            new("str", "力量", "", 1),
-            new("agi", "敏捷", "", 1),
-            new("int", "智力", "", 1),
+            new("str", "力量", "", 3),
+            new("agi", "敏捷", "", 3),
+            new("int", "智力", "", 3),
             new("hp", "生命上限", "", 0),
             new("mp", "魔法上限", "", 0),
             new("castRange", "额外施法距离", "", 0),
+            new("aoe", "额外作用范围", "", 0),
             new("cooldown", "冷却缩减", "%", 2),
+            new("manaCost", "魔法消耗降低", "%", 2),
+            new("debuffAmp", "负面状态持续时间", "%", 2),
         ]),
     ];
 
@@ -957,6 +1057,9 @@ public static partial class BuildWorkshopCalculator
     private static double?[] RowNumbers(HeroPanelValues v, string key) => key switch
     {
         "attack" => [v.AttackMin, v.AttackMax],
+        "baseAttack" => [v.BaseAttackMin, v.BaseAttackMax],
+        "bonusAttack" => v.BonusAttackMin == v.BonusAttackMax
+            ? [v.BonusAttackMin] : [v.BonusAttackMin, v.BonusAttackMax],
         "attackPoints" => [v.AttackPoints],
         "attackRate" => [v.AttackRate],
         "interval" => [v.Interval],
@@ -983,7 +1086,10 @@ public static partial class BuildWorkshopCalculator
         "hp" => [v.Hp],
         "mp" => [v.Mp],
         "castRange" => [v.CastRange],
+        "aoe" => [v.Aoe],
         "cooldown" => [v.Cooldown],
+        "manaCost" => [v.ManaCost],
+        "debuffAmp" => [v.DebuffAmp],
         _ => [null],
     };
 
@@ -995,6 +1101,7 @@ public static partial class BuildWorkshopCalculator
         {
             0 => r.ToString("#,0", CultureInfo.InvariantCulture),
             1 => r.ToString("#,0.#", CultureInfo.InvariantCulture),
+            3 => r.ToString("#,0.###", CultureInfo.InvariantCulture),
             _ => r.ToString("#,0.##", CultureInfo.InvariantCulture),
         };
     }
@@ -1005,9 +1112,10 @@ public static partial class BuildWorkshopCalculator
         var b = RowNumbers(equipped, def.Key);
         if (a.Any(x => !x.HasValue) || b.Any(x => !x.HasValue)) return ("—", "—", "—", "");
 
-        double[] delta = new double[a.Length];
-        for (int i = 0; i < a.Length; i++)
-            delta[i] = Math.Round(b[i]!.Value - a[i]!.Value, def.Digits, MidpointRounding.AwayFromZero);
+        // 额外攻击力裸装为单值，装备基础攻击力光环后两个端点可能不同。
+        double[] delta = new double[Math.Max(a.Length, b.Length)];
+        for (int i = 0; i < delta.Length; i++)
+            delta[i] = Math.Round(b[i % b.Length]!.Value - a[i % a.Length]!.Value, def.Digits, MidpointRounding.AwayFromZero);
 
         bool positive = delta.Any(x => x > 0);
         bool negative = delta.Any(x => x < 0);
@@ -1016,7 +1124,7 @@ public static partial class BuildWorkshopCalculator
 
         string Fmt(double x) =>
             (def.Key is "interval" or "attackRate"
-                ? x.ToString($"F{def.Digits}", CultureInfo.InvariantCulture)
+                ? Math.Round(x, def.Digits, MidpointRounding.AwayFromZero).ToString($"F{def.Digits}", CultureInfo.InvariantCulture)
                 : SheetFmt(x, def.Digits)) + pct;
 
         string baseStr = string.Join("–", a.Select(x => Fmt(x!.Value)));
@@ -1054,13 +1162,15 @@ public static partial class BuildWorkshopCalculator
 
         return key switch
         {
-            "attack" => $"固有攻击 {GearNumber(s.AttackMin)}–{GearNumber(s.AttackMax)}，属性提供 {GearNumber(v.AttackAttr)}。这部分受基础攻击力增幅 {Eff("基础攻击力增幅%")}% 影响，再加装备攻击力 {Eff("攻击力")}，结果取整。",
+            "attack" => $"固有攻击 {GearNumber(s.AttackMin)}–{GearNumber(s.AttackMax)}，属性提供 {GearNumber(v.AttackAttr)}。这部分受基础攻击力增幅 {Eff("基础攻击力增幅%")}% 影响，再加装备与永久升级的固定攻击力 {Eff("攻击力")}，结果向下取整。",
+            "baseAttack" => $"固有攻击 {GearNumber(s.AttackMin)}–{GearNumber(s.AttackMax)} + 属性折算 {GearNumber(v.AttackAttr)}（{(s.Primary == "all" ? "全才三围合计 × 0.45" : "主属性 1:1 折算")}），向下取整。",
+            "bonusAttack" => $"总攻击力减去基础攻击力。包括基础攻击力增幅 {Eff("基础攻击力增幅%")}% 带来的增量，以及装备与永久升级的固定攻击力 {Eff("攻击力")}。",
             "attackPoints" => $"（基础 {GearNumber(s.AttackSpeed)} + 敏捷 {v.WholeAgi} + 固定加成 {Eff("攻击速度")}）×（1 + {Eff("攻击速度%")}%），常规上限 700 点。",
             "attackRate" => $"有效攻速 {GearNumber(v.AttackPoints)} ÷ 100 ÷ 基础攻击间隔 {GearNumber(s.AttackTime)} = {v.AttackRate:0.00} 次/秒。",
             "interval" => $"该英雄的基础攻击间隔 {GearNumber(s.AttackTime)} 秒 × 100 ÷ 有效攻速 {GearNumber(v.AttackPoints)} = {v.Interval:0.00} 秒/次。",
-            "range" => $"{s.AttackType}攻击：基础距离 {GearNumber(s.Range)} + 适用的装备与光环 {Eff("攻击距离")}。",
+            "range" => $"{s.AttackType}攻击：基础距离 {GearNumber(s.Range)} + 装备、光环与升级 {Eff("攻击距离")}。永久升级独立叠加，近战折半。",
             "move" => $"（基础 {GearNumber(s.Move)} + 固定加成 {Eff("移动速度")}）×（1 + {Eff("移动速度%")}%），常规上限 550。",
-            "armorExact" => $"固有护甲 {GearNumber(s.Armor)} + {v.WholeAgi} 敏捷 ÷ 6 + 装备与光环 {Eff("护甲")} = {GearNumber(v.ArmorExact)}。",
+            "armorExact" => $"固有护甲 {GearNumber(s.Armor)} + {v.WholeAgi} 敏捷 ÷ 6 + 装备、光环与升级 {Eff("护甲")} = {GearNumber(v.ArmorExact)}。",
             "physical" => $"物理抗性 = 0.06 × 护甲 ÷（1 + 0.06 × |护甲|）。以未取整的护甲折算，100 点物理伤害剩 {Ret(v.Physical)} 点，不含格挡。",
             "magic" => v.BaseMagic is null || s.MagicResistance is null
                 ? "此版本的英雄快照未收录基础魔抗，无法得出总魔抗。"
@@ -1076,8 +1186,11 @@ public static partial class BuildWorkshopCalculator
             "hpAmp" => $"生命恢复及两类吸血均乘以 {GearNumber(1 + v.HpAmp / 100)}。同组散华效果只取最高，不同有效来源按剩余比例叠加。",
             "mpAmp" => $"每秒魔法回复从 {GearNumber(v.MpFlat)} 提升至 {GearNumber(v.MpRegen)}。慧光系的魔法恢复增强只取最高值。",
             "lifesteal" or "creepLife" or "spellLifesteal" or "creepSpell" => FormatLifestealExplain(key, v, Eff),
-            "castRange" => $"在技能原有施法距离上增加 {GearNumber(v.CastRange)}；以太透镜与达贡系效果不重复计入。",
-            "cooldown" => $"各有效冷却来源折减剩余时间。原本 10 秒的可缩减冷却变为 {GearNumber(10 * (1 - v.Cooldown / 100))} 秒。",
+            "castRange" => $"在技能原有施法距离上增加 {GearNumber(v.CastRange)}；以太透镜与达贡系不重复计入，永久升级独立叠加。",
+            "aoe" => $"适用技能的作用半径增加 {GearNumber(v.Aoe)}；裂隙之石系同组取最高值，永久升级独立叠加。",
+            "cooldown" => $"各有效来源依次缩短剩余冷却。10 秒 × (1 − {GearNumber(v.Cooldown)}%) = {SheetFmt(10 * (1 - v.Cooldown / 100), 3)} 秒。",
+            "manaCost" => $"按剩余魔法消耗依次折减，慧光系只取最高值。原本消耗 100 点魔法的技能变为 {GearNumber(100 - v.ManaCost)} 点。",
+            "debuffAmp" => $"施加给敌方的负面状态持续时间延长 {GearNumber(v.DebuffAmp)}%。原本 4 秒的负面状态变为 {GearNumber(4 * (1 + v.DebuffAmp / 100))} 秒。",
             _ => "",
         };
     }
@@ -1126,6 +1239,8 @@ public static partial class BuildWorkshopCalculator
             ["str"] = str, ["agi"] = agi, ["int"] = intel,
             ["hp"] = [.. hp], ["mp"] = mp, ["hpRegen"] = [.. hpRegen], ["mpRegen"] = mpRegen,
             ["attack"] = [.. shared, .. atkAttrs, "攻击力", "基础攻击力增幅%"],
+            ["baseAttack"] = [.. shared, .. atkAttrs],
+            ["bonusAttack"] = ["攻击力", "基础攻击力增幅%"],
             ["attackPoints"] = speed, ["attackRate"] = speed, ["interval"] = speed,
             ["range"] = ["攻击距离"], ["move"] = ["移动速度", "移动速度%"],
             ["armorExact"] = armor, ["physical"] = armor,
@@ -1134,7 +1249,8 @@ public static partial class BuildWorkshopCalculator
             ["spellAmp"] = ["技能增强%"], ["hpAmp"] = ["生命恢复增强%"], ["mpAmp"] = ["魔法恢复增强%"],
             ["lifesteal"] = ["攻击吸血%", "生命恢复增强%"], ["creepLife"] = ["攻击吸血%", "生命恢复增强%"],
             ["spellLifesteal"] = ["法术吸血%", "生命恢复增强%"], ["creepSpell"] = ["法术吸血%", "生命恢复增强%"],
-            ["castRange"] = ["施法距离"], ["cooldown"] = ["冷却时间减少%"],
+            ["castRange"] = ["施法距离"], ["aoe"] = ["作用范围"], ["cooldown"] = ["冷却时间减少%"],
+            ["manaCost"] = ["魔法消耗降低%"], ["debuffAmp"] = ["负面状态持续时间%"],
         };
     }
 
@@ -1213,7 +1329,7 @@ public static partial class BuildWorkshopCalculator
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
 
-    [GeneratedRegex(@"^([+-]?)(\d+(?:\.\d+)?)(%?)$")]
+    [GeneratedRegex(@"^([+-]?)(\d*\.?\d+)(%?)$")]
     private static partial Regex NumberTokenRegex();
 
     [GeneratedRegex(@"\{\{([a-zA-Z0-9_]+)\}\}")]

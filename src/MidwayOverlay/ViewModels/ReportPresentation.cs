@@ -72,6 +72,7 @@ public sealed record ReportAffixRow(
     public bool IsUncommon { get; init; }
     public bool IsRare { get; init; }
     public bool IsLegendary { get; init; }
+    public bool IsAncient { get; init; }
     public bool IsEldritch { get; init; }
     public string EffectiveValues { get; init; } = "";
     public bool HasExtra => Extra.Length > 0;
@@ -330,6 +331,21 @@ public sealed class ReportRunDisplay
         prop.Label.Contains("降低", StringComparison.Ordinal) ||
         prop.Label.Contains("减少", StringComparison.Ordinal);
 
+    private static string? ResolvePropertyLevelRaw(ActivityProperty p, int level)
+    {
+        if (level >= 1 && level <= p.Values.Length) return p.Values[level - 1];
+        if (level == 5 && p.Values.Length >= 4)
+        {
+            bool isPct = p.Label.EndsWith("（%）", StringComparison.Ordinal);
+            string cleanLabel = isPct ? p.Label[..^3] : p.Label;
+            string s3 = p.Values[2] + (isPct ? "%" : "");
+            string s4 = p.Values[3] + (isPct ? "%" : "");
+            string calc = MidwayMechanicsCalculator.ComputeAncientTierValueText(cleanLabel, s3, s4, true);
+            return calc.Length > 0 ? calc.TrimEnd('%') : null;
+        }
+        return null;
+    }
+
     private static (string BaseText, string EffectiveText) DescribeAffixValues(ActivityDefinition? definition, int? level, int? bonusPct)
     {
         if (level is not > 0 || definition?.Properties is not { Length: > 0 } properties) return ("", "");
@@ -339,8 +355,9 @@ public sealed class ReportRunDisplay
 
         foreach (var p in properties)
         {
-            if (p.Values.Length < level.Value || string.IsNullOrWhiteSpace(p.Label)) continue;
-            string raw = p.Values[level.Value - 1];
+            if (string.IsNullOrWhiteSpace(p.Label)) continue;
+            string? raw = ResolvePropertyLevelRaw(p, level.Value);
+            if (string.IsNullOrWhiteSpace(raw)) continue;
             string entry = $"{p.Label} {raw}";
             if (entry.Contains('_')) continue;
             baseParts.Add(entry);
@@ -390,8 +407,9 @@ public sealed class ReportRunDisplay
                     cur = (cleanLabel, isPct, isRed, 0, false, 0);
                     order.Add(bucketKey);
                 }
-                if (prop.Values.Length < row.Fact.Level.Value ||
-                    !double.TryParse(prop.Values[row.Fact.Level.Value - 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double rawVal))
+                string? rawStr = ResolvePropertyLevelRaw(prop, row.Fact.Level.Value);
+                if (string.IsNullOrWhiteSpace(rawStr) ||
+                    !double.TryParse(rawStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double rawVal))
                 {
                     totals[bucketKey] = cur with { Partial = true };
                     anyUnconfirmed = true;
@@ -452,7 +470,7 @@ public sealed class ReportRunDisplay
                 var affix = cat.Find(a.Key);
                 bool isEldritch = affix?.Pool?.Equals("Eldritch", StringComparison.OrdinalIgnoreCase) == true ||
                                   a.Key.StartsWith("item_dark_carnival_affix_eldritch_", StringComparison.Ordinal);
-                var rank = isEldritch ? "邪异" : a.Level switch { 1 => "普通", 2 => "罕见", 3 => "稀有", 4 => "传说", _ => "" };
+                var rank = isEldritch ? "邪异" : a.Level switch { 1 => "普通", 2 => "罕见", 3 => "稀有", 4 => "传说", 5 => "远古", _ => "" };
                 string rankLabel = a.Level is { } level ? (rank.Length > 0 ? $"{rank} · 等级 {level}" : $"原始等级 {level}") : "等级未取得";
                 string rankBadge = rank.Length > 0 ? rank : a.Level is { } lv ? $"等级 {lv}" : "未确认";
                 var (baseText, effectiveText) = DescribeAffixValues(affix, a.Level, a.BonusPct);
@@ -487,6 +505,7 @@ public sealed class ReportRunDisplay
                     IsUncommon = !isEldritch && a.Level == 2,
                     IsRare = !isEldritch && a.Level == 3,
                     IsLegendary = !isEldritch && a.Level == 4,
+                    IsAncient = !isEldritch && a.Level == 5,
                     IsEldritch = isEldritch,
                     EffectiveValues = effectiveText,
                 };

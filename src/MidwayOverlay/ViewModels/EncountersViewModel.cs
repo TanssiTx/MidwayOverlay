@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MidwayOverlay.Contracts;
 using MidwayOverlay.Models;
+using MidwayOverlay.Services;
 
 namespace MidwayOverlay.ViewModels;
 
@@ -295,6 +296,65 @@ public sealed partial class EncountersViewModel : ObservableObject
     public ObservableCollection<string> AscensionMilestones { get; } = [];
     public ObservableCollection<RouteActColumnDisplay> RouteActColumns { get; } = [];
     public bool HasAscensionMilestones => AscensionMilestones.Count > 0;
+
+    // 0.1 上一关未拿金币 → 下一关实际可拿结转试算器
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RolloverToggleLabel))]
+    private bool _isRolloverCalcOpen;
+    public string RolloverToggleLabel => IsRolloverCalcOpen ? "收起未拿金币结转试算 ▴" : "上一关未拿金币结转试算 ▾";
+
+    [ObservableProperty] private int _rolloverRoundNumber = 3;
+    [ObservableProperty] private string _unearnedGoldInput = "500";
+    [ObservableProperty] private string _rolloverRoundPoolText = "";
+    [ObservableProperty] private string _rolloverResultText = "";
+
+    partial void OnRolloverRoundNumberChanged(int value) => RecalculateRollover();
+    partial void OnUnearnedGoldInputChanged(string value) => RecalculateRollover();
+
+    [RelayCommand] private void ToggleRolloverCalc() => IsRolloverCalcOpen = !IsRolloverCalcOpen;
+
+    [RelayCommand]
+    public void PrevRolloverRound()
+    {
+        var goldRounds = GetGoldPoolRounds();
+        if (goldRounds.Count == 0) return;
+        int idx = goldRounds.FindIndex(r => r.Round == RolloverRoundNumber);
+        RolloverRoundNumber = idx > 0 ? goldRounds[idx - 1].Round : goldRounds[^1].Round;
+    }
+
+    [RelayCommand]
+    public void NextRolloverRound()
+    {
+        var goldRounds = GetGoldPoolRounds();
+        if (goldRounds.Count == 0) return;
+        int idx = goldRounds.FindIndex(r => r.Round == RolloverRoundNumber);
+        RolloverRoundNumber = idx >= 0 && idx < goldRounds.Count - 1 ? goldRounds[idx + 1].Round : goldRounds[0].Round;
+    }
+
+    [RelayCommand]
+    public void AdjustUnearnedGold(string? deltaText)
+    {
+        if (!int.TryParse(deltaText, out int delta)) return;
+        int current = int.TryParse(UnearnedGoldInput?.Trim(), out int parsed) ? parsed : 0;
+        int pool = GetGoldPoolForRound(RolloverRoundNumber);
+        int next = Math.Clamp(current + delta, 0, pool > 0 ? pool : 10000);
+        UnearnedGoldInput = next.ToString();
+    }
+
+    private List<RoundScheduleRow> GetGoldPoolRounds() =>
+        (_intermission?.RoundSchedule ?? []).Where(r => r.GoldPool > 0).ToList();
+
+    private int GetGoldPoolForRound(int round) =>
+        (_intermission?.RoundSchedule ?? []).FirstOrDefault(r => r.Round == round)?.GoldPool ?? 1500;
+
+    private void RecalculateRollover()
+    {
+        int pool = GetGoldPoolForRound(RolloverRoundNumber);
+        int unearned = int.TryParse(UnearnedGoldInput?.Trim(), out int parsed) ? Math.Clamp(parsed, 0, pool) : 0;
+        int earned = Math.Max(0, pool - unearned);
+        var eval = MidwayMechanicsCalculator.CalculateRollover(SelectedAscension, RolloverRoundNumber, pool, earned);
+        RolloverRoundPoolText = $"第 {eval.RoundNumber} 关（官方金币池 {eval.RoundGoldPool:N0} 金）";
+        RolloverResultText = eval.SummaryText;
+    }
 
     // 1. 普通关卡筛选
     [ObservableProperty] private string _stageQuery = "";
@@ -649,14 +709,15 @@ public sealed partial class EncountersViewModel : ObservableObject
 
         int cogsBonus = asc * _cogsBonusPctPerDifficulty;
         int rollKeep = Math.Max(75, 100 - asc * 5);
-        int lifeCost = Math.Min(1000, 500 + asc * 100);
+        int lifeCost = MidwayMechanicsCalculator.GetExtraLifePrice(asc);
         int activeTotal = _allStages.Count(s => !s.Archived);
         int unlockedCount = _allStages.Count(s => !s.Archived && s.RequiredAscension <= asc);
         double el1 = 0 + asc * 0.4;
         double el2 = 1 + asc * 0.5;
         double el3 = 2 + asc * 0.6;
         AscensionMetricsSummary =
-            $"齿轮 +{cogsBonus}% · 每幕精英期望 {el1:0.#}/{el2:0.#}/{el3:0.#} · 金经滚存 {rollKeep}% · 额外生命 {lifeCost:N0} 金 · 轮换遭遇已解锁 {unlockedCount}/{activeTotal}";
+            $"齿轮 +{cogsBonus}% · 每幕精英期望 {el1:0.#}/{el2:0.#}/{el3:0.#} · 金币滚存 {rollKeep}% · 经验滚存 100% · 额外生命 {lifeCost:N0} 金 · 轮换遭遇已解锁 {unlockedCount}/{activeTotal}";
+        RecalculateRollover();
 
         AscensionMilestones.Clear();
         if (asc >= 1) AscensionMilestones.Add("难度2+ 蛋叔任务开放");

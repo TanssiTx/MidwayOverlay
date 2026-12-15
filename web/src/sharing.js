@@ -93,15 +93,15 @@ function readBuildPayload(data) {
   return { hero: hero.name, level, revision, slots: slots.map(s => {
     if (s === null) return null;
     const eq = Array.isArray(s) && s.length === 2 ? equipByKey.get(s[0]) : null;
-    if (!eq || !isEquippableInBuild(eq) || !Array.isArray(s[1]) || s[1].length < 1 || s[1].length > 6) {
+    if (!eq || !isEquippableInBuild(eq) || !Array.isArray(s[1]) || s[1].length < 1 || s[1].length > MAX_ITEM_SOCKETS) {
       throw Error('此Build含未收录或不可穿戴的装备，或孔位无效，未载入草稿。');
     }
     return { itemKey: s[0], maxSockets: s[1].length, sockets: s[1].map(a => {
       if (a === null) return null;
       const item = Array.isArray(a) && itemById.get(a[0]);
       if (!item || a.length !== 2 || !['hero_skill','souvenir_affix','item_socket','event','eldritch'].includes(item.cat) ||
-          !Number.isInteger(a[1]) || a[1] < 1 || a[1] > 4) throw Error('此Build含未收录的强化或无效档位。');
-      if ((item.id === 'is-3' && a[1] !== 4) || (item.id === 'is-5' && a[1] === 1) || (item.cat === 'eldritch' && a[1] !== 1)) {
+          !Number.isInteger(a[1]) || a[1] < 1 || a[1] > MAX_AFFIX_TIER) throw Error('此Build含未收录的强化或无效档位。');
+      if (!isAffixTierAllowed(item, a[1])) {
         throw Error('此Build含不允许的强化档位，未载入草稿。');
       }
       return { id: a[0], tier: a[1] };
@@ -171,12 +171,17 @@ function buildShareCard(build) {
     const pos=String(idx+1).padStart(2,'0');
     if (!slot) { empty.push(pos); return; }
     const eq=equipByKey.get(slot.itemKey);
+    const calc=computeSlotCalc(slot);
     rows.push({icon:eq.icon, label:pos + '　' + eq.name,
       text:slot.sockets.map((a,i) => {
         if (!a) return (i+1) + ' · 空孔';
         const it = itemById.get(a.id);
         const label = it.target ? it.target + ' · ' + it.name : it.name;
-        return (i+1) + ' · ' + label + '（' + getRarityForSocket(it, a.tier).label + '）';
+        const detail=calc.socketDetails[i];
+        const amp=detail.boosted ? ' · +' + gearNumber(detail.ampPct) + '% 增幅' : '';
+        const effect=buildAffixSummary(it,a.tier,detail);
+        return (i+1) + ' · ' + label + '（' + getRarityForSocket(it, a.tier).label + amp + '）' +
+          (effect ? ' — ' + effect : '');
       }).join('\n')});
   });
   if (empty.length) rows.push({label:'空装备位　' + empty.join(' / '),text:''});
@@ -191,7 +196,11 @@ function buildShareCard(build) {
   if (build.treeMode && build.treeMode !== 'off' && totals.blessingCount > 0) {
     sections.push({
       title: '永久升级 · ' + (build.treeMode === 'full' ? '满级 64 节点' : '已点 ' + totals.blessingCount + ' 节点'),
-      rows: [{ icon: UI_ICONS.blessingCog || UI_ICONS.cogs || '', label: '已计入永久升级面板属性（' + totals.blessingPoints + ' 点）', text: '' }],
+      rows: [{ icon: UI_ICONS.blessingCog || UI_ICONS.cogs || '', label: '已计入永久升级面板属性（' + totals.blessingPoints + ' 点）',
+        text: build.treeMode === 'full' ? '' : BLESSING_TREE.tracks.flatMap(t => {
+          const depth = (build.treeDepth || treeDepth)[t.id];
+          return depth ? [t.name + ' ' + depth + ' 阶'] : [];
+        }).join('、') }],
     });
   }
   const treeSub = build.treeMode === 'full' ? '  ·  满级升级树' : (build.treeMode === 'custom' && totals.blessingCount > 0 ? '  ·  升级树 ' + totals.blessingPoints + ' 点' : '');
@@ -283,12 +292,11 @@ function renderSharedPreview(incoming) {
     Object.assign(buildState, createDefaultShowcaseBuild(), {
       hero: build.hero,
       level: build.level,
-      slots: build.slots,
+      slots: cloneBuildSlots(build.slots, true),
       souvenirs: build.souvenirs || [],
       treeMode: build.treeMode || 'off',
       activeSlot: Math.max(0, build.slots.findIndex(Boolean)),
     });
-    lastSocketShrinkUndo = null;
     buildNotice = '已载入分享的Build，Build库未改动。';
     saveBuildState(); writeHash(false); renderApp();
   });

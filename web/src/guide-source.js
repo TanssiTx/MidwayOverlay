@@ -72,7 +72,7 @@ try {
   for (const path of [
     'app.js', 'gear-stats.js', 'hero-detail.js', 'sharing.js',
     '../report-server/publication-codec-v1.js', '../report-server/viewer-v1.js',
-    '../report-server/publication-v1.js', 'publications.js'
+    '../report-server/publication-v1.js', 'publications.js', 'hidden-mechanics.js'
   ]) await loadScript(path);
   startGuide();
 } catch (error) {

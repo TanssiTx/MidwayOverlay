@@ -83,7 +83,8 @@ public sealed record WebAffixEntry(
     IReadOnlyList<IReadOnlyList<string>> Attrs,
     IReadOnlyList<string>? ActivityKeys = null,
     int? RequiredAscension = null,
-    string? RefSouvenirId = null);
+    string? RefSouvenirId = null,
+    bool DropDisabled = false);
 
 public sealed record HeroPoolProfile(
     string Name,

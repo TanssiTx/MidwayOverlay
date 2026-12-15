@@ -59,8 +59,8 @@ const PublicationCodec = (() => {
       const l=p.loadout;if(!isObj(l)||!numeric(l.level,1,30)||!Array.isArray(l.slots)||l.slots.length!==6)fail('六格配装格式无效。');
       loadout={level:l.level, slots:l.slots.map(s=>{
         if(s===null)return null;
-        if(!isObj(s)||!code(s.itemKey)||!numeric(s.maxSockets,1,6)||!Array.isArray(s.sockets)||s.sockets.length!==s.maxSockets)fail('装备孔位无效。');
-        return {itemKey:s.itemKey,maxSockets:s.maxSockets,sockets:s.sockets.map(a=>a===null?null:isObj(a)&&code(a.affixId)&&numeric(a.tier,1,4)?{affixId:a.affixId,tier:a.tier}:fail('强化或档位无效。'))};
+        if(!isObj(s)||!code(s.itemKey)||!numeric(s.maxSockets,1,8)||!Array.isArray(s.sockets)||s.sockets.length!==s.maxSockets)fail('装备孔位无效。');
+        return {itemKey:s.itemKey,maxSockets:s.maxSockets,sockets:s.sockets.map(a=>a===null?null:isObj(a)&&code(a.affixId)&&numeric(a.tier,1,5)?{affixId:a.affixId,tier:a.tier}:fail('强化或档位无效。'))};
       })};
     }
     return {revision:p.revision,heroKey:p.heroKey??null,goals,loadout};
@@ -102,8 +102,8 @@ const PublicationCodec = (() => {
       add(i.souvenir?1:0,k);const sockets=[];
       for(const a of i.affixes||[]){
         add(2,a.name,Math.max(1,a.level||1),k);
-        const id=term(a.name)?.eid;if(!id||sockets.length>=6)continue;
-        const tier=id==='is-3'?4:id.startsWith('el-')?1:Math.max(id==='is-5'?2:1,Math.min(4,a.level||1));
+        const id=term(a.name)?.eid;if(!id||sockets.length>=8)continue;
+        const tier=id==='is-3'?(a.level>=5?5:4):id.startsWith('el-')?1:Math.max(id==='is-5'?2:1,Math.min(5,a.level||1));
         sockets.push({affixId:id,tier});}
       if(!i.souvenir&&numeric(i.slot,0,5)&&!slots[i.slot]){
         while(sockets.length<3)sockets.push(null);slots[i.slot]={itemKey:k,maxSockets:sockets.length,sockets};}

@@ -240,6 +240,9 @@ public sealed class GuideSyncAndNewViewsTests
                 Assert.Equal(3, firstTrack.Depth);
                 Assert.True(firstTrack.Nodes[0].IsUnlocked && firstTrack.Nodes[1].IsUnlocked && firstTrack.Nodes[2].IsUnlocked);
                 Assert.Equal(firstTrack.Nodes.Take(3).Sum(n => n.Cost), vm.Codex.SpentBlessingCogs);
+                Assert.Equal("1 点", firstTrack.Nodes[0].CostText);
+                Assert.Equal("3/8 阶 · 3/18 点", firstTrack.ProgressText);
+                Assert.Contains("3 / 146 点", vm.Codex.BlessingProgressText);
                 vm.Codex.ToggleBlessingNodeCommand.Execute(firstTrack.Nodes[2]); // 再点第 3 级退点至 2
                 Assert.Equal(2, firstTrack.Depth);
                 RenderFrame(drawer);

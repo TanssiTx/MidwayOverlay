@@ -112,11 +112,11 @@ def check_build(b):
     for s in load["slots"]:
         if s is None: continue
         obj(s,"itemKey maxSockets sockets")
-        require(key(s["itemKey"]) and integer(s["maxSockets"],1,6) and isinstance(s["sockets"],list) and len(s["sockets"])==s["maxSockets"])
+        require(key(s["itemKey"]) and integer(s["maxSockets"],1,8) and isinstance(s["sockets"],list) and len(s["sockets"])==s["maxSockets"])
         for a in s["sockets"]:
             if a is not None:
                 obj(a,"affixId tier")
-                require(key(a["affixId"]) and integer(a["tier"],1,4))
+                require(key(a["affixId"]) and integer(a["tier"],1,5))
 
 
 def check_report(r):

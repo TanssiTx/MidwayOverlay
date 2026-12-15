@@ -114,9 +114,11 @@ public sealed class BackendTests
         Assert.Equal("配置标价 2,300 金", obsolete.FormatCost());
         Assert.All(pack.Heroes, hero => Assert.DoesNotContain(hero.ExtraAntiques, e => e.Key == obsolete.Key));
         Assert.Equal(9, pack.Equipment.Sum(e => e.Recipe?.AlternativeRoutes?.Count ?? 0));
-        Assert.Equal(125, pack.Heroes.Sum(h => h.LtoAntiques?.Count ?? 0));
+        int expectedLtoAntiques = pack.SourceBuildId == "27273056" ? 125 : 123;
+        Assert.Equal(expectedLtoAntiques, pack.Heroes.Sum(h => h.LtoAntiques?.Count ?? 0));
         Assert.Equal(27, pack.Equipment.Count(e => e.IsLto && e.IsEquippable));
-        Assert.Equal(15, pack.Equipment.Count(e => e.Kind == "component" && e.IsLto && e.IsEquippable));
+        int expectedLtoComponents = pack.SourceBuildId == "27273056" ? 15 : 17;
+        Assert.Equal(expectedLtoComponents, pack.Equipment.Count(e => e.Kind == "component" && e.IsLto && e.IsEquippable));
         Assert.Contains("qiqiuzhe", pack.Heroes.Single(h => h.Name == "祈求者").SearchKey);
         Assert.Contains("170点生命值", pack.Equipment.Single(e => e.Key == "item_soul_ring").Abilities[0].Body);
         Assert.DoesNotMatch(@"<[^>]+>|%[A-Za-z_]\w*%", JsonSerializer.Serialize(
@@ -125,8 +127,8 @@ public sealed class BackendTests
         Assert.Equal([2,3,6,7,8,11,12,13], pack.RoundTimeline.Where(r => r.HasVipWindow).Select(r => r.Round));
         Assert.Equal([5,10,14,15,16], pack.RoundTimeline.Where(r => !r.HasShrine).Select(r => r.Round));
         Assert.Equal("商店花费降低 10%", pack.NpcDeals.Single(n => n.Key == "ev-18").Benefit);
-        // 客户端配置为力量 +10、智力 -5；游戏内选项说明里的「失去 10 点智力」与配置不符。
-        Assert.Contains("智力 -5（", pack.NpcDeals.Single(n => n.Key == "ev-13").Penalty);
+        // 客户端配置为力量 +10、智力 -5（旧版选项说明曾误写为 -10，Build 27397758 已对齐配置）。
+        Assert.Contains("智力 -5", pack.NpcDeals.Single(n => n.Key == "ev-13").Penalty);
         Assert.Equal(20, pack.NpcDeals.Count(n => n.Key.StartsWith("ev-", StringComparison.Ordinal)));
         Assert.DoesNotContain(pack.BonusRounds, b => b.Key == "bonus_chicken");
         Assert.Contains(pack.Bosses, b => b.Key == "combat_15_aghanim" && b.Name == "法师之巅");

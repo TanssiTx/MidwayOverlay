@@ -47,13 +47,13 @@ internal sealed class BuildLibraryStore(string? directory)
         foreach (var sl in l.Slots)
         {
             if (sl is null) continue;
-            if (string.IsNullOrWhiteSpace(sl.ItemKey) || sl.MaxSockets is < 1 or > 6 ||
+            if (string.IsNullOrWhiteSpace(sl.ItemKey) || sl.MaxSockets is < 1 or > BuildWorkshopCalculator.MaxItemSockets ||
                 sl.Sockets.IsDefault || sl.Sockets.Length != sl.MaxSockets)
                 return false;
             foreach (var sock in sl.Sockets)
             {
                 if (sock is null) continue;
-                if (string.IsNullOrWhiteSpace(sock.AffixId) || sock.Tier is < 1 or > 4) return false;
+                if (string.IsNullOrWhiteSpace(sock.AffixId) || sock.Tier is < 1 or > BuildWorkshopCalculator.MaxAffixTier) return false;
             }
         }
         return true;

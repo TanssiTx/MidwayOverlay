@@ -47,7 +47,85 @@
                 Command="{Binding SetScopeCommand}" CommandParameter="EventEldritch" Content="奇遇与邪异" />
         <Button Classes="filter-pill" Classes.active="{Binding IsScopeAll}" Margin="0,0,4,4"
                 Command="{Binding SetScopeCommand}" CommandParameter="All" Content="全站强化" />
+        <Button Classes="filter-pill" Classes.active="{Binding IsWeightPanelOpen}" Margin="0,0,0,4"
+                Command="{Binding ToggleWeightPanelCommand}" Content="{Binding WeightPanelToggleLabel}"
+                ToolTip.Tip="按当前英雄技能与已镶嵌条数推算下一次商店强化分桶概率" />
       </WrapPanel>
+
+      <!-- 可折叠：强化分桶刷新权重实时推算面板 -->
+      <Border IsVisible="{Binding IsWeightPanelOpen}" Classes="dota-tooltip" Padding="8,6">
+        <StackPanel Spacing="5">
+          <WrapPanel Orientation="Horizontal">
+            <TextBlock Text="关卡段位：" FontSize="11" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,3" />
+            <Button Classes="filter-pill" Classes.active="{Binding IsRoundBand1To3}" Margin="0,0,3,3" Padding="5,1" MinHeight="20"
+                    Command="{Binding SetWeightRoundBandCommand}" CommandParameter="3" Content="1–3关(+0)" />
+            <Button Classes="filter-pill" Classes.active="{Binding IsRoundBand4To5}" Margin="0,0,3,3" Padding="5,1" MinHeight="20"
+                    Command="{Binding SetWeightRoundBandCommand}" CommandParameter="5" Content="4–5关(+0.25)" />
+            <Button Classes="filter-pill" Classes.active="{Binding IsRoundBand6To7}" Margin="0,0,3,3" Padding="5,1" MinHeight="20"
+                    Command="{Binding SetWeightRoundBandCommand}" CommandParameter="6" Content="6–7关(+0.5)" />
+            <Button Classes="filter-pill" Classes.active="{Binding IsRoundBand8To9}" Margin="0,0,3,3" Padding="5,1" MinHeight="20"
+                    Command="{Binding SetWeightRoundBandCommand}" CommandParameter="8" Content="8–9关(+0.75)" />
+            <Button Classes="filter-pill" Classes.active="{Binding IsRoundBand10To11}" Margin="0,0,3,3" Padding="5,1" MinHeight="20"
+                    Command="{Binding SetWeightRoundBandCommand}" CommandParameter="10" Content="10–11关(+1.0)" />
+            <Button Classes="filter-pill" Classes.active="{Binding IsRoundBand12To13}" Margin="0,0,0,3" Padding="5,1" MinHeight="20"
+                    Command="{Binding SetWeightRoundBandCommand}" CommandParameter="12" Content="12–13关(+1.5)" />
+          </WrapPanel>
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                    Command="{Binding ToggleCarrierModeCommand}" Content="{Binding CarrierToggleLabel}" />
+            <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                    Command="{Binding ToggleManualShardScepterCommand}" Content="{Binding ShardScepterToggleLabel}" />
+            <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                    Command="{Binding AddSouvenirBucketCommand}" Content="纪念品 +1" />
+            <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
+                    Command="{Binding RemoveSouvenirBucketCommand}" Content="纪念品 −1" />
+            <Button Classes="quiet-btn" Margin="0,0,0,3" Padding="6,1" MinHeight="20"
+                    Command="{Binding ResetBucketSocketsCommand}" Content="清零已镶" />
+          </WrapPanel>
+          <TextBlock Text="{Binding WeightSummaryText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
+          <ScrollViewer MaxHeight="168" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding BucketWeights}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AugmentBucketRowViewModel">
+                  <Border Classes="dt-box" Padding="6,4" Margin="0,0,0,3">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                      <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                        <WrapPanel Orientation="Horizontal">
+                          <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" Margin="0,0,5,0" />
+                          <Border Classes="badge-tag" Margin="0,0,4,0">
+                            <TextBlock Text="{Binding RoleTag}" FontSize="10" Foreground="{StaticResource Brush.Ink2}" />
+                          </Border>
+                          <Border IsVisible="{Binding HasCapBadge}" Classes="badge-tag gold">
+                            <TextBlock Text="{Binding CapBadgeText}" FontSize="10" Foreground="{StaticResource Brush.DtGold}" />
+                          </Border>
+                        </WrapPanel>
+                        <TextBlock Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink2}">
+                          <Run Text="{Binding WeightText}" />
+                          <Run Text=" · " />
+                          <Run Text="{Binding ChanceText}" Foreground="{StaticResource Brush.Success}" />
+                        </TextBlock>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                        <Button Classes="quiet-btn" Padding="5,1" MinWidth="22" MinHeight="20" Content="−"
+                                IsEnabled="{Binding CanDecrement}"
+                                Command="{Binding #AugmentsRoot.((vm:AugmentsViewModel)DataContext).DecrementBucketSocketCommand}"
+                                CommandParameter="{Binding}" />
+                        <TextBlock Text="{Binding SocketCountText}" Classes="mono" FontSize="11" VerticalAlignment="Center" MinWidth="28" TextAlignment="Center" />
+                        <Button Classes="quiet-btn" Padding="5,1" MinWidth="22" MinHeight="20" Content="+"
+                                IsEnabled="{Binding IsUnlocked}"
+                                Command="{Binding #AugmentsRoot.((vm:AugmentsViewModel)DataContext).IncrementBucketSocketCommand}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock Text="仅已镶嵌进装备孔位的词条计 +0.25 权重，背包未镶嵌卷轴加成为 0；永久升级第一行只提品质档位，不改分桶权重。"
+                     FontSize="10.5" Classes="muted" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
 
       <ScrollViewer IsVisible="{Binding ShowSkillFilterBar}" Classes="slim-hscroll">
         <ItemsControl ItemsSource="{Binding SkillFilterChips}" Margin="0,0,0,2">
@@ -110,7 +188,7 @@
                   <ItemsControl IsVisible="{Binding HasProperties}" ItemsSource="{Binding Properties}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:CodexPropertyRow">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="5" Margin="0,2">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="5" Margin="0,2">
                           <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="11.5" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
                           <Border Grid.Column="1" Classes="rar-chip" VerticalAlignment="Center">
                             <TextBlock Text="{Binding T1}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
@@ -121,8 +199,13 @@
                           <Border Grid.Column="3" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-rare" VerticalAlignment="Center">
                             <TextBlock Text="{Binding T3}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
                           </Border>
-                          <Border Grid.Column="4" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-legendary" VerticalAlignment="Center">
+                          <Border Grid.Column="4" IsVisible="{Binding HasFourTiers}" Classes="rar-chip rar-legendary" VerticalAlignment="Center"
+                                  ToolTip.Tip="{Binding AncientTooltip}">
                             <TextBlock Text="{Binding T4}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
+                          </Border>
+                          <Border Grid.Column="5" IsVisible="{Binding HasT5}" Classes="rar-chip rar-ancient" VerticalAlignment="Center"
+                                  ToolTip.Tip="远古（5 档上限，由传说强化升级获得）">
+                            <TextBlock Text="{Binding T5}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" />
                           </Border>
                         </Grid>
                       </DataTemplate>

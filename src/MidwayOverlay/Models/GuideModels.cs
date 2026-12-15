@@ -79,7 +79,8 @@ public sealed record BlessingNodeEntry(
     int Col,
     string IconKey,
     IReadOnlyList<IReadOnlyList<string>> Attrs,
-    string SearchKey);
+    string SearchKey,
+    double? Value = null);
 
 public sealed record BlessingTrackEntry(
     string Id,
