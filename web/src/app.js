@@ -684,6 +684,7 @@
       if (n && n.itemId) blessingNodeByItemId.set(n.itemId, { ...n, trackId: tr.id, trackName: tr.name });
     });
   });
+  const missingTreeNodeCount = Math.max(0, (catById.get('blessing')?.count || 0) - blessingNodeByItemId.size);
 
   DATA.items.forEach((item) => {
     itemById.set(item.id, item);
@@ -6879,7 +6880,10 @@
     const mode = normalizeTreeMode(build.treeMode);
     let blessingPoints = 0;
     let blessingCount = 0;
+    const missingBlessings = [];
     if (mode !== 'off' && BLESSING_TREE && Array.isArray(BLESSING_TREE.tracks)) {
+      if (!BLESSING_TREE.tracks.length) missingBlessings.push('升级树');
+      else if (missingTreeNodeCount) missingBlessings.push('资料中缺少的 ' + missingTreeNodeCount + ' 个节点');
       const unlockedNodes = [];
       const depthMap = build.treeDepth || treeDepth;
       BLESSING_TREE.tracks.forEach((tr) => {
@@ -6900,18 +6904,18 @@
               trackName: tr.name,
               col: n.col,
             });
-          }
+          } else missingBlessings.push(n.name || tr.name + '第 ' + (i + 1) + ' 阶');
         }
       });
       if (unlockedNodes.length) {
-        collectBlessingStats(statTotals, otherEffects, unlockedNodes, heroByName.get(build.hero).stats);
+        missingBlessings.push(...collectBlessingStats(statTotals, otherEffects, unlockedNodes, heroByName.get(build.hero).stats));
       }
     }
 
     finalizeEquipmentStats(statTotals);
     const cdr=statTotals.get('冷却时间减少%')?.sum;
     return {
-      totalGold, statTotals, otherEffects, blessingPoints, blessingCount,
+      totalGold, statTotals, otherEffects, blessingPoints, blessingCount, missingBlessings,
       equipmentCdrSummary: cdr ? '装备与升级通用冷却缩减：' + gearNumber(cdr) + '%' : '',
       skillGroups: finalize('skill'),
       souvenirGroups: finalize('souvenir'),
@@ -7622,6 +7626,8 @@
           '</div>' +
           '<button type="button" class="btn btn--quiet btn--compact" data-jump-cat="blessing">编辑升级树</button>' +
         '</div>' +
+        (totals.missingBlessings.length ? '<p class="status-banner" role="status">永久升级资料不完整，未计入：' +
+          esc([...new Set(totals.missingBlessings)].join('、')) + '。已保留你的升级选择和配装。</p>' : '') +
       '</section>';
 
     const mPane = buildState.mobilePane || 'tooltip';

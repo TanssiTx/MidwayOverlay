@@ -273,12 +273,13 @@
       <Grid IsVisible="{Binding IsShelf}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
           <StackPanel><TextBlock Classes="heading" Text="核对货架"/><TextBlock Classes="muted body" Text="{Binding ShelfStatus}"/></StackPanel>
-          <Button Grid.Column="1" x:Name="AddShelfOffer" Classes="primary-btn" Content="录入商品" Command="{Binding NewOfferCommand}"/>
+          <Button Grid.Column="1" x:Name="AddShelfOffer" Classes="primary-btn" Content="录入商品" IsEnabled="{Binding !HasPendingShelfOffer}" Command="{Binding NewOfferCommand}"/>
         </Grid>
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="6">
+            <views:PendingShelfOfferView IsVisible="{Binding HasPendingShelfOffer}"/>
             <Border IsVisible="{Binding NoOffers}" Classes="dt-box" Padding="12,14"><TextBlock Classes="muted body" Text="选取游戏商店里看到的商品及其强化，核对当前参考方案。"/></Border>
-            <ItemsControl ItemsSource="{Binding ShelfRows}">
+            <ItemsControl ItemsSource="{Binding ShelfRows}" IsEnabled="{Binding !HasPendingShelfOffer}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ShelfRow">
                   <Border Classes="build-card" Margin="0,0,0,5">
@@ -298,7 +299,7 @@
             </ItemsControl>
           </StackPanel>
         </ScrollViewer>
-        <WrapPanel Grid.Row="2">
+        <WrapPanel Grid.Row="2" IsVisible="{Binding !HasPendingShelfOffer}">
           <Button Classes="quiet-btn" Margin="0,0,5,3" IsVisible="{Binding HasOffers}" Content="确认仍是本轮" Command="{Binding ConfirmShelfCommand}"/>
           <Button Classes="quiet-btn" Margin="0,0,5,3" IsVisible="{Binding HasOffers}" Content="刷新并清空" Command="{Binding ResetShelfCommand}"/>
           <Button Classes="quiet-btn" Content="返回方案" Command="{Binding BackToLibraryCommand}"/>

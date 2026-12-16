@@ -1,5 +1,9 @@
+using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using MidwayOverlay.Models;
 using MidwayOverlay.Services;
 using MidwayOverlay.ViewModels;
@@ -229,13 +233,18 @@ public sealed class MidwayMechanicsAdvisorTests
             vm.ToggleShopShelfItem(key);
             Offer(vm.Builds, key, "3240");
             Assert.Single(vm.Builds.ShelfRows);
-            Assert.Contains("可直购", Assert.Single(vm.PinnedHud.PinnedRecipes).ShopAlertText);
+            var pinned = Assert.Single(vm.PinnedHud.PinnedRecipes);
+            Assert.Equal("可直购", pinned.StatusText);
+            Assert.True(pinned.IsPositiveStatus);
+            Assert.Contains("可直购", pinned.ShopAlertText);
             Assert.DoesNotContain("差钱降权", card.NextRefreshHint);
             Offer(vm.Builds, key, "3800");
             Assert.Equal(2, vm.ActiveShopShelfCount);
             vm.Builds.ToggleSoldCommand.Execute(vm.Builds.ShelfRows[0]);
             Assert.Equal(1, vm.ActiveShopShelfCount);
             Assert.Contains("还差 300 金", Assert.Single(vm.PinnedShopAlerts).AlertText);
+            Assert.Equal("直购差 300 金", pinned.StatusText);
+            Assert.False(pinned.IsPositiveStatus);
             vm.Builds.ToggleSoldCommand.Execute(vm.Builds.ShelfRows[0]);
             vm.RecordFreeShopRefresh();
             Assert.Contains("跳过冷宫", card.NextRefreshHint);
@@ -249,6 +258,123 @@ public sealed class MidwayMechanicsAdvisorTests
             Assert.True(sold.Sold);
             vm.Builds.ToggleSoldCommand.Execute(sold);
             Assert.Contains("可直购", Assert.Single(vm.PinnedShopAlerts).AlertText);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void AddingToAnExpiredShelfKeepsBothTheOldRecordAndThePendingChoice(bool quick, bool sameRound)
+    {
+        var clock = new ShelfClock();
+        var (vm, windows, feed, _) = CreateSut(clock);
+        using (vm) using (windows)
+        {
+            feed.PushSnapshot(Axe(6000));
+            Offer(vm.Builds, "item_satanic", "5050");
+            clock.Advance(61);
+            if (quick) vm.ToggleShopShelfItem("item_black_king_bar");
+            else Offer(vm.Builds, "item_black_king_bar", "3240");
+
+            Assert.Equal("撒旦之邪力", Assert.Single(vm.Builds.ShelfRows).Name);
+            Assert.True(vm.Builds.ShelfNeedsConfirmation);
+            Assert.False(vm.HasActiveShopShelf);
+            vm.RecordPaidShopReroll();
+            Assert.Equal(0, vm.ShopPaidRerollCount);
+            Assert.True(vm.Builds.HasPendingShelfOffer);
+            if (sameRound) vm.Builds.AppendToConfirmedShelfCommand.Execute(null);
+            else vm.Builds.StartShelfWithOfferCommand.Execute(null);
+            Assert.False(vm.Builds.HasPendingShelfOffer);
+            Assert.Equal(sameRound ? 2 : 1, vm.ActiveShopShelfCount);
+            var bkb = Assert.Single(vm.Builds.ShelfRows, r => r.Name == "黑皇杖");
+            if (!quick) Assert.Contains("3,240", bkb.Availability);
+            vm.RecordPaidShopReroll();
+            Assert.Equal(1, vm.ShopPaidRerollCount);
+            var satanic = vm.FilteredEquipment.Single(c => c.Key == "item_satanic");
+            Assert.Contains(sameRound ? "下轮权重 0.025 " : "下轮权重 1 ", satanic.NextRefreshHint);
+        }
+    }
+
+    [AvaloniaFact]
+    public void CancellingAStaleAppendPreservesTheOfferDraftAndDoesNotReviveOldGoods()
+    {
+        var clock = new ShelfClock();
+        var (vm, windows, feed, _) = CreateSut(clock);
+        using (vm) using (windows)
+        {
+            feed.PushSnapshot(Axe(3500));
+            Offer(vm.Builds, "item_black_king_bar", "3240");
+            var card = vm.FilteredEquipment.Single(c => c.Key == "item_black_king_bar");
+            vm.TogglePinEquipment(card); // 先有报价，再创建挂件条目。
+            var hud = Assert.Single(vm.PinnedHud.PinnedRecipes);
+            Assert.Equal("可直购", hud.StatusText);
+            feed.PushSnapshot(Axe(null));
+            Assert.Equal("余额未知", hud.StatusText);
+            Assert.False(hud.IsPositiveStatus);
+            clock.Advance(61);
+            Offer(vm.Builds, "item_satanic", "4567");
+            Assert.Equal(card.RemainingGoldText, hud.StatusText);
+            vm.Builds.CancelPendingOfferCommand.Execute(null);
+            Assert.True(vm.Builds.IsOffer);
+            Assert.Equal("4567", vm.Builds.OfferPrice);
+            Assert.True(vm.Builds.ShelfNeedsConfirmation);
+            Assert.DoesNotContain(vm.Builds.ShelfRows, r => r.Name == "撒旦之邪力");
+            vm.ToggleShopShelfItem("item_black_king_bar");
+            vm.Builds.AppendToConfirmedShelfCommand.Execute(null);
+            var old = Assert.Single(vm.Builds.ShelfRows);
+            Assert.False(old.Sold);
+            Assert.Contains("3,240", old.Availability);
+        }
+    }
+
+    [AvaloniaFact]
+    public void NarrowShopAndWorkbenchOfferTheSameTwoShelfDecisions()
+    {
+        var clock = new ShelfClock();
+        var (vm, windows, feed, _) = CreateSut(clock);
+        using (vm) using (windows)
+        {
+            var drawer = new OverlayDrawerWindow(vm, windows) { Width = 376, Height = 520 };
+            var hud = new PinnedHudWindow(vm.PinnedHud, windows) { Width = 292, Height = 165 };
+            string dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../artifacts/round2"));
+            void Capture(Window window, string file)
+            {
+                Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+                using var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                Directory.CreateDirectory(dir); frame.Save(Path.Combine(dir, file));
+            }
+            try
+            {
+                drawer.Show(); hud.Show();
+                feed.PushSnapshot(Axe(3500));
+                Offer(vm.Builds, "item_black_king_bar", "3240");
+                vm.TogglePinEquipment(vm.FilteredEquipment.Single(c => c.Key == "item_black_king_bar"));
+                Capture(hud, "hud-confirmed-quote.png");
+                Assert.Contains(hud.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "可直购");
+                clock.Advance(61);
+                vm.ToggleShopShelfItem("item_satanic");
+                Capture(drawer, "stale-quick-offer.png");
+                var choice = Assert.Single(drawer.GetVisualDescendants().OfType<PendingShelfOfferView>(), p => p.IsEffectivelyVisible);
+                var viewport = drawer.FindControl<ScrollViewer>("ShopToolsScroll")!;
+                Assert.All(choice.GetVisualDescendants().OfType<Button>(), b =>
+                {
+                    double y = b.TranslatePoint(new Point(), viewport)!.Value.Y;
+                    Assert.InRange(y, -1, viewport.Viewport.Height - b.Bounds.Height + 1);
+                });
+                vm.Builds.CancelPendingOfferCommand.Execute(null);
+                vm.SwitchSectionCommand.Execute("Build");
+                Offer(vm.Builds, "item_satanic", "4567");
+                Capture(drawer, "stale-workshop-offer.png");
+                var other = Assert.Single(drawer.GetVisualDescendants().OfType<PendingShelfOfferView>(), p => p.IsEffectivelyVisible);
+                var action = other.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "换架，只录新商品");
+                action.Command!.Execute(action.CommandParameter);
+                Assert.Contains("4,567", Assert.Single(vm.Builds.ShelfRows).Availability);
+            }
+            finally { hud.Close(); drawer.Close(); }
         }
     }
 
@@ -336,6 +462,11 @@ public sealed class MidwayMechanicsAdvisorTests
         }
     }
 
+    // 本版资料的 hero_skill 目标清单；另用合成数据验证禁掉与活动专属池不入分母。
+    private static ILookup<string, string> PackSkillTargets(OverlayDataPack pack) =>
+        (pack.WebAffixes ?? []).Where(a => a.Category == "hero_skill" && !a.DropDisabled && !string.IsNullOrWhiteSpace(a.Target))
+            .ToLookup(a => a.Hero ?? "", a => a.Target!.Trim(), StringComparer.Ordinal);
+
     [AvaloniaFact]
     public void ActualPackInnatesAndIndependentUpgradeAbilitiesUseTheirOwnPool()
     {
@@ -343,11 +474,13 @@ public sealed class MidwayMechanicsAdvisorTests
         using (vm) using (windows)
         {
             var aug = vm.Augments;
+            var droppableTargetsByHero = PackSkillTargets(pack);
             Assert.Equal(31, pack.Heroes.Count);
             foreach (var hero in pack.Heroes)
             {
                 aug.SyncSelectedHero(hero, GameLiveSnapshot.Disconnected);
-                Assert.Equal((hero.BaseAbilities ?? []).Where(a => a.Role == "innate").Select(a => a.Name),
+                var heroTargets = droppableTargetsByHero[hero.Name].ToHashSet(StringComparer.Ordinal);
+                Assert.Equal((hero.BaseAbilities ?? []).Where(a => a.Role == "innate" && heroTargets.Contains(a.Name)).Select(a => a.Name),
                     aug.BucketWeights.Where(b => b.Kind == AugmentBucketKind.InnateSkill).Select(b => b.Name));
             }
             foreach (var name in new[] { "莉娜", "森海飞霞", "斧王" })
@@ -376,6 +509,162 @@ public sealed class MidwayMechanicsAdvisorTests
             Assert.True(aug.BucketWeights.Single(b => b.Name == "猎手旋镖").IsUnlocked);
             Assert.False(aug.BucketWeights.Single(b => b.Name == "诱敌奇术").IsUnlocked);
         }
+    }
+
+    [AvaloniaFact]
+    public void ActualPackBucketsFollowDroppableTargetGroupsAndExcludeDisplayOnlySkills()
+    {
+        var (vm, windows, _, pack) = CreateSut();
+        using (vm) using (windows)
+        {
+            var aug = vm.Augments;
+            var droppableTargetsByHero = PackSkillTargets(pack);
+
+            // 1. 全部 31 英雄：分桶与可常规掉落的英雄技能词条目标组一一对应，无重复、无空展示技能
+            Assert.Equal(31, pack.Heroes.Count);
+            int groups = 0, innates = 0, upgrades = 0;
+            foreach (var hero in pack.Heroes)
+            {
+                aug.SyncSelectedHero(hero, GameLiveSnapshot.Disconnected);
+                string[] expected = droppableTargetsByHero[hero.Name]
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(x => x, StringComparer.Ordinal)
+                    .ToArray();
+                string[] actual = aug.BucketWeights.Select(b => b.Name).ToArray();
+                Assert.Equal(actual.Length, actual.Distinct(StringComparer.Ordinal).Count());
+                Assert.Equal(expected, actual.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+                groups += actual.Length;
+                innates += aug.BucketWeights.Count(r => r.Kind == AugmentBucketKind.InnateSkill);
+                upgrades += aug.BucketWeights.Count(r => r.Kind == AugmentBucketKind.ShardOrScepterSkill);
+            }
+            Assert.Equal((186, 29, 12), (groups, innates, upgrades));
+
+            // 2. 6 个仅展示、无词条技能不进入分桶权重，也无法增加已镶
+            var displayOnlyCases = new (string Hero, string Skill)[]
+            {
+                ("祈求者", "元素祈唤"),
+                ("工程师", "发射"),
+                ("凯", "流派变换"),
+                ("贝格至友", "停止尖啸"),
+                ("光之守卫", "炎阳之缚"),
+                ("破晓辰星", "会合"),
+            };
+            foreach (var (heroName, skillName) in displayOnlyCases)
+            {
+                aug.SyncSelectedHero(pack.Heroes.Single(h => h.Name == heroName), GameLiveSnapshot.Disconnected);
+                Assert.DoesNotContain(aug.BucketWeights, b => b.Name == skillName);
+                Assert.Contains(skillName, aug.WeightSummaryText);
+            }
+
+            // 3. 巨魔战将：合并目标 '旋风飞斧（远程） / 旋风飞斧（近战）' 仅占 1 桶，不重复拆分；同局切人保存、新局重置
+            var troll = pack.Heroes.Single(h => h.Name == "巨魔战将");
+            aug.SyncSelectedHero(troll, GameLiveSnapshot.Disconnected);
+            Assert.Equal(5, aug.BucketWeights.Count);
+            var trollMerged = Assert.Single(aug.BucketWeights, b => b.Name == "旋风飞斧（远程） / 旋风飞斧（近战）");
+            Assert.Equal(AugmentBucketKind.RegularSkill, trollMerged.Kind);
+            Assert.True(trollMerged.IsUnlocked);
+            Assert.DoesNotContain(aug.BucketWeights, b => b.Name is "旋风飞斧（远程）" or "旋风飞斧（近战）");
+            aug.IncrementBucketSocket(trollMerged);
+            Assert.Equal(1, trollMerged.SocketedCount);
+
+            // 4. 凯：无目标先天 '流派变换' 不占权重；保留 8 个独立目标 + 4 个 ' / ' 联合目标并显式标明模型假设
+            var kez = pack.Heroes.Single(h => h.Name == "凯");
+            aug.SyncSelectedHero(kez, GameLiveSnapshot.Disconnected);
+            aug.IncrementBucketSocket(trollMerged);
+            Assert.Equal(1, trollMerged.SocketedCount); // 旧页面的行已失效。
+            Assert.Equal(12, aug.BucketWeights.Count);
+            Assert.DoesNotContain(aug.BucketWeights, b => b.Kind == AugmentBucketKind.InnateSkill);
+            string[] kezMergedTargets =
+            [
+                "回音重斩 / 天隼冲击",
+                "制敌爪钩 / 利爪飞掷",
+                "影武长刀 / 翔影之钗",
+                "猛禽之舞 / 渡鸦之纱",
+            ];
+            foreach (string target in kezMergedTargets)
+            {
+                var row = Assert.Single(aug.BucketWeights, b => b.Name == target);
+                Assert.Contains("模型假设", row.RoleTag);
+            }
+            Assert.Contains("模型假设", aug.WeightSummaryText);
+
+            // 切回巨魔战将保留已镶，新局重置清零
+            aug.SyncSelectedHero(troll, GameLiveSnapshot.Disconnected);
+            Assert.Equal(1, aug.BucketWeights.Single(b => b.Id == trollMerged.Id).SocketedCount);
+            aug.ResetMatchSimulation();
+            Assert.Equal(0, aug.BucketWeights.Single(b => b.Id == trollMerged.Id).SocketedCount);
+
+            // 5. 贝格至友：排除 '停止尖啸' 和无独立词条的 '鲸吞'；同时保留独立 '神嚎之沌'（含魔晶状态）、联合 '神嚎之沌 / 鲸吞'（模型假设）、先天 '疯狂之渊'、独立神杖 '彼端触须'
+            var bex = pack.Heroes.Single(h => h.Name == "贝格至友");
+            aug.SyncSelectedHero(bex, Axe(0) with { HeroInternalName = bex.InternalName, HasShard = false, HasScepter = false });
+            Assert.Equal(7, aug.BucketWeights.Count);
+            Assert.DoesNotContain(aug.BucketWeights, b => b.Name is "停止尖啸" or "鲸吞");
+            var bexUlt = Assert.Single(aug.BucketWeights, b => b.Name == "神嚎之沌");
+            Assert.True(bexUlt.IsUnlocked);
+            Assert.Equal(AugmentBucketKind.RegularSkill, bexUlt.Kind);
+            Assert.Contains("魔晶词条未开", bexUlt.RoleTag);
+            var bexMerged = Assert.Single(aug.BucketWeights, b => b.Name == "神嚎之沌 / 鲸吞");
+            Assert.True(bexMerged.IsUnlocked);
+            Assert.Contains("模型假设", bexMerged.RoleTag);
+            Assert.Single(aug.BucketWeights, b => b.Name == "疯狂之渊" && b.Kind == AugmentBucketKind.InnateSkill);
+            var bexScepter = Assert.Single(aug.BucketWeights, b => b.Name == "彼端触须" && b.Kind == AugmentBucketKind.ShardOrScepterSkill);
+            Assert.False(bexScepter.IsUnlocked);
+            aug.IncrementBucketSocket(bexScepter);
+            Assert.Equal(0, bexScepter.SocketedCount);
+
+            aug.SyncSelectedHero(bex, Axe(0) with { HeroInternalName = bex.InternalName, HasShard = true, HasScepter = true });
+            Assert.Contains("魔晶词条已开", aug.BucketWeights.Single(b => b.Name == "神嚎之沌").RoleTag);
+            Assert.True(aug.BucketWeights.Single(b => b.Name == "彼端触须").IsUnlocked);
+        }
+    }
+
+    [Fact]
+    public void DropDisabledAndNonRegularHeroAffixesDoNotCreateBuckets()
+    {
+        static HeroBaseAbilityEntry Ability(string key, string name, string role) =>
+            new(key, name, "", role, "", "", "", 4, [], [], false, [], [], false, false, false, null, "", [], []);
+
+        var hero = new HeroPoolProfile(
+            "测试英雄", "npc_dota_hero_test", "test", "", "力量", "近战", "", "test",
+            [], [], [],
+            BaseAbilities:
+            [
+                Ability("test_q", "常规技能", "basic"),
+                Ability("test_disabled", "禁掉技能", "basic"),
+                Ability("test_event", "奇遇池技能", "basic"),
+                Ability("test_innate_empty", "无词条先天", "innate"),
+            ]);
+
+        var defs = new ActivityDefinitions(
+            "test-build",
+            [
+                new("af_ok", "正常词条", "affix", 1, ["test_q"], null, "", null),
+                new("af_dis", "禁掉词条", "affix", 2, ["test_disabled"], null, "", null),
+                new("af_evt", "奇遇词条", "affix", 3, ["test_event"], "EventNPC", "", null),
+            ],
+            new Dictionary<string, string>());
+
+        var pack = new OverlayDataPack(
+            OverlayDataPack.CurrentSchemaVersion, "test", "test-build",
+            [hero], [], [], [], [], [], new Dictionary<string, string>(),
+            WebAffixes:
+            [
+                new("h-1", "hero_skill", "伤害", hero.Name, "常规技能", "", "", "h1", [], ["af_ok"]),
+                new("h-2", "hero_skill", "禁掉伤害", hero.Name, "禁掉技能", "", "", "h2", [], ["af_dis"], DropDisabled: true),
+                new("h-3", "hero_skill", "奇遇伤害", hero.Name, "奇遇池技能", "", "", "h3", [], ["af_evt"]),
+            ],
+            ActivityDefinitions: defs);
+
+        using var icons = new SkiaIconCatalog(new Dictionary<string, string>());
+        var aug = new AugmentsViewModel(pack, new ActivityCatalog(pack), icons);
+        aug.SyncSelectedHero(hero, GameLiveSnapshot.Disconnected);
+
+        var only = Assert.Single(aug.BucketWeights);
+        Assert.Equal("常规技能", only.Name);
+        Assert.Equal(AugmentBucketKind.RegularSkill, only.Kind);
+        Assert.Contains("禁掉技能", aug.WeightSummaryText);
+        Assert.Contains("奇遇池技能", aug.WeightSummaryText);
+        Assert.Contains("无词条先天", aug.WeightSummaryText);
     }
 
     [Fact]
@@ -430,5 +719,21 @@ public sealed class MidwayMechanicsAdvisorTests
         Assert.Contains("远古（5 档上限）：125", statRow.AncientTooltip);
         CodexPropertyRow cdrRow = new("冷却缩减（%）", "8", "12", "16", "20", HasFourTiers: true);
         Assert.Contains("远古（5 档上限）：24", cdrRow.AncientTooltip);
+    }
+
+    [Fact]
+    public void WorkshopKeepsSocketPercentagesFractionalAndRoundsEachCharge()
+    {
+        var items = new EmbeddedFullPackDataProvider().LoadPack().WebAffixes!.ToDictionary(a => a.Id);
+        foreach (var (copyTier, expected) in new[] { (4, 375.0), (5, 406.25) })
+        {
+            var slot = new BuildSlotConfig("item_octarine_core", 4,
+                [new("is-1", 5), new("is-1", copyTier), new("is-1", 3), new("is-5", 3)]);
+            Assert.Equal(expected, BuildWorkshopCalculator.ComputeSlotCalc(slot, items).TotalStatPct);
+        }
+        var charges = BuildWorkshopCalculator.ComputeSlotCalc(new("item_dagon_5", 3,
+            [new("is-3", 5), new("is-5", 2), null]), items);
+        Assert.Equal(2.30, charges.SocketDetails[0].EffVal, 6);
+        Assert.Equal(2, charges.ExtraCharges);
     }
 }

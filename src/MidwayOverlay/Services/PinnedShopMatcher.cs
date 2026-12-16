@@ -21,7 +21,26 @@ internal sealed record PinnedEquipmentStatus(
     bool IsOwnedComplete,
     bool IsWholeInShop,
     string AlertText,
-    IReadOnlySet<string> ShelfMatchedDirectParts);
+    IReadOnlySet<string> ShelfMatchedDirectParts,
+    ShelfPurchase? DirectOffer = null);
+
+internal readonly record struct ShelfPurchase(int? Price, bool IsQuoted, int? Balance)
+{
+    private int? Shortfall => Price is int p && Balance is int g ? Math.Max(0, p - g) : null;
+    public bool CanBuy => Shortfall == 0;
+    public string HudStatus => Price is null ? "报价待确认" : Shortfall switch
+    {
+        null => "余额未知",
+        0 => "可直购",
+        int gap => $"直购差 {gap:N0} 金",
+    };
+    public string Describe(bool whole)
+    {
+        if (Price is not int price) return "报价待确认";
+        string advice = Shortfall switch { null => "", 0 => whole ? " · 可直购" : " · 金币可买", int gap => $" · 还差 {gap:N0} 金" };
+        return $"{(IsQuoted ? "报价" : "参考价")} {price:N0} 金{advice}";
+    }
+}
 
 internal sealed record PinnedShopEvaluation(
     IReadOnlyDictionary<string, PinnedEquipmentStatus> ByPinnedKey,
@@ -184,7 +203,7 @@ internal static class PinnedShopMatcher
                             matchedDirectParts.Add(partKey);
                             if (seenDirectHitKeys.Add(partKey) && equipByKey.TryGetValue(partKey, out var partEq))
                             {
-                                string priceTag = FormatShelfPriceHint(partEq, currentGold, shelfQuotes);
+                                string priceTag = ShelfPrice(partEq, currentGold, shelfQuotes).Describe(whole: false);
                                 directHits.Add(priceTag.Length > 0 ? $"{partEq.Name}（{priceTag}）" : partEq.Name);
                             }
                         }
@@ -200,7 +219,7 @@ internal static class PinnedShopMatcher
                                 {
                                     if (seenSubHitPairs.Add($"{subKey}->{partKey}") && equipByKey.TryGetValue(subKey, out var subEq))
                                     {
-                                        string priceTag = FormatShelfPriceHint(subEq, currentGold, shelfQuotes);
+                                        string priceTag = ShelfPrice(subEq, currentGold, shelfQuotes).Describe(whole: false);
                                         string label = priceTag.Length > 0
                                             ? $"{subEq.Name}（合{partEq.Name} · {priceTag}）"
                                             : $"{subEq.Name}（合{partEq.Name}）";
@@ -228,11 +247,12 @@ internal static class PinnedShopMatcher
 
             PinnedMatchKind kind;
             string alertText;
+            ShelfPurchase? directOffer = null;
             if (wholeInShop)
             {
                 kind = PinnedMatchKind.WholeItemInShop;
-                string goldDetail = FormatShelfPriceHint(target, currentGold, shelfQuotes, whole: true);
-                alertText = goldDetail.Length > 0 ? $"★ 商店刷出整装（{goldDetail}）" : "★ 商店刷出整装";
+                directOffer = ShelfPrice(target, currentGold, shelfQuotes);
+                alertText = $"★ 商店刷出整装（{directOffer.Value.Describe(whole: true)}）";
                 if (directHits.Count > 0)
                     alertText += $" · 另有散件：{string.Join("、", directHits.Take(2))}";
             }
@@ -262,7 +282,7 @@ internal static class PinnedShopMatcher
                 alertText = string.Empty;
             }
 
-            byPinned[targetKey] = new(targetKey, target.Name, kind, false, wholeInShop, alertText, matchedDirectParts);
+            byPinned[targetKey] = new(targetKey, target.Name, kind, false, wholeInShop, alertText, matchedDirectParts, directOffer);
 
             if (kind is PinnedMatchKind.WholeItemInShop or PinnedMatchKind.ComponentInShop or PinnedMatchKind.ReadyToComplete)
             {
@@ -363,15 +383,10 @@ internal static class PinnedShopMatcher
         }
     }
 
-    private static string FormatShelfPriceHint(EquipmentEntry item, int? gold, IReadOnlyDictionary<string, int?>? quotes, bool whole = false)
+    private static ShelfPurchase ShelfPrice(EquipmentEntry item, int? gold, IReadOnlyDictionary<string, int?>? quotes)
     {
         int? quote = quotes?.GetValueOrDefault(item.Key);
         int? cost = quote ?? (item.Cost > 0 && !item.UsesReferencePrice() ? item.Cost : null);
-        if (cost is not int price) return "报价待确认";
-        string source = quote.HasValue ? "报价" : "参考价";
-        string advice = gold is not int balance ? "" : balance >= price
-            ? whole ? " · 可直购" : " · 金币可买"
-            : $" · 还差 {price - balance:N0} 金";
-        return $"{source} {price:N0} 金{advice}";
+        return new(cost, quote.HasValue, gold);
     }
 }

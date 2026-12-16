@@ -579,6 +579,7 @@
           <!-- 搜索框 + 钉住实时提醒 + 本轮货架快选 + 池过滤胶囊 -->
           <ScrollViewer x:Name="ShopToolsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="6">
+            <views:PendingShelfOfferView DataContext="{Binding Builds}" IsVisible="{Binding HasPendingShelfOffer}" />
             <views:BuildHomeReferenceView DataContext="{Binding Builds}" />
 
             <!-- 钉住装备实时货架/背包提醒横幅 -->
@@ -636,7 +637,7 @@
                               Command="{Binding StartNewShopMatchCommand}" Content="手动新局"
                               ToolTip.Tip="清除本局手录货架、价档、刷次、手动配件及强化记录；保留方案与古董收藏。" />
                     </WrapPanel>
-                    <StackPanel IsVisible="{Binding Builds.ShelfNeedsConfirmation}" Spacing="3">
+                    <StackPanel IsVisible="{Binding Builds.ShowStaleRefreshChoices}" Spacing="3">
                       <TextBlock Text="货架待确认。旧记录已暂停提醒；确认仍在售后再记刷新，或只记录这次刷新。" TextWrapping="Wrap" Foreground="{StaticResource Brush.Accent}" FontSize="12" />
                       <WrapPanel>
                         <Button Classes="quiet-btn active" Content="确认仍是本轮" Command="{Binding Builds.ConfirmShelfCommand}" Margin="0,0,4,3" />
@@ -651,7 +652,7 @@
                 </Border>
                 <TextBox Classes="search-input" Padding="8,4" MinHeight="26"
                          Watermark="快速筛选本轮刷出的装备或散件…" Text="{Binding ShopShelfQuery, Mode=TwoWay}" />
-                <ScrollViewer MaxHeight="132" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer MaxHeight="132" IsEnabled="{Binding !Builds.HasPendingShelfOffer}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                   <ItemsControl ItemsSource="{Binding ShopShelfQuickCandidates}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>

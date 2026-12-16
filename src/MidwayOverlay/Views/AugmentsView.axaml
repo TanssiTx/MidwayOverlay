@@ -146,7 +146,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          <TextBlock Text="按技能分桶模拟，不代表实战单孔概率。纪念品与已镶条数手录；派生技能的实际分桶和首次加成结束条件待核验。第 14 关只掉落（上限 +2），不计入商店。"
+          <TextBlock Text="按可常规掉落的词条目标组模拟分桶，不代表实战单孔概率。无词条展示技能不计入权重；多形态与派生技能按目标组拆分为模型假设，实际分桶和首次加成结束条件待核验。纪念品与已镶条数手录；第 14 关只掉落（上限 +2），不计入商店。"
                      FontSize="10.5" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
