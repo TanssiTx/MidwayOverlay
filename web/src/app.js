@@ -9480,7 +9480,7 @@
       { type: 'unowned_antiques', value: 'all', title: '未获取古董速查', sub: '筛选尚未获取的古董与可用英雄', tag: '古董', hay: '未获取 古董 未收集 antique weihuoqu gudong' },
       { type: 'nav', value: 'equipment', title: '装备与配方', sub: EQUIPMENT.length + ' 件装备与合成树', tag: '视图', hay: '装备 合成 配方 限时特惠 equipment peifang' },
       { type: 'nav', value: 'mechanics', title: '机制与词缀', sub: '难度、稀有度、工具与 ' + (MECHANICS.elites || []).length + ' 种邪异精英词缀', tag: '视图', hay: '机制 邪异精英 精英 词缀 难度 mechanics jizhi' },
-      { type: 'nav', value: 'hidden-mechanics', title: '隐藏机制', sub: '隐藏机制、进阶攻略与黑科技套路 · 最新客户端核验', tag: '视图', hay: '隐藏机制 进阶攻略 黑科技 商店控池 洗邪异 质变奇点 极限输出 首领盲区 hidden mechanics yincang' },
+      { type: 'nav', value: 'hidden-mechanics', title: '隐藏机制', sub: '隐藏机制、进阶攻略与黑科技套路 · 最新客户端核验', tag: '视图', hay: '隐藏机制 进阶攻略 黑科技 商店控池 退货 质变奇点 极限输出 首领盲区 hidden mechanics yincang' },
       { type: 'nav', value: 'all', title: '全部图鉴条目', sub: formatNumber(DATA.items.length) + ' 条图鉴条目与全站搜索', tag: '强化分类', hay: '全部图鉴条目 全部强化 all quanbu' },
       { type: 'nav', value: 'details', title: '属性明细', sub: formatNumber(detailRows.length) + ' 行属性参数', tag: '强化分类', hay: '属性明细 details shuxing' },
     ].concat(DATA.categories.map((c) => ({

@@ -26,7 +26,7 @@ public sealed class MidwayMechanicsAdvisorTests
     }
 
     [Fact]
-    public void ShopWeightsAndRerollCostMatchBuild27397758Rules()
+    public void ShopWeightsAndRerollCostMatchBuild27428287Rules()
     {
         // 三幕加速刷新费：Base + 15n + 5n^2
         Assert.Equal(50, MidwayMechanicsCalculator.CalculateNextRerollCost(0, 0));
