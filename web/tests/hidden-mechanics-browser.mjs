@@ -19,7 +19,34 @@ const keep = () => page.getByRole('button', { name: '保留草稿' }).click();
 const replace = () => page.getByRole('button', { name: '替换并导入' }).click();
 const current = () => page.evaluate(() => JSON.parse(localStorage.getItem(BUILD_STORAGE_KEY)));
 
+async function assertBlessingPanel(strength, missing, ordinaryEffects) {
+  const result = await page.evaluate(() => {
+    const totals = computeBuildTotals(buildState);
+    const card = buildShareCard(buildState);
+    return {
+      strength: Number(document.querySelector('.builder-studio [data-hud="str"]').textContent),
+      shareStrength: card.metrics.find(([name]) => name === '力量')[1],
+      missing: totals.missingBlessings,
+      notice: document.querySelector('.builder-souvenir-strip [role="status"]')?.textContent,
+      shareRow: card.sections.find(s => s.title.startsWith('永久升级')).rows[0],
+      ordinaryEffects: totals.otherEffects.filter(e => e.name.startsWith('永久升级')).length,
+    };
+  });
+  assert.deepEqual([result.strength, result.shareStrength], [strength, strength]);
+  assert.deepEqual(result.missing, missing);
+  assert.equal(result.ordinaryEffects, ordinaryEffects);
+  if (missing.length) {
+    assert.ok(result.notice.includes('未计入：' + missing.join('、')));
+    assert.equal(result.shareRow.label, '永久升级资料不完整');
+    assert.equal(result.shareRow.text, '未计入：' + missing.join('、'));
+  } else {
+    assert.equal(result.notice, undefined);
+    assert.match(result.shareRow.label, /已计入永久升级面板属性/);
+  }
+}
+
 try {
+  const legacyTree = d => d.blessingsTree.tracks.forEach(t => t.nodes.forEach(n => { delete n.type; delete n.value; }));
   const faults = {
     '旧版本': d => { d.meta.clientBuildId = 'older'; },
     '缺树': d => { delete d.blessingsTree; },
@@ -29,6 +56,9 @@ try {
     '节点缺数值': d => { delete d.blessingsTree.tracks[0].nodes[0].value; },
     '自选树缺数值': d => { delete d.blessingsTree.tracks[0].nodes[0].value; },
     '未知升级类型': d => { d.blessingsTree.tracks[0].nodes[0].type = 'unrecognized'; },
+    '自选树未知升级类型': d => { d.blessingsTree.tracks[0].nodes[0].type = 'unrecognized'; },
+    '旧键完整树': legacyTree,
+    '旧键未知升级': d => { legacyTree(d); d.blessingsTree.tracks[0].nodes[0].key = 'unrecognized_1'; },
     '少一项技能强化': d => { d.items = d.items.filter(x => x.id !== 'hs-174'); },
     '缺英雄纪念品池': d => { delete d.heroPools['斧王'].souvenirPool; },
     '缺纪念品': d => { d.items = d.items.filter(x => x.id !== 'se-75'); },
@@ -38,9 +68,20 @@ try {
   };
   await visit('builder');
   await page.locator('.builder-studio').waitFor();
+  const emptyAxe = { hero: '斧王', level: 21, activeSlot: 0, treeMode: 'full', souvenirs: [], slots: Array(6).fill(null) };
+  await page.evaluate(d => {
+    localStorage.setItem(BUILD_STORAGE_KEY, JSON.stringify(d));
+    localStorage.setItem(TREE_STORAGE_KEY, JSON.stringify({'track-1':1}));
+  }, emptyAxe);
+  await page.reload();
+  await page.locator('.builder-studio').waitFor();
+  await assertBlessingPanel(93, [], 31);
+  await page.locator('[data-builder-tree-mode="custom"]').click();
+  await assertBlessingPanel(82, [], 0);
   for (const [name, change] of Object.entries(faults)) {
-    const draft = { hero: '斧王', level: 21, activeSlot: 0, treeMode: name === '自选树缺数值' ? 'custom' : 'full',
-      souvenirs: [], slots: [{ itemKey: 'item_black_king_bar', maxSockets: 2, sockets: [null, null] }, null, null, null, null, null] };
+    const testTypes = name.includes('未知升级') || name.startsWith('旧键');
+    const draft = { ...emptyAxe, treeMode: name.startsWith('自选树') ? 'custom' : 'full',
+      slots: testTypes ? emptyAxe.slots : [{ itemKey: 'item_black_king_bar', maxSockets: 2, sockets: [null, null] }, null, null, null, null, null] };
     await page.evaluate(d => {
       localStorage.setItem(BUILD_STORAGE_KEY, JSON.stringify(d)); localStorage.setItem(TREE_STORAGE_KEY, JSON.stringify({'track-1':1}));
     }, draft);
@@ -54,6 +95,12 @@ try {
     await page.getByRole('button', { name: /隐藏机制.*待核验/ }).waitFor();
     await page.getByRole('button', { name: '打开自组Build', exact: true }).click();
     await page.locator('.builder-studio h1').waitFor();
+    if (testTypes) {
+      if (name === '旧键完整树') await assertBlessingPanel(93, [], 31);
+      else if (draft.treeMode === 'full') await assertBlessingPanel(90, ['属性'], 31);
+      else await assertBlessingPanel(79, ['属性'], 0);
+      assert.equal(await page.evaluate(() => localStorage.getItem(TREE_STORAGE_KEY)), JSON.stringify({'track-1':1}));
+    }
     if (name.includes('缺数值')) {
       await page.getByText(/永久升级资料不完整，未计入：属性/).waitFor();
       const actual = await page.evaluate(() => ({

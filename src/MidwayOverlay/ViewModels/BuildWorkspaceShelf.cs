@@ -34,8 +34,11 @@ public sealed partial class BuildWorkspaceViewModel
     public bool NoOffers => !HasOffers;
     internal IEnumerable<SeenOffer> FreshOffers => IsShelfFresh ? _offers.Where(o => !o.Sold) : [];
     public IEnumerable<string> FreshOfferItemKeys => FreshOffers.Select(o => o.Key);
-    public bool ShelfNeedsConfirmation => !IsShelfFresh && _offers.Any(o => !o.Sold);
+    // 追加时任何旧记录都可能带回报价；刷新记账只关心未售的商品。
+    private bool HasStaleOffers => HasOffers && !IsShelfFresh;
+    public bool ShelfNeedsConfirmation => HasStaleOffers && _offers.Any(o => !o.Sold);
     public bool HasPendingShelfOffer => _pendingShelfOffer is not null;
+    public bool CanRecordShopRefresh => !HasPendingShelfOffer && !ShelfNeedsConfirmation;
     public bool ShowStaleRefreshChoices => ShelfNeedsConfirmation && !HasPendingShelfOffer;
     public string PendingShelfQuestion => _pendingShelfOffer is { } o
         ? $"{_advisor.Label(o.Key)}是同一轮的商品吗？旧货架有 {_offers.Count} 条记录。" : "";
@@ -67,7 +70,7 @@ public sealed partial class BuildWorkspaceViewModel
         foreach (var kv in liveHints) hints[kv.Key] = string.Join("；", kv.Value.Distinct());
         ShelfRows = rows;
         foreach (var n in new[] { nameof(HasOffers), nameof(NoOffers), nameof(ShelfStatus), nameof(ShelfSummary), nameof(ShelfNeedsConfirmation),
-            nameof(HasPendingShelfOffer), nameof(ShowStaleRefreshChoices), nameof(PendingShelfQuestion) }) OnPropertyChanged(n);
+            nameof(HasPendingShelfOffer), nameof(CanRecordShopRefresh), nameof(ShowStaleRefreshChoices), nameof(PendingShelfQuestion) }) OnPropertyChanged(n);
         ShelfOffersChanged?.Invoke();
     }
 
@@ -107,7 +110,7 @@ public sealed partial class BuildWorkspaceViewModel
     private bool AwaitShelfChoice(SeenOffer offer)
     {
         if (HasPendingShelfOffer) return true;
-        if (!ShelfNeedsConfirmation) return false;
+        if (!HasStaleOffers) return false;
         _pendingShelfOffer = offer;
         InvalidateShelf(); Refresh();
         return true;

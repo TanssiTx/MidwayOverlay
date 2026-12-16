@@ -168,9 +168,22 @@ const BLESSING_STATS = {
   bonus_aoe: '作用范围', bonus_spell_lifesteal: '法术吸血%',
 };
 
+// 这些已知效果只列说明，不加到英雄面板。值为旧图鉴的节点键词干；
+// 两种开局强化共用 starting_augment，不能据这个旧键猜测具体档位。
+const BLESSING_NON_STAT_TYPES = new Map([
+  ['starting_enchantment_scroll', 'starting_augment'], ['starting_enchantment_scroll_upgrade', 'starting_augment'],
+  ['potion_effectiveness', 'potion_recovery'], ['starting_life', 'starting_life'],
+  ['max_life_starting_life', 'max_life'], ['bonus_starting_gold', 'starting_gold'],
+  ['shop_reroll_cost', 'shop_reroll_cost'], ['limited_time_offer_slot', 'lto_slot'],
+  ['shop_free_reroll', 'free_reroll'], ['shop_item_slot', 'shop_slot'],
+  ['shop_discount_amount', 'discount_amount'], ['augment_cost', 'augment_cost'],
+  ['life_cost', 'life_cost'], ['shop_discount_item', 'discount_item'], ['luck_increase', 'luck'],
+  ['legendary_augment_chance', 'legendary_augment_chance'], ['augment_frequency', 'augment_frequency'],
+]);
+const LEGACY_NON_STAT_KEYS = new Set(BLESSING_NON_STAT_TYPES.values());
+
 // 旧版离线图鉴只有节点键和“+数值”说明。保留这些快照的面板计算，不借用新版数值。
-function legacyBlessingType(key) {
-  const kind = key.replace(/_\d+$/, '');
+function legacyPanelType(kind) {
   const special = { health_per_level: 'max_health_per_level', mana_per_level: 'max_mana_per_level',
     cooldown: 'cooldown_reduction', aoe_bonus: 'bonus_aoe' };
   return special[kind] || 'bonus_' + kind;
@@ -199,9 +212,15 @@ function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
     table.set(id, entry);
   };
   for (const node of (unlockedNodes || [])) {
-    const stat = BLESSING_STATS[node.type || (node.key && legacyBlessingType(node.key))];
+    const legacy = node.type == null || node.type === '';
+    const stem = legacy && typeof node.key === 'string' ? node.key.replace(/_\d+$/, '') : '';
+    const type = legacy ? legacyPanelType(stem) : node.type;
+    const stat = Object.hasOwn(BLESSING_STATS, type) ? BLESSING_STATS[type] : null;
     if (!stat) {
-      if (node.desc) {
+      const knownEffect = legacy ? LEGACY_NON_STAT_KEYS.has(stem) : BLESSING_NON_STAT_TYPES.has(type);
+      if (!knownEffect) {
+        missingNodes.push(node.name);
+      } else if (node.desc) {
         otherEffects.push({
           slot: -1,
           name: '永久升级 · ' + node.trackName,
@@ -211,7 +230,7 @@ function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
       }
       continue;
     }
-    const value = node.type ? node.value : Number(/^\+(\d+(?:\.\d+)?)(?:%|\s)/.exec(node.desc)?.[1]);
+    const value = legacy ? Number(/^\+(\d+(?:\.\d+)?)(?:%|\s)/.exec(node.desc)?.[1]) : node.value;
     if (!Number.isFinite(value)) {
       missingNodes.push(node.name);
       continue;

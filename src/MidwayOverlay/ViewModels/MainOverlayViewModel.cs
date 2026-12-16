@@ -555,7 +555,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
 
     public int ActiveShopShelfCount => Builds.FreshOffers.Count(o => _equipByKey.ContainsKey(o.Key));
     public bool HasActiveShopShelf => ActiveShopShelfCount > 0;
-    public string ShopShelfPillLabel => Builds.ShelfNeedsConfirmation ? "货架待确认" : HasActiveShopShelf ? $"本轮货架 ({ActiveShopShelfCount})" : "本轮货架";
+    public string ShopShelfPillLabel => !Builds.CanRecordShopRefresh ? "货架待确认" : HasActiveShopShelf ? $"本轮货架 ({ActiveShopShelfCount})" : "本轮货架";
     public bool HasPinnedShopAlerts => PinnedShopAlerts.Count > 0;
     public bool HasOwnedUpgrades => OwnedUpgradeChips.Count > 0;
     public string OwnedUpgradeSummary => HasOwnedUpgrades
@@ -1297,7 +1297,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     private void RecordShopRefreshCore(bool isPaid)
     {
         // 即使计时器的 UI 回调尚未执行，也不能把已过期的货架当成空架记账。
-        if (Builds.ShelfNeedsConfirmation) { Builds.CheckShelfExpiry(); return; }
+        if (!Builds.CanRecordShopRefresh) { Builds.CheckShelfExpiry(); return; }
         foreach (var (key, quote) in GetShopShelfQuotes())
         {
             if (_ownedComponents.GetValueOrDefault(key) > 0 || !_equipByKey.TryGetValue(key, out EquipmentEntry? eq))
@@ -1312,6 +1312,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
 
     private void FinishShopRefresh(bool isPaid)
     {
+        if (Builds.HasPendingShelfOffer) return;
         if (isPaid) ShopPaidRerollCount++;
         if (Builds.HasOffers) Builds.ResetShelfCommand.Execute(null);
         else NotifyShopShelfChanged();
