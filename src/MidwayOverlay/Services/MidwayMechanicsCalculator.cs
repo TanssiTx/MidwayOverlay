@@ -96,7 +96,7 @@ public sealed record FullAugmentBudgetEvaluation(
     string SummaryText);
 
 /// <summary>
-/// 迷乱奇境（Steam Build 27397758）进阶机制纯函数计算引擎：
+/// 迷乱奇境（Steam Build 27428287）进阶机制纯函数计算引擎：
 /// 1) 商店下一次刷新 8 重权重与加速刷新成本；
 /// 2) 强化分桶权重与关卡段位封顶；
 /// 3) 上一关未拿金币与经验跨关结转试算。
@@ -394,7 +394,7 @@ public static class MidwayMechanicsCalculator
     }
 
     /// <summary>
-    /// 计算第 5 档「远古」强化数值（严格对应 Build 27397758 客户端外推逻辑）：
+    /// 计算第 5 档「远古」强化数值（严格对应 Build 27428287 客户端外推逻辑）：
     /// 冷却/魔耗/充能恢复类按第 3→4 档剩余比例等比递减并向上取整（封顶 99%）；
     /// 其余常规数值与整数词条按第 3→4 档跨度线性延伸。
     /// </summary>
