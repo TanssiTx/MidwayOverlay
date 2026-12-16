@@ -626,10 +626,10 @@
                       <Button Classes="filter-pill" Classes.active="{Binding IsShopAct3}" Margin="0,0,6,3" Padding="6,1" MinHeight="20"
                               Command="{Binding SelectShopActCommand}" CommandParameter="2" Content="10–14 关 · 200" />
                       <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
-                              IsVisible="{Binding !Builds.ShelfNeedsConfirmation}" Command="{Binding RecordPaidShopRerollCommand}" Content="跳过并付刷 +1"
+                              IsVisible="{Binding Builds.CanRecordShopRefresh}" Command="{Binding RecordPaidShopRerollCommand}" Content="跳过并付刷 +1"
                               ToolTip.Tip="按未售条目的报价（无报价时用图鉴价）记已见；已知余额够买才记冷宫。" />
                       <Button Classes="quiet-btn" Margin="0,0,4,3" Padding="6,1" MinHeight="20"
-                              IsVisible="{Binding !Builds.ShelfNeedsConfirmation}" Command="{Binding RecordFreeShopRefreshCommand}" Content="免费刷"
+                              IsVisible="{Binding Builds.CanRecordShopRefresh}" Command="{Binding RecordFreeShopRefreshCommand}" Content="免费刷"
                               ToolTip.Tip="同样核算本轮未售商品，不增加付刷次数。" />
                       <Button Classes="quiet-btn" Margin="0,0,0,3" Padding="6,1" MinHeight="20"
                               Command="{Binding AdvanceShopNextRoundCommand}" Content="下一关重置" />

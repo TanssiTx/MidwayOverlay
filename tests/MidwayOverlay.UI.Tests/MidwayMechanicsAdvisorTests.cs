@@ -298,6 +298,88 @@ public sealed class MidwayMechanicsAdvisorTests
     }
 
     [AvaloniaFact]
+    public void SoldOutShelfCanRefreshWithoutCountingSoldEquipmentAsSkipped()
+    {
+        var clock = new ShelfClock();
+        var (vm, windows, feed, _) = CreateSut(clock);
+        using (vm) using (windows)
+        {
+            feed.PushSnapshot(Axe(3500));
+            var card = vm.FilteredEquipment.Single(c => c.Key == "item_black_king_bar");
+            foreach (bool paid in new[] { false, true })
+            {
+                Offer(vm.Builds, card.Key, "3240");
+                vm.Builds.ToggleSoldCommand.Execute(Assert.Single(vm.Builds.ShelfRows));
+                clock.Advance(61);
+                if (paid) vm.RecordPaidShopReroll(); else vm.RecordFreeShopRefresh();
+                Assert.Equal(paid ? 1 : 0, vm.ShopPaidRerollCount);
+                Assert.Empty(vm.Builds.ShelfRows);
+                Assert.Contains("下轮权重 0.2 ", card.NextRefreshHint);
+                Assert.DoesNotContain("已见", card.NextRefreshHint);
+            }
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void SoldOutShelfCannotLendAnExpiredQuoteToANewOffer(bool quick, bool sameRound)
+    {
+        var clock = new ShelfClock();
+        var (vm, windows, feed, _) = CreateSut(clock);
+        using (vm) using (windows)
+        {
+            feed.PushSnapshot(Axe(3500));
+            var bkb = vm.FilteredEquipment.Single(c => c.Key == "item_black_king_bar");
+            vm.TogglePinEquipment(bkb);
+            var hud = Assert.Single(vm.PinnedHud.PinnedRecipes);
+            Offer(vm.Builds, bkb.Key, "3240");
+            vm.Builds.ToggleSoldCommand.Execute(Assert.Single(vm.Builds.ShelfRows));
+            var old = Assert.Single(vm.Builds.ShelfRows);
+            clock.Advance(61);
+
+            void AddNew()
+            {
+                if (quick) vm.ToggleShopShelfItem("item_satanic");
+                else Offer(vm.Builds, "item_satanic", "4567");
+            }
+            AddNew();
+            Assert.True(vm.Builds.HasPendingShelfOffer);
+            vm.Builds.CancelPendingOfferCommand.Execute(null);
+            Assert.True(Assert.Single(vm.Builds.ShelfRows).Sold);
+            Assert.False(vm.HasActiveShopShelf);
+            if (!quick) Assert.Equal("4567", vm.Builds.OfferPrice);
+            AddNew();
+            vm.RecordPaidShopReroll();
+            vm.RecordFreeShopRefresh();
+            vm.CountPaidRefreshOnlyCommand.Execute(null);
+            vm.CountFreeRefreshOnlyCommand.Execute(null);
+            vm.Builds.ToggleSoldCommand.Execute(old);
+            Assert.True(Assert.Single(vm.Builds.ShelfRows).Sold);
+            Assert.True(vm.Builds.HasPendingShelfOffer);
+            Assert.Equal(0, vm.ShopPaidRerollCount);
+
+            if (sameRound) vm.Builds.AppendToConfirmedShelfCommand.Execute(null);
+            else vm.Builds.StartShelfWithOfferCommand.Execute(null);
+            Assert.False(hud.IsWholeInShop);
+            Assert.Equal(1, vm.ActiveShopShelfCount);
+            vm.Builds.ToggleSoldCommand.Execute(old);
+            if (!sameRound)
+            {
+                Assert.DoesNotContain(vm.Builds.ShelfRows, r => r.Id == old.Id);
+                Assert.False(hud.IsWholeInShop);
+                vm.ToggleShopShelfItem(bkb.Key);
+            }
+            Assert.Equal(sameRound ? "可直购" : "直购差 550 金", hud.StatusText);
+            Assert.Contains(sameRound ? "报价 3,240" : "参考价 4,050", hud.ShopAlertText);
+            vm.RecordPaidShopReroll();
+            Assert.Contains(sameRound ? "下轮权重 0.005 " : "下轮权重 0.1 ", bkb.NextRefreshHint);
+        }
+    }
+
+    [AvaloniaFact]
     public void CancellingAStaleAppendPreservesTheOfferDraftAndDoesNotReviveOldGoods()
     {
         var clock = new ShelfClock();
@@ -329,8 +411,10 @@ public sealed class MidwayMechanicsAdvisorTests
         }
     }
 
-    [AvaloniaFact]
-    public void NarrowShopAndWorkbenchOfferTheSameTwoShelfDecisions()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NarrowShopAndWorkbenchOfferTheSameTwoShelfDecisions(bool soldOut)
     {
         var clock = new ShelfClock();
         var (vm, windows, feed, _) = CreateSut(clock);
@@ -338,7 +422,7 @@ public sealed class MidwayMechanicsAdvisorTests
         {
             var drawer = new OverlayDrawerWindow(vm, windows) { Width = 376, Height = 520 };
             var hud = new PinnedHudWindow(vm.PinnedHud, windows) { Width = 292, Height = 165 };
-            string dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../artifacts/round2"));
+            string dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../artifacts", soldOut ? "round3" : "round2"));
             void Capture(Window window, string file)
             {
                 Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
@@ -355,10 +439,14 @@ public sealed class MidwayMechanicsAdvisorTests
                 vm.TogglePinEquipment(vm.FilteredEquipment.Single(c => c.Key == "item_black_king_bar"));
                 Capture(hud, "hud-confirmed-quote.png");
                 Assert.Contains(hud.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "可直购");
+                if (soldOut) vm.Builds.ToggleSoldCommand.Execute(Assert.Single(vm.Builds.ShelfRows));
                 clock.Advance(61);
                 vm.ToggleShopShelfItem("item_satanic");
                 Capture(drawer, "stale-quick-offer.png");
                 var choice = Assert.Single(drawer.GetVisualDescendants().OfType<PendingShelfOfferView>(), p => p.IsEffectivelyVisible);
+                Assert.DoesNotContain(drawer.GetVisualDescendants().OfType<Button>(), b => b.IsEffectivelyVisible &&
+                    (b.Command == vm.RecordPaidShopRerollCommand || b.Command == vm.RecordFreeShopRefreshCommand ||
+                     b.Command == vm.CountPaidRefreshOnlyCommand || b.Command == vm.CountFreeRefreshOnlyCommand));
                 var viewport = drawer.FindControl<ScrollViewer>("ShopToolsScroll")!;
                 Assert.All(choice.GetVisualDescendants().OfType<Button>(), b =>
                 {
