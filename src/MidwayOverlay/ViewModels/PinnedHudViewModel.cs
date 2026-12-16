@@ -4,6 +4,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MidwayOverlay.Models;
+using MidwayOverlay.Services;
 
 namespace MidwayOverlay.ViewModels;
 
@@ -31,14 +32,25 @@ public sealed partial class PinnedRecipeItemViewModel : ObservableObject
     private bool _isWholeInShop;
 
     public bool HasShopAlert => ShopAlertText.Length > 0;
-    public bool IsPositiveStatus => IsOwnedComplete || CanAffordNow || RemainingGoldText == "配件齐备";
+    private ShelfPurchase? _directOffer;
+    internal ShelfPurchase? DirectOffer
+    {
+        get => _directOffer;
+        set
+        {
+            if (!SetProperty(ref _directOffer, value)) return;
+            OnPropertyChanged(nameof(StatusText));
+            OnPropertyChanged(nameof(IsPositiveStatus));
+        }
+    }
+    public bool IsPositiveStatus => IsOwnedComplete || (DirectOffer?.CanBuy ?? (CanAffordNow || RemainingGoldText == "配件齐备"));
     public string StatusText => IsOwnedComplete
         ? "已持有 ✓"
-        : RemainingGoldText == "配件齐备"
+        : DirectOffer?.HudStatus ?? (RemainingGoldText == "配件齐备"
             ? "配件齐备"
             : CanAffordNow && RemainingGoldText.StartsWith("还差", StringComparison.Ordinal)
                 ? $"够钱 · {RemainingGoldText}"
-                : RemainingGoldText;
+                : RemainingGoldText);
 
     public PinnedRecipeItemViewModel(
         string key,

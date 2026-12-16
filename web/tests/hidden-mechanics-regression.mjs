@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { budgetSlots, budgetSlotModifiers } from './budget-slots.mjs';
 
 const source = readFileSync(new URL('../src/hidden-mechanics.js', import.meta.url), 'utf8');
 const syntheticNode = { itemId: 'bl-1', type: 'luck_increase', value: 4, cost: 1 };
@@ -88,22 +89,11 @@ const evalExactDps = (b, ideal) => {
   let eqStr = 0, eqAgi = 0, eqInt = 0, eqDmg = 0, eqAs = 0, eqSpellAmp = 0, eqArmorRed = 0, eqSpellVuln = 0;
   let cdrMult = 0.95, mrRedMult = 1.0, ristulPct = 0.0, hydraMult = 0.0;
   const affSums = new Map(), affCdrs = new Map();
-  let t4Seen = 0;
-
-  for (const [ek, socks] of b.slots) {
-    const effSocks = socks.map(([aid, tier, srcS]) => {
-      let t = tier;
-      if (!ideal) {
-        if (srcS === 'ditto') t = ek === 'item_octarine_core' ? 4 : 3;
-        else if (tier === 4 && (srcS === 'scroll' || srcS === 'comp')) {
-          t4Seen += 1;
-          if (ek === 'item_octarine_core' || t4Seen > 1) t = 3;
-        }
-      }
-      return [aid, t, srcS];
-    });
-    const ampPct = effSocks.filter(([aid]) => aid === 'is-5').reduce((s, [aid, t]) => s + affixRowVal(aid, 0, t, 0), 0);
-    const statPct = effSocks.filter(([aid]) => aid === 'is-1').reduce((s, [aid, t]) => s + affixRowVal(aid, 0, t, ampPct), 0);
+  for (const [ek, effSocks] of budgetSlots(b, ideal)) {
+    const { ampPct, statPct } = budgetSlotModifiers(effSocks, (id, tier) => affixRowVal(id, 0, tier));
+    if (ek === 'item_octarine_core' && (h === '莉娜' || h === '祈求者')) {
+      assert.equal(statPct, ideal ? 406.25 : 375, h + '：玲珑心的百分比应与工坊相同');
+    }
     const m = 1 + statPct / 100;
     const eq = eqByKey.get(ek);
     const ev = {};

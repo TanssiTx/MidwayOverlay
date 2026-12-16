@@ -203,11 +203,12 @@ function buildShareCard(build) {
       rows: svItems.map(sv => ({ icon: sv.icon, label: sv.locName || sv.name, text: (sv.desc || '').slice(0, 80) })),
     });
   }
-  if (build.treeMode && build.treeMode !== 'off' && totals.blessingCount > 0) {
+  const incompleteTree = totals.missingBlessings.length > 0;
+  if (build.treeMode && build.treeMode !== 'off' && (totals.blessingCount > 0 || incompleteTree)) {
     sections.push({
-      title: '永久升级 · ' + (build.treeMode === 'full' ? '满级 64 节点' : '已点 ' + totals.blessingCount + ' 节点'),
-      rows: [{ icon: UI_ICONS.blessingCog || UI_ICONS.cogs || '', label: '已计入永久升级面板属性（' + totals.blessingPoints + ' 点）',
-        text: build.treeMode === 'full' ? '' : BLESSING_TREE.tracks.flatMap(t => {
+      title: '永久升级 · ' + (build.treeMode === 'full' ? '满级升级树' : '已点 ' + totals.blessingCount + ' 节点'),
+      rows: [{ icon: UI_ICONS.blessingCog || UI_ICONS.cogs || '', label: incompleteTree ? '永久升级资料不完整' : '已计入永久升级面板属性（' + totals.blessingPoints + ' 点）',
+        text: incompleteTree ? '未计入：' + [...new Set(totals.missingBlessings)].join('、') : build.treeMode === 'full' ? '' : BLESSING_TREE.tracks.flatMap(t => {
           const depth = (build.treeDepth || treeDepth)[t.id];
           return depth ? [t.name + ' ' + depth + ' 阶'] : [];
         }).join('、') }],

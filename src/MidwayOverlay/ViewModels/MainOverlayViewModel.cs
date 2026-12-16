@@ -1322,6 +1322,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(equipKey) || !_equipByKey.ContainsKey(equipKey)) return;
         Builds.ToggleQuickOffer(equipKey);
+        if (Builds.HasPendingShelfOffer) IsShopShelfOpen = true;
     }
 
     [RelayCommand]

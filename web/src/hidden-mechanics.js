@@ -74,8 +74,8 @@
   // 同一木桩基准下的逐孔配装；从仓库根运行 node web/tests/hidden-mechanics-regression.mjs 可复算。
   const HM_BUDGET_BUILDS = [
     {"hero":"矮人直升机","chosenStat":"int","souvenirs":["se-72","se-25","se-10"],"discSave":2220,"totalSockets":24,"totalGold":37245,"dpsBase":37736,"dpsIdeal":42492,"note":"亲王短刀镶超绝蛙强化增幅放大双远古霜燃伤害，4 孔顶满 30 发每秒弹幕上限。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["sa-44",4,"comp"],["sa-44",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-231",3,"comp"],["hs-231",3,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-231",3,"comp"],["hs-231",2,"comp"],["hs-232",2,"comp"],["hs-235",2,"comp"]]],["item_octarine_core",[["sa-45",3,"comp"],["sa-45",3,"comp"],["hs-243",2,"comp"],["hs-244",2,"comp"]]]]},
-    {"hero":"莉娜","chosenStat":"int","souvenirs":["se-75","se-76","se-25"],"discSave":3050,"totalSockets":20,"totalGold":36705,"dpsBase":18249,"dpsIdeal":35660,"note":"单件满强化质变：双远古基础属性配稀有基础与超绝蛙强化增幅达 406.25% 零冷却，配合血精石与圣斧减 30% 魔抗连发神灭斩（全程常规词条，不依赖神杖池）。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-121",4,"comp"],["hs-174",4,"comp"],["hs-174",3,"free"],["sa-45",3,"free"],["sa-120",3,"free"]]],["item_devastator",[["is-1",3,"scroll"],["is-1",1,"scroll"],["hs-174",3,"comp"],["hs-174",3,"comp"],["hs-174",3,"free"]]],["item_hydras_breath",[["sa-45",3,"comp"],["sa-44",3,"comp"],["hs-174",2,"comp"],["hs-171",2,"comp"],["hs-172",2,"comp"]]]]},
-    {"hero":"祈求者","chosenStat":"int","souvenirs":["se-159","se-160","se-25"],"discSave":3050,"totalSockets":20,"totalGold":34785,"dpsBase":10699,"dpsIdeal":22463,"note":"单件满强化质变：玲珑心双远古配超绝蛙强化增幅达成零冷却无限陨石，全包仅 34,785 金且只穿一双鞋。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-212",4,"comp"],["sa-212",3,"free"],["sa-45",4,"comp"],["sa-45",3,"free"],["hs-341",3,"free"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-45",3,"comp"],["sa-45",3,"comp"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-354",2,"comp"],["hs-354",2,"comp"]]],["item_dc_timeless_relic",[["is-1",2,"scroll"],["hs-354",3,"comp"],["hs-356",2,"comp"]]]]},
+    {"hero":"莉娜","chosenStat":"int","souvenirs":["se-75","se-76","se-25"],"discSave":3050,"totalSockets":20,"totalGold":36705,"dpsBase":17932,"dpsIdeal":35660,"note":"单件满强化质变：双远古基础属性配稀有基础与超绝蛙强化增幅达 406.25% 零冷却，配合血精石与圣斧减 30% 魔抗连发神灭斩（全程常规词条，不依赖神杖池）。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-121",4,"comp"],["hs-174",4,"comp"],["hs-174",3,"free"],["sa-45",3,"free"],["sa-120",3,"free"]]],["item_devastator",[["is-1",3,"scroll"],["is-1",1,"scroll"],["hs-174",3,"comp"],["hs-174",3,"comp"],["hs-174",3,"free"]]],["item_hydras_breath",[["sa-45",3,"comp"],["sa-44",3,"comp"],["hs-174",2,"comp"],["hs-171",2,"comp"],["hs-172",2,"comp"]]]]},
+    {"hero":"祈求者","chosenStat":"int","souvenirs":["se-159","se-160","se-25"],"discSave":3050,"totalSockets":20,"totalGold":34785,"dpsBase":10489,"dpsIdeal":22463,"note":"单件满强化质变：玲珑心双远古配超绝蛙强化增幅达成零冷却无限陨石，全包仅 34,785 金且只穿一双鞋。","slots":[["item_octarine_core",[["is-1",5,"upgrade_scroll"],["is-1",5,"ditto"],["is-1",3,"scroll"],["is-5",3,"doozy"]]],["item_bloodstone",[["is-1",3,"scroll"],["sa-212",4,"comp"],["sa-212",3,"free"],["sa-45",4,"comp"],["sa-45",3,"free"],["hs-341",3,"free"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["sa-45",3,"comp"],["sa-45",3,"comp"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-354",2,"comp"],["hs-354",2,"comp"]]],["item_dc_timeless_relic",[["is-1",2,"scroll"],["hs-354",3,"comp"],["hs-356",2,"comp"]]]]},
     {"hero":"熊战士","chosenStat":"agi","souvenirs":["se-153","se-38","se-127"],"discSave":2100,"totalSockets":25,"totalGold":37470,"dpsBase":13127,"dpsIdeal":14723,"note":"亲王短刀增幅双远古太刀敏捷暴击，本版 8 层基础怒意配守卫之眼破甲。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-85",5,"upgrade_comp"],["sa-85",5,"ditto"],["sa-85",4,"comp"],["sa-85",3,"free"],["sa-85",3,"free"],["sa-85",3,"comp"],["sa-85",3,"comp"]]],["item_treads_of_ermacor",[["is-1",3,"scroll"],["hs-420",3,"free"],["hs-420",3,"free"],["hs-420",3,"comp"],["hs-420",2,"comp"],["hs-420",2,"comp"],["hs-420",2,"comp"]]],["item_watchers_gaze",[["is-1",4,"scroll"],["hs-421",3,"comp"],["hs-421",3,"comp"],["hs-421",2,"comp"]]],["item_ristuls_devotion",[["is-1",2,"scroll"],["hs-421",2,"comp"],["sa-169",3,"comp"],["sa-170",3,"comp"],["hs-419",2,"comp"],["hs-423",2,"comp"]]]]},
     {"hero":"琼英碧灵","chosenStat":"int","souvenirs":["se-88","se-25","se-36"],"discSave":2200,"totalSockets":24,"totalGold":36870,"dpsBase":12970,"dpsIdeal":14491,"note":"亲王短刀、血精石、圣斧与怪蛇之息齐聚本英雄池，越界全魔法伤害绕过首领 65 护甲。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_bloodstone",[["is-1",2,"scroll"],["sa-44",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["hs-29",3,"comp"],["hs-29",2,"comp"]]],["item_devastator",[["is-1",4,"scroll"],["hs-29",2,"comp"],["hs-33",2,"comp"],["hs-32",2,"comp"],["hs-32",2,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["hs-34",2,"comp"],["hs-34",2,"comp"],["hs-30",2,"comp"],["hs-36",2,"comp"]]]]},
     {"hero":"天穹守望者","chosenStat":"int","souvenirs":["se-143","se-142","se-25"],"discSave":2200,"totalSockets":25,"totalGold":36480,"dpsBase":11361,"dpsIdeal":11776,"note":"调谐核心本版延长 6 秒，仅需 1 孔即可本体与分身常驻，亲王短刀增幅双远古霜燃。","slots":[["item_dc_princes_knife",[["is-5",3,"doozy"],["sa-45",5,"upgrade_comp"],["sa-45",5,"ditto"],["sa-45",4,"comp"],["sa-45",3,"free"],["sa-45",3,"free"],["sa-45",3,"comp"],["sa-45",3,"comp"]]],["item_treads_of_ermacor",[["is-1",2,"scroll"],["hs-442",3,"free"],["sa-44",3,"free"],["sa-44",3,"comp"],["sa-44",3,"comp"],["hs-437",2,"comp"],["hs-437",2,"comp"]]],["item_dc_khanda",[["is-1",3,"scroll"],["hs-437",3,"comp"],["hs-437",2,"comp"],["sa-207",3,"comp"],["sa-207",2,"comp"]]],["item_hydras_breath",[["is-1",2,"scroll"],["sa-207",2,"comp"],["hs-433",2,"comp"],["hs-443",2,"comp"],["hs-439",2,"comp"]]]]},
@@ -180,7 +180,7 @@
         case 'starting_enchantment_scroll': effects.push('随机普通强化 ' + value + ' 个'); break;
         case 'starting_enchantment_scroll_upgrade': {
           const rank = hmBonus(n.type, track.nodes.slice(0, to));
-          effects.push('初始强化升至' + RARITY_TIERS[rank].label);
+          effects.push('初始强化升至' + hmRequire(RARITY_TIERS[rank]).label);
           break;
         }
         case 'potion_effectiveness': effects.push('药水效果 +' + value + '%'); break;
@@ -198,10 +198,18 @@
         case 'luck_increase': effects.push('运气 +' + value); break;
         case 'legendary_augment_chance': effects.push('传奇强化基础几率翻倍'); break;
         case 'augment_frequency': effects.push('带强化的配件 +' + value + ' 件'); break;
-        default: effects.push(stat.replace(/%$/, '') + ' +' + value + (stat.endsWith('%') ? '%' : ''));
+        default:
+          hmRequire(typeof stat === 'string' ? stat : null);
+          effects.push(stat.replace(/%$/, '') + ' +' + value + (stat.endsWith('%') ? '%' : ''));
       }
     }
     return effects.join('，');
+  }
+
+  class MissingMechanicsData extends Error {}
+  function hmRequire(value) {
+    if (value == null) throw new MissingMechanicsData();
+    return value;
   }
 
   function makeHiddenMechanicsCatalog() {
@@ -209,11 +217,25 @@
     const { affixShop: shop, lto, combatGoldSplit } = INTERMISSION.rewardRules;
     const gear = key => {
       const full = String(key).startsWith('item_') ? String(key) : 'item_' + key;
-      return equipByKey.get(full) || { key: full, name: String(key), icon: '' };
+      return hmRequire(equipByKey.get(full));
     };
-    const sv = name => souvenirByName.get(name) || { id: '', name, cat: 'souvenir_effect', icon: '' };
-    const item = id => itemById.get(id);
-    const hero = name => heroByName.get(name);
+    const sv = name => hmRequire(souvenirByName.get(name));
+    const item = id => hmRequire(itemById.get(id));
+    const hero = name => hmRequire(heroByName.get(name));
+    // 在发布搜索目录前解析它实际使用的引用，包含只在导入按钮中使用的孔位。
+    for (const build of HM_BUDGET_BUILDS) {
+      hero(build.hero);
+      build.souvenirs.forEach(item);
+      for (const [key, sockets] of build.slots) {
+        gear(key);
+        for (const [affixId] of sockets) item(affixId);
+      }
+    }
+    for (const track of hmTracks) hmRouteGains(track, 0, track.nodes.length);
+    for (const h of DATA.heroes) {
+      const pool = HERO_POOLS[h.name];
+      if (!Array.isArray(pool?.souvenirPool) || !Array.isArray(pool?.flexSouvenirPool)) throw new MissingMechanicsData();
+    }
     const num = n => Number(n).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
     const money = n => num(n) + ' 金';
     const luckNodes = hmNodes.filter(n => n.type === 'luck_increase').map(n => n.value);
@@ -609,7 +631,7 @@
             rows: [
               ['物品基础属性', '25%、50%、75%、100%', '125%', '单插玲珑心找复印哥 100% 复制第 2 颗（共 250%）。'],
               ['物品主动技能', '30%、55%、80%、105%', '130%', '镶在达贡、苍洋魔杖或欺诈师斗篷，拉满爆发与护盾。'],
-              ['物品额外充能', '0、0、0、+1 次', '+2 次', '升远古翻倍为 +2 次；配 2 档强化增幅向上取整变 +3 次（四连发）。'],
+              ['物品额外充能', '0、0、0、+1 次', '+2 次', '按网页和桌面工坊口径，每孔增幅后四舍五入：远古 +2 配 2 档增幅（15%），2.30 仍计 +2 次。'],
               ['强化增幅（全孔威力）', '0%、15%、25%、35%', '+45%', '唯一可用同件增幅：第 12–13 关超绝蛙必送 3 档 +25%，独立卷轴低权重可刷。'],
               ['相邻增幅（相邻强化威力）', '客户端禁用掉落', '无法获取', '客户端已关闭掉落且无事件产出，不可依赖。'],
               ['大招等级、舰队、精灵 +1 词条', '0、0、0、+1', '+2（增幅 +3）', '按 3–4 档跨度外推，整数经增幅向上取整，1 远古配 2 档增幅顶 3 传说。'],
@@ -636,7 +658,7 @@
             rows: [
               [gear('octarine_core'), '20% 冷却，4 孔（5,100 / 特惠 4,080 金）', '全英雄特惠可买；单源达 100% 即全技能与主动装备 0.00 秒瞬发（克莱拉牧杖无冷却缩减）。'],
               [gear('dc_spell_prism'), '20% 冷却，3 孔（5,400 金）', '吃属性被动，单颗远古压至 45% 冷却，与玲珑心、永久升级（5%）独立乘算。'],
-              ['同件强化增幅向上取整', '放大同件其余孔', '多颗增幅相加，整数远离零点向上取整：+1 配 2 档变 +2，+2 变 +3，远古 +3 变 +4。'],
+              ['同件强化增幅', '放大同件其余孔', '两个工坊保留装备属性与主动强化的百分比小数，额外充能按每孔四舍五入。技能条数的取整单独建模；这些计算不验证服务端取整。'],
               ['数值与冷却叠加差异', '线性与乘算', '伤害、范围、持续、概率大多线性相加无硬顶；冷却、魔耗、充能独立乘算，全局冷却无 80% 封顶。'],
             ],
           },
@@ -673,7 +695,7 @@
               [hero('裂魂人'), '沉重骰子无限连锁重击', '叠重击率与骰子倍率，配位面转移护手新增 25% 触发率', '连锁无上限无冷却，本版新增 50% 重击吸血。'],
               [hero('神谕者'), '虚妄之诺全队永生', '四孔零冷却玲珑心（9,580 金）无限刷新全队免死', '续杯只刷时长不结算延后伤害。'],
               [hero('熊战士'), '怒意 8 层与神杖解绑', '基础上限 5/6/7/8 层，远古优先给太刀暴伤，配怒意层数与伤害', '本版已修复神杖吞激怒冷却词条，可放心出神杖。'],
-              [[item('is-3'), sv('阿格隆的幸运胫骨')], '连发与 0.3 秒硬底', '额外充能升远古 +2 次（配增幅 +3 次四连发）；胫骨 3–5 档 7%/12%/17%', '幸运胫骨有 0.3 秒硬底；零冷却需走四孔玲珑心。'],
+              [[item('is-3'), sv('阿格隆的幸运胫骨')], '连发与 0.3 秒硬底', '远古额外充能 +2 次，配 2 档增幅在工坊仍计 +2；胫骨 3–5 档 7%/12%/17%', '幸运胫骨有 0.3 秒硬底；零冷却需走四孔玲珑心。'],
             ],
           },
           {
@@ -871,7 +893,7 @@
                 ? ' · 艾莫克之鞋预设：' + HERO_ATTRIBUTES[b.chosenStat] : '';
               return [
                 hero(b.hero),
-                b.souvenirs.map(id => itemById.get(id)),
+                b.souvenirs.map(item),
                 b.slots.map(([k]) => gear(k)),
                 formatNumber(b.totalGold) + ' 金 · ' + b.totalSockets + ' 孔（余 ' + formatNumber(38000 - b.totalGold) + '，装备折扣省 ' + formatNumber(b.discSave) + ' 金' + ermacorTag + '）',
                 [
@@ -986,7 +1008,15 @@
   }
 
   const hmState = { cat: 'prob-truth', q: '', section: '' };
-  const HIDDEN_MECHANICS_CATALOG = hmVerified ? makeHiddenMechanicsCatalog() : [];
+  function loadHiddenMechanicsCatalog() {
+    if (!hmVerified) return [];
+    try { return makeHiddenMechanicsCatalog(); }
+    catch (e) {
+      if (e instanceof MissingMechanicsData) return [];
+      throw e;
+    }
+  }
+  const HIDDEN_MECHANICS_CATALOG = loadHiddenMechanicsCatalog();
 
   function hmTokens(tokens) {
     return tokens.map(t => t.replace(/福图[娜哪]/g, '福尔图娜')
@@ -1321,7 +1351,7 @@
       dom.viewRoot.innerHTML = '<div class="empty-state"><h2>本版机制资料需要重新核验</h2>' +
         '<p>' + (mismatch
           ? '当前图鉴版本与本页核验的客户端版本不一致。'
-          : '当前图鉴缺少完整的永久升级路线、节点数值或必要规则配置，隐藏机制专题暂不启用。') +
+          : '当前图鉴缺少完整的升级效果、商店规则或专题引用的英雄、装备和词条，隐藏机制专题暂不启用。') +
         '普通图鉴检索与自组Build仍可正常使用。</p>' +
         '<div class="view-header-tools">' +
           '<button type="button" class="btn" data-nav="mechanics">查看机制与词缀</button>' +

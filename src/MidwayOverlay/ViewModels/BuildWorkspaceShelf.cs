@@ -24,6 +24,7 @@ public sealed partial class BuildWorkspaceViewModel
     private long? _confirmedAt;
     private bool IsShelfFresh => _confirmedAt is long start && _shelfClock.GetElapsedTime(start) < ShelfLifetime;
     private ulong? _shelfMatchId;
+    private SeenOffer? _pendingShelfOffer;
     private string? _offerKey, _offerAffixKey;
     [ObservableProperty] private string _offerPrice = "";
     [ObservableProperty] private string _offerLevel = "";
@@ -34,6 +35,10 @@ public sealed partial class BuildWorkspaceViewModel
     internal IEnumerable<SeenOffer> FreshOffers => IsShelfFresh ? _offers.Where(o => !o.Sold) : [];
     public IEnumerable<string> FreshOfferItemKeys => FreshOffers.Select(o => o.Key);
     public bool ShelfNeedsConfirmation => !IsShelfFresh && _offers.Any(o => !o.Sold);
+    public bool HasPendingShelfOffer => _pendingShelfOffer is not null;
+    public bool ShowStaleRefreshChoices => ShelfNeedsConfirmation && !HasPendingShelfOffer;
+    public string PendingShelfQuestion => _pendingShelfOffer is { } o
+        ? $"{_advisor.Label(o.Key)}是同一轮的商品吗？旧货架有 {_offers.Count} 条记录。" : "";
     public string OfferItemLabel => _offerKey is null ? "选择货架上的商品…" : _advisor.Label(_offerKey);
     public string OfferAffixLabel => _offerAffixKey is null ? "选择附带强化…" : _advisor.Label(_offerAffixKey);
     public bool IsStandaloneAffix => _offerKey is not null && _catalog.Find(_offerKey)?.Kind == "affix";
@@ -61,7 +66,8 @@ public sealed partial class BuildWorkspaceViewModel
         }
         foreach (var kv in liveHints) hints[kv.Key] = string.Join("；", kv.Value.Distinct());
         ShelfRows = rows;
-        foreach (var n in new[] { nameof(HasOffers), nameof(NoOffers), nameof(ShelfStatus), nameof(ShelfSummary), nameof(ShelfNeedsConfirmation) }) OnPropertyChanged(n);
+        foreach (var n in new[] { nameof(HasOffers), nameof(NoOffers), nameof(ShelfStatus), nameof(ShelfSummary), nameof(ShelfNeedsConfirmation),
+            nameof(HasPendingShelfOffer), nameof(ShowStaleRefreshChoices), nameof(PendingShelfQuestion) }) OnPropertyChanged(n);
         ShelfOffersChanged?.Invoke();
     }
 
@@ -85,20 +91,64 @@ public sealed partial class BuildWorkspaceViewModel
     {
         if (_confirmedAt.HasValue && !IsShelfFresh) { InvalidateShelf(); Refresh(); }
     }
-    private void ClearShelfCore() { _offers.Clear(); _shelfMatchId = null; InvalidateShelf(); }
+    private void ClearShelfCore() { _offers.Clear(); _shelfMatchId = null; _pendingShelfOffer = null; InvalidateShelf(); }
     [RelayCommand] private void ResetShelf() { ClearShelfCore(); Refresh(); Say("已清空上一轮货架。"); }
-    [RelayCommand] private void ConfirmShelf() { MarkFresh(); Refresh(); Say("已确认以上商品仍在本轮货架。"); }
+    [RelayCommand] private void ConfirmShelf()
+    {
+        if (HasPendingShelfOffer) return;
+        MarkFresh(); Refresh(); Say("已确认以上商品仍在本轮货架。");
+    }
     internal void ToggleQuickOffer(string key)
     {
-        if (!IsShelfFresh) ClearShelfCore();
-        if (_offers.Any(o => o.Key == key && !o.Sold))
+        var offer = new SeenOffer(Guid.NewGuid(), key, [], null, false, QuickPick: true);
+        if (!AwaitShelfChoice(offer)) ApplyOffer(offer, toggleExisting: true);
+    }
+
+    private bool AwaitShelfChoice(SeenOffer offer)
+    {
+        if (HasPendingShelfOffer) return true;
+        if (!ShelfNeedsConfirmation) return false;
+        _pendingShelfOffer = offer;
+        InvalidateShelf(); Refresh();
+        return true;
+    }
+
+    [RelayCommand] private void AppendToConfirmedShelf() => ResolvePendingOffer(replace: false);
+    [RelayCommand] private void StartShelfWithOffer() => ResolvePendingOffer(replace: true);
+    private void ResolvePendingOffer(bool replace)
+    {
+        if (_pendingShelfOffer is not { } offer) return;
+        if (replace) ClearShelfCore();
+        else _pendingShelfOffer = null;
+        // 过期时按钮表示录入，不是标售；确认同轮不得把旧的同名商品反向标售。
+        ApplyOffer(offer, toggleExisting: false);
+        Say(replace ? "已用新录入的商品开始下一轮货架。" : "已确认同一轮货架并录入商品。");
+    }
+
+    [RelayCommand] private void CancelPendingOffer()
+    {
+        if (_pendingShelfOffer is not { } offer) return;
+        _pendingShelfOffer = null;
+        Refresh();
+        if (!offer.QuickPick) Go(Page.Offer);
+    }
+
+    private void ApplyOffer(SeenOffer offer, bool toggleExisting)
+    {
+        string key = offer.Key;
+        if (offer.QuickPick && _offers.Any(o => o.Key == key && !o.Sold))
         {
             // 快选只切换是否在售，保留逐件录入的价格和强化，供工坊撤销已售。
-            for (int i = 0; i < _offers.Count; i++)
-                if (_offers[i].Key == key && !_offers[i].Sold) _offers[i] = _offers[i] with { Sold = true };
+            if (toggleExisting)
+                for (int i = 0; i < _offers.Count; i++)
+                    if (_offers[i].Key == key && !_offers[i].Sold) _offers[i] = _offers[i] with { Sold = true };
         }
         else
-            _offers.Add(new(Guid.NewGuid(), key, [], null, false, QuickPick: true));
+        {
+            int quick = _offers.FindIndex(o => !offer.QuickPick && o.Key == key && o.QuickPick && !o.Sold);
+            if (quick >= 0) _offers[quick] = offer with { Id = _offers[quick].Id };
+            else _offers.Add(offer);
+        }
         _shelfMatchId = _live.MatchId;
         MarkFresh();
         Refresh();
@@ -106,10 +156,11 @@ public sealed partial class BuildWorkspaceViewModel
     [RelayCommand]
     private void ToggleSold(ShelfRow? row)
     {
+        if (HasPendingShelfOffer) return;
         int i = _offers.FindIndex(o => o.Id == row?.Id); if (i < 0) return;
         _offers[i] = _offers[i] with { Sold = !_offers[i].Sold }; Refresh();
     }
-    [RelayCommand] private void RemoveOffer(ShelfRow? row) { if (row is null) return; _offers.RemoveAll(x => x.Id == row.Id); if (!HasOffers) InvalidateShelf(); Refresh(); }
+    [RelayCommand] private void RemoveOffer(ShelfRow? row) { if (row is null || HasPendingShelfOffer) return; _offers.RemoveAll(x => x.Id == row.Id); if (!HasOffers) InvalidateShelf(); Refresh(); }
     [RelayCommand]
     private void NewOffer()
     {
@@ -158,18 +209,13 @@ public sealed partial class BuildWorkspaceViewModel
             if (_offerAffixKey is not null)
             {
                 if (!ReadLevel(out var level)) return;
-                _offerAffixes.Add(new(_offerAffixKey, level)); _offerAffixKey = null;
+                affixes = [.. _offerAffixes, new(_offerAffixKey, level)];
             }
-            affixes = [.. _offerAffixes];
+            else affixes = [.. _offerAffixes];
         }
-        // 旧记录已失效时，新看到的一件商品不能替其他旧商品确认仍在售。
-        if (!IsShelfFresh) ClearShelfCore();
-        _shelfMatchId = _live.MatchId;
-        // 首次详细录入补全快选占位；再次录入同名商品代表货架上的另一件。
-        int quick = _offers.FindIndex(o => o.Key == _offerKey && o.QuickPick && !o.Sold);
-        if (quick >= 0) _offers[quick] = _offers[quick] with { Affixes = affixes, Price = price, QuickPick = false };
-        else _offers.Add(new(Guid.NewGuid(), _offerKey, affixes, price, false));
-        MarkFresh(); Refresh();
+        var offer = new SeenOffer(Guid.NewGuid(), _offerKey, affixes, price, false);
+        if (AwaitShelfChoice(offer)) { Go(Page.Shelf); return; }
+        ApplyOffer(offer, toggleExisting: false);
         Say("已录入看到的商品。游戏商店刷新后请清空上一轮。"); Go(Page.Shelf);
     }
     public void Dispose() { _shelfExpiry.Stop(); _shelfExpiry.Tick -= OnShelfExpired; _workshop?.Dispose(); }

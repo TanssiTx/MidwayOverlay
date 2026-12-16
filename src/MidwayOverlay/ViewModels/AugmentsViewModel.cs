@@ -71,6 +71,7 @@ public sealed partial class AugmentCardViewModel : ObservableObject
     public string TargetLabel { get; init; } = "";
     public bool HasTargetLabel => TargetLabel.Length > 0;
     public string BasePool { get; init; } = ""; // "scepter" | "shard" | "eldritch" | ""
+    public bool IsRegularHeroSkillDrop { get; init; }
     public string Description => Entry.Description;
     public bool HasDescription => Description.Length > 0;
     public string? RefSouvenirId => Entry.RefSouvenirId;
@@ -155,6 +156,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
     private string _weightSummaryText = "";
 
     private readonly Dictionary<(string? Hero, string Id), int> _bucketSocketCounts = [];
+    private string _bucketModelNote = "";
 
     public int TotalCount => _allAugments.Length;
     public bool HasHero => !string.IsNullOrWhiteSpace(ActiveHeroName);
@@ -194,6 +196,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
         _allAugments = (pack.WebAffixes ?? []).Select(af =>
         {
             string basePool = ResolvePool(af, catalog);
+            bool isRegularHeroSkillDrop = IsRegularHeroSkillAffix(af, basePool, catalog);
             SouvenirGuideEntry? sv = !string.IsNullOrWhiteSpace(af.RefSouvenirId)
                 ? souvenirById.GetValueOrDefault(af.RefSouvenirId)
                 : null;
@@ -265,6 +268,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
                 CategoryLabel = catLabel,
                 TargetLabel = targetLabel,
                 BasePool = basePool,
+                IsRegularHeroSkillDrop = isRegularHeroSkillDrop,
                 SouvenirExclusiveHero = sv?.Hero,
                 SouvenirMainHeroes = mainSet,
                 SouvenirFlexHeroes = flexSet,
@@ -407,7 +411,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
     [RelayCommand]
     public void IncrementBucketSocket(AugmentBucketRowViewModel? row)
     {
-        if (row is null || !row.IsUnlocked || row.SocketedCount >= 12) return;
+        if (row is null || !BucketWeights.Contains(row) || !row.IsUnlocked || row.SocketedCount >= 12) return;
         row.SocketedCount++;
         _bucketSocketCounts[(_activeHero?.InternalName, row.Id)] = row.SocketedCount;
         RecalculateBucketWeights();
@@ -416,7 +420,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
     [RelayCommand]
     public void DecrementBucketSocket(AugmentBucketRowViewModel? row)
     {
-        if (row is null || row.SocketedCount <= 0) return;
+        if (row is null || !BucketWeights.Contains(row) || !row.IsUnlocked || row.SocketedCount <= 0) return;
         row.SocketedCount--;
         _bucketSocketCounts[(_activeHero?.InternalName, row.Id)] = row.SocketedCount;
         RecalculateBucketWeights();
@@ -434,34 +438,57 @@ public sealed partial class AugmentsViewModel : ObservableObject
     private void RebuildBucketWeights()
     {
         BucketWeights.Clear();
+        _bucketModelNote = "";
         void Add(string id, string name, AugmentBucketKind kind, string tag, bool unlocked = true) =>
             BucketWeights.Add(new(id, name, kind, tag, unlocked)
             {
                 SocketedCount = _bucketSocketCounts.GetValueOrDefault((_activeHero?.InternalName, id))
             });
 
-        if (_activeHero is { BaseAbilities.Count: > 0 } hero)
+        if (_activeHero is { } hero)
         {
-            var upgrades = _allAugments.Where(a => a.HeroName == hero.Name && a.Category == "hero_skill" &&
-                    !a.Entry.DropDisabled && a.BasePool is "shard" or "scepter")
-                .ToLookup(a => a.TargetName, a => a.BasePool, StringComparer.Ordinal);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (HeroBaseAbilityEntry ab in hero.BaseAbilities)
+            IReadOnlyList<HeroBaseAbilityEntry> baseAbilities = hero.BaseAbilities ?? [];
+            var baseByName = new Dictionary<string, (HeroBaseAbilityEntry Ability, int Index)>(StringComparer.Ordinal);
+            for (int i = 0; i < baseAbilities.Count; i++)
+                baseByName.TryAdd(baseAbilities[i].Name, (baseAbilities[i], i));
+
+            var targetGroups = _allAugments
+                .Where(a => a.IsRegularHeroSkillDrop && string.Equals(a.HeroName, hero.Name, StringComparison.Ordinal))
+                .GroupBy(a => a.TargetName.Trim(), StringComparer.Ordinal);
+            var targets = targetGroups.Select(g =>
             {
-                if (!seen.Add(ab.Name)) continue;
-                bool innate = ab.Role == "innate";
+                var parts = g.Key.Split(" / ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                int order = parts.Where(baseByName.ContainsKey).Select(p => baseByName[p].Index).DefaultIfEmpty(int.MaxValue).Min();
+                return (Name: g.Key, Parts: parts, Order: order, Pools: g.Select(a => a.BasePool).ToHashSet(StringComparer.Ordinal));
+            }).OrderBy(t => !t.Pools.Contains("")).ThenBy(t => t.Order).ThenBy(t => t.Parts.Length).ThenBy(t => t.Name, StringComparer.Ordinal);
+
+            // 一个可镶目标只占一个桶。联合目标用完整目标名作键，同时存在的单技能目标仍独立。
+            var covered = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (name, parts, _, pools) in targets)
+            {
+                covered.UnionWith(parts);
+                bool shard = pools.Contains("shard"), scepter = pools.Contains("scepter");
+                if (!pools.Contains(""))
+                {
+                    string upgrade = shard && scepter ? "魔晶或神杖" : shard ? "魔晶技能" : "神杖技能";
+                    Add($"upgrade:{name}", name, AugmentBucketKind.ShardOrScepterSkill, upgrade, shard && ShardUnlocked || scepter && ScepterUnlocked);
+                    continue;
+                }
+                bool innate = parts.Length > 0 && parts.All(p => baseByName.TryGetValue(p, out var part) && part.Ability.Role == "innate");
                 string tag = innate ? "先天 0.5" : "技能 1.0";
-                if (upgrades[ab.Name].Contains("shard")) tag += ShardUnlocked ? " · 魔晶词条已开" : " · 魔晶词条未开";
-                if (upgrades[ab.Name].Contains("scepter")) tag += ScepterUnlocked ? " · 神杖词条已开" : " · 神杖词条未开";
-                Add($"skill:{ab.Key}", ab.Name, innate ? AugmentBucketKind.InnateSkill : AugmentBucketKind.RegularSkill, tag);
+                if (parts.Length > 1) tag += " · 联合目标（模型假设）";
+                if (shard) tag += ShardUnlocked ? " · 魔晶词条已开" : " · 魔晶词条未开";
+                if (scepter) tag += ScepterUnlocked ? " · 神杖词条已开" : " · 神杖词条未开";
+                string id = baseByName.TryGetValue(name, out var single) ? $"skill:{single.Ability.Key}" : $"target:{name}";
+                Add(id, name, innate ? AugmentBucketKind.InnateSkill : AugmentBucketKind.RegularSkill, tag);
             }
-            foreach (var target in upgrades.Where(g => !string.IsNullOrEmpty(g.Key) && !seen.Contains(g.Key)))
-            {
-                bool shard = target.Contains("shard"), scepter = target.Contains("scepter");
-                Add($"upgrade:{target.Key}", target.Key, AugmentBucketKind.ShardOrScepterSkill,
-                    shard && scepter ? "魔晶或神杖" : shard ? "魔晶技能" : "神杖技能",
-                    shard && ShardUnlocked || scepter && ScepterUnlocked);
-            }
+            var skippedDisplaySkills = baseByName.Keys.Where(name => !covered.Contains(name)).ToArray();
+            List<string> notes = [];
+            if (skippedDisplaySkills.Length > 0)
+                notes.Add($"无可镶词条，未计入：{string.Join('、', skippedDisplaySkills)}");
+            if (BucketWeights.Count(r => r.Kind == AugmentBucketKind.RegularSkill) > 4)
+                notes.Add("模型假设：派生技能与联合目标按图鉴词条分组");
+            _bucketModelNote = string.Join(" · ", notes);
         }
         else
         {
@@ -501,7 +528,7 @@ public sealed partial class AugmentsViewModel : ObservableObject
             HasFirstUnlockBonus: b.Kind == AugmentBucketKind.ShardOrScepterSkill && b.IsUnlocked && SimulateFirstUnlockBonus)).ToArray();
 
         var eval = MidwayMechanicsCalculator.EvaluateAugmentBuckets(inputs, WeightRoundNumber, IsComponentCarrier);
-        WeightSummaryText = eval.SummaryText;
+        WeightSummaryText = _bucketModelNote.Length > 0 ? $"{eval.SummaryText} · {_bucketModelNote}" : eval.SummaryText;
 
         for (int i = 0; i < BucketWeights.Count && i < eval.Buckets.Count; i++)
         {
@@ -725,6 +752,26 @@ public sealed partial class AugmentsViewModel : ObservableObject
                 return pool;
         }
         return "";
+    }
+
+    private static bool IsRegularHeroSkillAffix(WebAffixEntry af, string basePool, ActivityCatalog catalog)
+    {
+        if (af.Category != "hero_skill" || af.DropDisabled || string.IsNullOrWhiteSpace(af.Target))
+            return false;
+        if (basePool == "eldritch")
+            return false;
+        foreach (string key in af.ActivityKeys ?? [])
+        {
+            var def = catalog.Find(key);
+            if (def is null) continue;
+            if (!string.IsNullOrEmpty(def.Kind) && !def.Kind.Equals("affix", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (def.Pool is { Length: > 0 } pool &&
+                !pool.Equals("shard", StringComparison.OrdinalIgnoreCase) &&
+                !pool.Equals("scepter", StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return true;
     }
 
     private static string FormatPoolBadge(string basePool, bool? hasScepter, bool? hasShard) => basePool switch

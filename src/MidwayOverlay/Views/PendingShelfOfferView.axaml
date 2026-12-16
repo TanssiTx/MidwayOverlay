@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MidwayOverlay.ViewModels"
+             x:Class="MidwayOverlay.Views.PendingShelfOfferView" x:DataType="vm:BuildWorkspaceViewModel">
+  <StackPanel Spacing="4">
+    <TextBlock Text="{Binding PendingShelfQuestion}" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Accent}" />
+    <WrapPanel>
+      <Button Classes="quiet-btn active" Content="同轮，保留并录入" Command="{Binding AppendToConfirmedShelfCommand}" Margin="0,0,4,3" />
+      <Button Classes="quiet-btn" Content="换架，只录新商品" Command="{Binding StartShelfWithOfferCommand}" Margin="0,0,4,3" />
+      <Button Classes="quiet-btn" Content="取消" Command="{Binding CancelPendingOfferCommand}" />
+    </WrapPanel>
+  </StackPanel>
+</UserControl>

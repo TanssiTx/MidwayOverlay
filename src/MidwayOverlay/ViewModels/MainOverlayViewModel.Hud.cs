@@ -86,30 +86,24 @@ public sealed partial class MainOverlayViewModel
                     .All(pair => pair.existing.Key == pair.card.Key &&
                                  ReferenceEquals(pair.existing.Components, pair.card.Components) &&
                                  pair.existing.SourceBadge == pair.card.SourceBadge);
-            if (sameRecipes)
-            {
-                for (int i = 0; i < desired.Count; i++)
-                {
-                    var card = desired[i];
-                    _pinnedStatuses.TryGetValue(card.Key, out var status);
-                    group.PinnedRecipes[i].RemainingGoldText = card.RemainingGoldText;
-                    group.PinnedRecipes[i].CanAffordNow = card.CanAffordNow;
-                    group.PinnedRecipes[i].IsOwnedComplete = status?.IsOwnedComplete ?? false;
-                    group.PinnedRecipes[i].ShopAlertText = status?.Kind is PinnedMatchKind.WholeItemInShop or PinnedMatchKind.ComponentInShop ? status.AlertText : string.Empty;
-                    group.PinnedRecipes[i].IsWholeInShop = status?.IsWholeInShop ?? false;
-                }
-            }
-            else
+            if (!sameRecipes)
             {
                 group.PinnedRecipes.Clear();
                 foreach (var card in desired)
-                {
-                    _pinnedStatuses.TryGetValue(card.Key, out var status);
-                    string alert = status?.Kind is PinnedMatchKind.WholeItemInShop or PinnedMatchKind.ComponentInShop ? status.AlertText : string.Empty;
                     group.PinnedRecipes.Add(new(card.Key, card.Name, card.SourceBadge, card.Icon,
-                        card.Components, card.RemainingGoldText, card.CanAffordNow,
-                        status?.IsOwnedComplete ?? false, alert, status?.IsWholeInShop ?? false));
-                }
+                        card.Components, card.RemainingGoldText, card.CanAffordNow));
+            }
+            for (int i = 0; i < desired.Count; i++)
+            {
+                var card = desired[i];
+                var row = group.PinnedRecipes[i];
+                _pinnedStatuses.TryGetValue(card.Key, out var status);
+                row.RemainingGoldText = card.RemainingGoldText;
+                row.CanAffordNow = card.CanAffordNow;
+                row.IsOwnedComplete = status?.IsOwnedComplete ?? false;
+                row.DirectOffer = status?.DirectOffer;
+                row.IsWholeInShop = status?.IsWholeInShop ?? false;
+                row.ShopAlertText = status?.Kind is PinnedMatchKind.WholeItemInShop or PinnedMatchKind.ComponentInShop ? status.AlertText : string.Empty;
             }
             var bonus = BonusRounds.FirstOrDefault(b => b.Key == group.BonusKey);
             if (bonus is null)

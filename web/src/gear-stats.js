@@ -177,6 +177,7 @@ function legacyBlessingType(key) {
 }
 
 function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
+  const missingNodes = [];
   const primaryNames = { str: '力量', agi: '敏捷', int: '智力' };
   const add = (label, pct, node, raw, noteExtra) => {
     const id = label + (pct ? '%' : '');
@@ -198,7 +199,7 @@ function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
     table.set(id, entry);
   };
   for (const node of (unlockedNodes || [])) {
-    const stat = BLESSING_STATS[node.type || legacyBlessingType(node.key)];
+    const stat = BLESSING_STATS[node.type || (node.key && legacyBlessingType(node.key))];
     if (!stat) {
       if (node.desc) {
         otherEffects.push({
@@ -211,7 +212,10 @@ function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
       continue;
     }
     const value = node.type ? node.value : Number(/^\+(\d+(?:\.\d+)?)(?:%|\s)/.exec(node.desc)?.[1]);
-    if (!Number.isFinite(value)) throw new Error('永久升级数值缺失：' + node.name);
+    if (!Number.isFinite(value)) {
+      missingNodes.push(node.name);
+      continue;
+    }
     if (stat === '主属性') {
       if (heroStats && heroStats.primary === 'all') {
         const split = value / 3;
@@ -230,4 +234,5 @@ function collectBlessingStats(table, otherEffects, unlockedNodes, heroStats) {
       add(stat.replace(/%$/, ''), stat.endsWith('%'), node, value, '');
     }
   }
+  return missingNodes;
 }
