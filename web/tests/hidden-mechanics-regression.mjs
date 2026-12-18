@@ -17,7 +17,7 @@ function loadUnverified(clientBuildId, rows) {
 const { builds, badge } = loadUnverified('older', tracks);
 assert.equal(badge, '待核验');
 for (const invalid of [undefined, [], tracks.slice(1), tracks.map((t, i) => i === 0 || i === 7 ? {...t, nodes: t.nodes.slice(1)} : t)])
-  assert.equal(loadUnverified('27428287', invalid).badge, '待核验');
+  assert.equal(loadUnverified('27487976', invalid).badge, '待核验');
 console.log('通过：版本或升级树不完整时专题仍可初始化为待核验。');
 if (process.argv.includes('--synthetic')) process.exit(0);
 
@@ -31,7 +31,7 @@ const html = readFileSync(argument('--codex') || fileURLToPath(new URL('../outpu
 const raw = /<script\b[^>]*\bid=["']codex-data["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
 assert.ok(raw, '离线图鉴缺少 codex-data');
 const baseCodex = JSON.parse(raw[1]);
-assert.equal(String(baseCodex.meta.clientBuildId), '27428287');
+assert.equal(String(baseCodex.meta.clientBuildId), '27487976');
 const statsFile = argument('--hero-stats');
 const heroStatsByName = statsFile ? JSON.parse(readFileSync(statsFile, 'utf8')).heroes
   : Object.fromEntries(baseCodex.heroes.map(h => [h.name, h.stats]));
@@ -188,7 +188,7 @@ const evalExactDps = (b, ideal) => {
   } else if (h === '熊战士') {
     const asTot = Math.min(700, (100 + A + 15 + eqAs + 200 + sumA('hs-419', 0)) * 1.05);
     const aps = (asTot / (100 * bat)) * (1 + 0.133 * 0.4);
-    const avgFs = 0.88 * (8 + sumA('hs-421', 0)) * (42 + sumA('hs-420', 0));
+    const avgFs = 0.88 * (9 + sumA('hs-421', 0)) * (42 + sumA('hs-420', 0));
     const bdCh = Math.min(1, 0.15 + sumA('sa-85', 0) / 100);
     const bdMult = 1 + (1 + sumA('sa-85', 1)) / 100 * A;
     const critEv = 0.133 * bdMult + 0.867 * (bdCh * bdMult + (1 - bdCh));

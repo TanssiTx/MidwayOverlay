@@ -5473,12 +5473,17 @@
     const abis = u.abilities || [];
     const abiPreview = abis.length
       ? '<div class="unit-abi-preview">' +
-          abis.slice(0, 3).map((a) => (
-            '<span><span class="unit-abi-tag">' + highlightText(a.name, tokens) + '</span> ' +
-              renderEnemyDamageHtml(a, tokens) +
-              (a.cd ? '（' + esc(a.cd) + '）' : '') + '：' + highlightText(a.desc, tokens) + '</span>'
+          abis.map((a) => (
+            '<div class="unit-abi-item">' +
+              '<div class="unit-abi-head">' +
+                '<span class="unit-abi-tag">' + highlightText(a.name, tokens) + '</span> ' +
+                renderEnemyDamageHtml(a, tokens) +
+                (a.cd ? '<span class="unit-abi-cd">冷却 ' + esc(a.cd) + '</span>' : '') +
+                (a.desc ? '<span class="unit-abi-desc">' + highlightText(a.desc, tokens) + '</span>' : '') +
+              '</div>' +
+              renderEnemyParamsHtml(a, tokens, true) +
+            '</div>'
           )).join('') +
-          (abis.length > 3 ? '<span class="section-meta">其余 ' + (abis.length - 3) + ' 项技能点击查看</span>' : '') +
         '</div>'
       : '';
     return (
@@ -5999,8 +6004,22 @@
       highlightText(enemyDamageLabel(ab), tokens) + '</span>';
   }
 
-  function renderBossSkillCardHtml(ab, tokens) {
+  function renderEnemyParamsHtml(ab, tokens, compact) {
     const params = ab.params || [];
+    if (!params.length) return '';
+    return (
+      '<div class="boss-param-list' + (compact ? ' boss-param-list--compact' : '') + '">' +
+        params.map((p) => (
+          '<span class="boss-param-chip' + (p.scales ? ' is-scaled' : '') + '"' + (p.scales ? ' title="随挑战难度变化"' : '') + '>' +
+            '<span>' + highlightText(p.label, tokens) + '</span>' +
+            '<span class="boss-param-val">' + highlightText(p.value, tokens) + '</span>' +
+          '</span>'
+        )).join('') +
+      '</div>'
+    );
+  }
+
+  function renderBossSkillCardHtml(ab, tokens) {
     return (
       '<div class="boss-skill-card">' +
         '<div class="boss-skill-head">' +
@@ -6012,16 +6031,7 @@
           '</div>' +
         '</div>' +
         (ab.desc ? '<p class="boss-skill-desc">' + highlightText(ab.desc, tokens) + '</p>' : '') +
-        (params.length
-          ? '<div class="boss-param-list">' +
-              params.map((p) => (
-                '<span class="boss-param-chip' + (p.scales ? ' is-scaled' : '') + '"' + (p.scales ? ' title="随挑战难度变化"' : '') + '>' +
-                  '<span>' + esc(p.label) + '</span>' +
-                  '<span class="boss-param-val">' + esc(p.value) + '</span>' +
-                '</span>'
-              )).join('') +
-            '</div>'
-          : '') +
+        renderEnemyParamsHtml(ab, tokens, false) +
       '</div>'
     );
   }
@@ -11196,8 +11206,11 @@
       const u = ENEMY_UNITS[unitKey];
       if (!u) return '';
       const abis = (u.abilities || []).slice(0, 4).map((ab) => (
-        '<div class="hover-preview-unit-abi"><strong>' + esc(ab.name) + '</strong> ' + renderEnemyDamageHtml(ab, []) +
-        (ab.cd ? ' <span class="section-meta">冷却 ' + esc(ab.cd) + '</span>' : '') + '</div>'
+        '<div class="hover-preview-unit-abi">' +
+          '<div class="hover-preview-unit-abi-head"><strong>' + esc(ab.name) + '</strong> ' + renderEnemyDamageHtml(ab, []) +
+          (ab.cd ? ' <span class="section-meta">冷却 ' + esc(ab.cd) + '</span>' : '') + '</div>' +
+          renderEnemyParamsHtml(ab, [], true) +
+        '</div>'
       )).join('');
       return (
         '<div class="hover-preview-card">' +
@@ -11339,7 +11352,10 @@
       const u = ENEMY_UNITS[inspectorExtra.key];
       if (u) {
         const lines = ['[怪物] ' + u.name + '（' + u.role + '）生命 ' + u.hp + ' / 攻击 ' + formatUnitAttack(u) + ' / 护甲 ' + u.armor + ' / 移速 ' + u.ms];
-        (u.abilities || []).forEach((a) => lines.push('- ' + a.name + ' · ' + enemyDamageLabel(a) + (a.cd ? '（冷却 ' + a.cd + '）' : '') + '：' + a.desc));
+        (u.abilities || []).forEach((a) => {
+          const pTxt = (a.params || []).length ? ' [' + a.params.map((p) => p.label + ' ' + p.value).join(' / ') + ']' : '';
+          lines.push('- ' + a.name + ' · ' + enemyDamageLabel(a) + (a.cd ? '（冷却 ' + a.cd + '）' : '') + '：' + a.desc + pTxt);
+        });
         summary = lines.join('\n');
       }
     }

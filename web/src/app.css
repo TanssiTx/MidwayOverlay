@@ -4924,16 +4924,40 @@ body.is-builder-view .builder-workarea {
 
 .unit-abi-preview {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2xs) var(--space-sm);
+  flex-direction: column;
+  gap: var(--space-xs);
   font-size: var(--text-body-sm);
   color: var(--color-ink-2);
   line-height: 1.5;
 }
 
+.unit-abi-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+}
+
+.unit-abi-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3xs) var(--space-xs);
+}
+
 .unit-abi-tag {
   color: var(--color-accent);
   font-weight: 500;
+}
+
+.unit-abi-cd {
+  font-family: var(--font-outlier);
+  font-size: var(--text-xs);
+  color: var(--dt-mana);
+  font-variant-numeric: tabular-nums;
+}
+
+.unit-abi-desc {
+  color: var(--color-ink-2);
 }
 
 /* Boss Dossier Layout */
@@ -5111,6 +5135,15 @@ body.is-builder-view .builder-workarea {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2xs);
+}
+
+.boss-param-list--compact {
+  gap: 4px;
+}
+
+.boss-param-list--compact .boss-param-chip {
+  padding: 1px 6px;
+  font-size: 11.5px;
 }
 
 .boss-param-chip {
@@ -7029,9 +7062,22 @@ body.is-builder-view .builder-workarea {
 .hover-preview-unit-abis {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: var(--text-xs);
   color: var(--color-ink-2);
+}
+
+.hover-preview-unit-abi {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hover-preview-unit-abi-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
 }
 
 /* Equipment toolbox: leaf decomposition & reverse recipe lookup */
