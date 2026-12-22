@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using MidwayOverlay.Contracts;
 using MidwayOverlay.Models;
 using MidwayOverlay.Services;
+using MidwayOverlay.Services.ShopShelf;
 
 namespace MidwayOverlay.ViewModels;
 
@@ -204,6 +205,21 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public bool ReplayVerificationEnabled { get; private set; }
     internal event Action<bool>? ReplayVerificationChanged;
     public bool AutoCollectPostGame { get; private set; }
+    private readonly ShopShelfScanController _shopShelfController;
+    private bool _applyingAutoScanPref;
+    [ObservableProperty] private bool _autoScanShopShelf = true;
+    [ObservableProperty] private string _shopShelfAutoStatusText = "已启用自动读架 · 等待打开游戏内迷乱奇境商店";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ScanShopShelfTooltip))]
+    private string _shopShelfScanHotkeyHint = OverlayShortcuts.DefaultShopShelfScan.ToString();
+    public string ScanShopShelfTooltip =>
+        $"立即扫描游戏商店货架（快捷键：{ShopShelfScanHotkeyHint}）；若主窗口正遮挡商店将自动瞬时避让并重采。";
+
+    partial void OnAutoScanShopShelfChanged(bool value)
+    {
+        if (_applyingAutoScanPref) return;
+        _shopShelfController?.SetAutoEnabled(value);
+        PersistPrefs();
+    }
     public bool IsSteamCacheCollectorActive => _captureEnabled || AutoCollectPostGame;
     internal event Action<bool>? PostGameSettingChanged;
     [ObservableProperty] private string _postGameStatus = "";
@@ -417,6 +433,9 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private EquipmentPoolFilter _activePoolFilter = EquipmentPoolFilter.AllCraftable;
+
+    [ObservableProperty]
+    private bool _sortEquipmentByWeight;
 
     [ObservableProperty]
     private HeroOptionViewModel? _selectedHero;
@@ -715,7 +734,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     public string ReverseLookupBannerText => HasReverseLookup
         ? $"散件反查：{ReverseLookupComponentName}（命中 {FilteredEquipment.Count} 件可合成目标）"
         : string.Empty;
-    public string ResultSummaryText => $"{SelectedHero?.Name ?? "全部装备"} · {FilteredEquipment.Count} / {_heroEquipmentCatalog.Count} 件";
+    public string ResultSummaryText => $"{SelectedHero?.Name ?? "全部装备"} · {FilteredEquipment.Count} / {_heroEquipmentCatalog.Count} 件"
+        + (HasHero && SortEquipmentByWeight ? " · 按权重" : "");
     public string DataScopeBadge => _pack.PackKind == "seed"
         ? $"种子数据（{_pack.Heroes.Count} 英雄 / {_pack.Equipment.Count} 装备）"
         : $"全量图鉴 Build {_pack.SourceBuildId}";
@@ -728,7 +748,9 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         IUserPreferencesStore prefsStore,
         string? workspaceDirectory = null,
         IMatchRecorder? journal = null, ILiveMatchCapture? liveCapture = null, ActivityCatalog? activityCatalog = null,Uri? websiteEndpoint=null,
-        TimeProvider? shelfClock = null)
+        TimeProvider? shelfClock = null,
+        IScreenFrameSource? screenFrameSource = null,
+        TimeProvider? shopShelfClock = null)
     {
         _icons = iconCatalog;
         _windowService = windowService;
@@ -797,6 +819,21 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             Trace.TraceWarning($"读取偏好失败：{e.Message}");
             OperationNotice = "无法读取偏好；本次使用默认设置，不覆盖原文件。";
         }
+        _applyingAutoScanPref = true;
+        try { AutoScanShopShelf = prefs.AutoScanShopShelf; }
+        finally { _applyingAutoScanPref = false; }
+        ShopShelfAutoStatusText = AutoScanShopShelf
+            ? "已启用自动读架 · 等待打开游戏内迷乱奇境商店"
+            : "自动读架已关闭 · 可用快捷键手动扫描";
+        var shopMatcher = new ShopShelfIconMatcher(_pack, _icons);
+        var shopScanner = new ShopShelfVisionScanner(shopMatcher);
+        _shopShelfController = new ShopShelfScanController(
+            screenFrameSource ?? new NoOpScreenFrameSource(),
+            shopScanner,
+            OnShopShelfTransition,
+            shopShelfClock ?? shelfClock,
+            AutoScanShopShelf);
+        Builds.ManualScanHandler = () => _shopShelfController.ScanNowAsync();
         Souvenirs = new(_pack, iconCatalog, heroName => SelectHero(heroName));
         Augments = new(_pack, Catalog, iconCatalog,
             jumpToSouvenir: souvenirIdOrName =>
@@ -831,7 +868,11 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
                     Souvenirs.SelectByIdOrName(souvenirIdOrName);
             },
             openUncraftedAntiques: ShowUncraftedAntiquesInShop,
-            progressChanged: PersistPrefs,
+            progressChanged: () =>
+            {
+                if (Codex is not null) Augments.SyncSavedBlessingDepths(Codex.ExportTrackDepths());
+                PersistPrefs();
+            },
             savedAchievements: prefs.CompletedAchievementKeys,
             savedBlessingDepths: prefs.BlessingTrackDepths,
             jumpToAugments: heroName =>
@@ -840,6 +881,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
                 ActiveSection = OverlayTabSection.Augments;
             },
             openEncounters: () => ActiveSection = _lastEncounterSection);
+        Augments.SyncSavedBlessingDepths(Codex.ExportTrackDepths());
         Codex.PropertyChanged += OnCodexPropertyChanged;
         Builds.ReadBlessings = Codex.ExportTrackDepths;
         Builds.SelectInitialHero = name => { if (SelectedHero is null) SelectHero(name); };
@@ -871,6 +913,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         var startupError = _windowService.TrySetShortcuts(Shortcuts);
         if (startupError is not null) ShortcutNotice = startupError;
         _windowService.SetSlashSearchEnabled(Shortcuts.EnableSlashSearch);
+        ShopShelfScanHotkeyHint = Shortcuts.EffectiveShopShelfScan.ToString();
         Appearance = (prefs.Style ?? OverlayStyleSettings.Default).Normalize();
         WindowSizes = prefs.WindowSizes is { Error: null } sizes ? sizes : OverlayWindowSizes.Default;
         if (prefs.WindowSizes?.Error is not null)
@@ -927,6 +970,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         _windowService.ToggleFullScreenRequested += OnToggleFullScreenRequested;
         _windowService.ToggleTopmostRequested += OnToggleTopmostRequested;
         _windowService.ToggleHudVisibilityRequested += OnToggleHudVisibilityRequested;
+        _windowService.ScanShopShelfRequested += OnScanShopShelfRequested;
     }
 
     partial void OnActiveSectionChanging(OverlayTabSection oldValue, OverlayTabSection newValue)
@@ -1089,6 +1133,12 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         ApplyEquipmentFilters();
     }
 
+    partial void OnSortEquipmentByWeightChanged(bool value)
+    {
+        RefreshPinnedAndShelfFeedback();
+        ApplyEquipmentFilters();
+    }
+
     partial void OnEquipmentQueryChanged(string value)
     {
         OnPropertyChanged(nameof(HasEquipmentQuery));
@@ -1247,6 +1297,13 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    public void ToggleSortEquipmentByWeight()
+    {
+        if (!HasHero) return;
+        SortEquipmentByWeight = !SortEquipmentByWeight;
+    }
+
+    [RelayCommand]
     private void ToggleShopShelfPanel()
     {
         if (!IsShopTab)
@@ -1286,6 +1343,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void StartNewShopMatch()
     {
+        _shopShelfController?.ResetMatchState();
         ResetShopMechanicsState();
         ShopActIndex = 0;
         Augments.ResetMatchSimulation();
@@ -1484,6 +1542,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(ShowUncraftedAntiquePill));
             SelectedEquipment = null;
             ActivePoolFilter = EquipmentPoolFilter.AllCraftable;
+            if (target is null) SortEquipmentByWeight = false;
             ReverseLookupComponentKey = null;
             ReverseLookupComponentName = null;
             Souvenirs.SyncSelectedHero(target?.Name);
@@ -1492,6 +1551,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             if (target is null && IsHeroTab) ActiveSection = OverlayTabSection.Souvenirs;
             Builds.SyncSelectedHero(target?.Profile);
             Builds.UpdateLive(_lastBuildSnapshot, target?.Profile.InternalName);
+            _shopShelfController.SetHero(target?.Profile);
             RebuildHeroEquipmentCatalog();
             OnPropertyChanged(nameof(ActiveShopShelfCount));
             OnPropertyChanged(nameof(HasActiveShopShelf));
@@ -1774,6 +1834,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         {
             if (inventoryChanged || goldChanged) RecalculateAllOwnership();
         }
+        _shopShelfController.OnGsiSnapshot(snapshot, SelectedHero?.Profile, AutoScanShopShelf);
     }
 
     private void OpenBuildWorkspace() => ActiveSection = OverlayTabSection.Build;
@@ -1875,6 +1936,96 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     private void OnToggleFullScreenRequested(object? sender, EventArgs e) => RunShortcut(ToggleFullScreen);
     private void OnToggleTopmostRequested(object? sender, EventArgs e) => RunShortcut(ToggleTopmost);
     private void OnToggleHudVisibilityRequested(object? sender, EventArgs e) => RunShortcut(ToggleHudVisibility);
+    private void OnScanShopShelfRequested(object? sender, EventArgs e) => RunShortcut(() => _ = ScanShopShelfNowAsync());
+
+    [RelayCommand]
+    public Task ScanShopShelfNowAsync() => _shopShelfController.ScanNowAsync();
+
+    internal void SetShopShelfDrawerHooks(Func<ShelfScreenRect?>? boundsResolver, Func<Func<Task>, Task>? temporaryHideRunner)
+    {
+        _shopShelfController.SetDrawerBoundsResolver(boundsResolver);
+        _shopShelfController.SetTemporaryHideRunner(temporaryHideRunner);
+    }
+
+    internal void NotifyGameArtReloaded()
+    {
+        _shopShelfController.InvalidateIconTemplates();
+        _shopShelfController.PrewarmIconTemplates();
+    }
+
+    public void PollShopShelfForTest() => _shopShelfController.PollOnceForTest();
+
+    public TimeSpan CurrentShopShelfPollIntervalForTest => _shopShelfController.CurrentPollInterval;
+
+    private void OnShopShelfTransition(ShopShelfTransition transition)
+    {
+        void Apply()
+        {
+            if (_disposed) return;
+            ApplyShopShelfTransition(transition);
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) Apply();
+        else Dispatcher.UIThread.Post(Apply);
+    }
+
+    private void ApplyShopShelfTransition(ShopShelfTransition transition)
+    {
+        ShopShelfAutoStatusText = transition.StatusText;
+
+        if (!transition.CommitShelf)
+        {
+            if (!transition.AutoTriggered && transition.StatusText.Length > 0 &&
+                (transition.ScanResult.IsOccludedByDrawer || !transition.ShopOpen))
+            {
+                OperationNotice = $"商店货架：{transition.StatusText}";
+            }
+            return;
+        }
+
+        if (OperationNotice.StartsWith("商店货架：", StringComparison.Ordinal))
+            OperationNotice = "";
+
+        if (transition.IsRoundReset)
+            ResetShopMechanicsState();
+
+        if (transition.DetectedActIndex is int detectedAct)
+            ShopActIndex = Math.Clamp(detectedAct, 0, 2);
+
+        if (!transition.IsRoundReset && transition.SkippedPrimaryItems.Count > 0)
+        {
+            foreach (var skipped in transition.SkippedPrimaryItems)
+            {
+                if (_ownedComponents.GetValueOrDefault(skipped.Key) > 0 ||
+                    !_equipByKey.TryGetValue(skipped.Key, out EquipmentEntry? eq))
+                    continue;
+
+                _seenUnboughtShopKeys.Add(skipped.Key);
+                int? price = skipped.QuotedPrice ?? (eq.Cost > 0 && !eq.UsesReferencePrice() ? eq.Cost : null);
+                if (CurrentGold is int gold && price is int cost && gold >= cost && !skipped.IsCantAfford)
+                    _skippedAffordableShopKeys.Add(skipped.Key);
+            }
+        }
+
+        if (transition.IsPaidReroll)
+        {
+            ShopPaidRerollCount = transition.InferredPaidRerollCount is int n
+                ? Math.Max(ShopPaidRerollCount + 1, n)
+                : ShopPaidRerollCount + 1;
+        }
+        else if (!transition.IsRoundReset &&
+                 transition.InferredPaidRerollCount is int currentPaid &&
+                 currentPaid > ShopPaidRerollCount)
+        {
+            ShopPaidRerollCount = currentPaid;
+        }
+
+        bool replaceCycle = transition.IsRoundReset ||
+                            transition.IsPaidReroll ||
+                            transition.SkippedPrimaryItems.Count > 0;
+        Builds.ApplyAutoDetectedShelf(transition.ScanResult.Items, replaceCycle);
+        NotifyShopShelfChanged();
+    }
 
     private void RefreshFilteredHeroes()
     {
@@ -2037,7 +2188,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
     private void ApplyEquipmentFilters()
     {
         string[] tokens = Tokenize(EquipmentQuery);
-        FilteredEquipment.Clear();
+        List<EquipmentCardViewModel> matched = [];
 
         foreach (EquipmentCardViewModel card in _heroEquipmentCatalog)
         {
@@ -2083,7 +2234,24 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            FilteredEquipment.Add(card);
+            matched.Add(card);
+        }
+
+        if (HasHero && SortEquipmentByWeight)
+        {
+            matched = matched
+                .OrderByDescending(c => c.HasCandidateWeight)
+                .ThenByDescending(c => c.CandidateWeight)
+                .ToList();
+        }
+
+        if (!FilteredEquipment.SequenceEqual(matched))
+        {
+            FilteredEquipment.Clear();
+            foreach (EquipmentCardViewModel card in matched)
+            {
+                FilteredEquipment.Add(card);
+            }
         }
 
         OnPropertyChanged(nameof(ResultSummaryText));
@@ -2200,6 +2368,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
 
         bool showNextRefreshHints = HasHero && (
             IsShopShelfOpen ||
+            SortEquipmentByWeight ||
             shelfKeys.Count > 0 ||
             ShopPaidRerollCount > 0 ||
             _seenUnboughtShopKeys.Count > 0 ||
@@ -2207,12 +2376,28 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             _ownedComponents.Count > 0);
         foreach (var card in _heroEquipmentCatalog)
         {
-            card.NextRefreshHint = showNextRefreshHints && weightEval.ByKey.TryGetValue(card.Key, out var wres)
-                ? wres.HintText
-                : "";
+            if (HasHero && weightEval.ByKey.TryGetValue(card.Key, out var wres))
+            {
+                card.HasCandidateWeight = true;
+                card.CandidateWeight = wres.Weight;
+                card.NextRefreshHint = showNextRefreshHints ? wres.HintText : "";
+            }
+            else
+            {
+                card.HasCandidateWeight = false;
+                card.CandidateWeight = 0d;
+                card.NextRefreshHint = "";
+            }
         }
         foreach (var card in _otherPinnedCards.Values)
+        {
+            card.HasCandidateWeight = false;
+            card.CandidateWeight = 0d;
             card.NextRefreshHint = "";
+        }
+
+        if (HasHero && SortEquipmentByWeight)
+            ApplyEquipmentFilters();
 
         SyncPinnedHud();
     }
@@ -2266,7 +2451,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             PrefsVersion: UserOverlayPrefs.CurrentVersion, VerifyReplaySettlement: ReplayVerificationEnabled, AutoCollectPostGame: AutoCollectPostGame,
             CompletedAchievementKeys: Codex.ExportCompletedAchievementKeys(),
             BlessingTrackDepths: Codex.ExportTrackDepths(),
-            GuideAutoSync: GuideAutoSync);
+            GuideAutoSync: GuideAutoSync,
+            AutoScanShopShelf: AutoScanShopShelf);
 
     private string? ApplyOptions(OverlayShortcuts shortcuts, OverlayAnchorSide side, OverlayStyleSettings style, OverlayWindowSizes sizes)
     {
@@ -2298,6 +2484,7 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
             ApplyReplayMode(Options.VerifyReplaySettlement);
         if (OperationNotice == InvalidShortcutNotice) OperationNotice = "";
         foreach (var group in HudGroups) group.ToggleShortcut = shortcuts.Hud.ToString();
+        ShopShelfScanHotkeyHint = shortcuts.EffectiveShopShelfScan.ToString();
         _windowService.SetSlashSearchEnabled(ShowSearchShortcut);
         OnPropertyChanged(nameof(SearchShortcutHint));
         OnPropertyChanged(nameof(Shortcuts));
@@ -2406,6 +2593,8 @@ public sealed partial class MainOverlayViewModel : ObservableObject, IDisposable
         _windowService.ToggleFullScreenRequested -= OnToggleFullScreenRequested;
         _windowService.ToggleTopmostRequested -= OnToggleTopmostRequested;
         _windowService.ToggleHudVisibilityRequested -= OnToggleHudVisibilityRequested;
+        _windowService.ScanShopShelfRequested -= OnScanShopShelfRequested;
+        _shopShelfController.Dispose();
         _icons.Dispose();
     }
 }

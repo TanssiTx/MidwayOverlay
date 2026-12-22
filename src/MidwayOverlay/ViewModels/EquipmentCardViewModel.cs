@@ -87,6 +87,8 @@ public sealed partial class EquipmentCardViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNextRefreshHint))]
     private string _nextRefreshHint = "";
     public bool HasNextRefreshHint => NextRefreshHint.Length > 0;
+    public bool HasCandidateWeight { get; internal set; }
+    public double CandidateWeight { get; internal set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShelfButtonLabel))]
     private bool _isOnShopShelf;
     public string ShelfButtonLabel => IsOnShopShelf ? "在售 ✓" : "货架 +";

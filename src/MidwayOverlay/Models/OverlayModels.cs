@@ -279,7 +279,8 @@ public sealed record UserOverlayPrefs(
     int PrefsVersion = 0, bool VerifyReplaySettlement = false, bool NormalWindow = false, bool AutoCollectPostGame = false,
     IReadOnlyList<string>? CompletedAchievementKeys = null,
     IReadOnlyDictionary<string, int>? BlessingTrackDepths = null,
-    bool GuideAutoSync = true)
+    bool GuideAutoSync = true,
+    bool AutoScanShopShelf = true)
 {
     public const int CurrentVersion = 2;
 

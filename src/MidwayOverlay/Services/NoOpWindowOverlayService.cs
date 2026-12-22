@@ -16,6 +16,7 @@ public sealed class NoOpWindowOverlayService : IWindowOverlayService
     public event EventHandler? ToggleFullScreenRequested;
     public event EventHandler? ToggleTopmostRequested;
     public event EventHandler? ToggleHudVisibilityRequested;
+    public event EventHandler? ScanShopShelfRequested;
     public event EventHandler<GameWindowBoundsEventArgs>? GameWindowStateChanged;
 
     public void AttachDrawer(nint hwnd)
@@ -49,6 +50,7 @@ public sealed class NoOpWindowOverlayService : IWindowOverlayService
     public void RaiseToggleFullScreenForTest() => ToggleFullScreenRequested?.Invoke(this, EventArgs.Empty);
     public void RaiseToggleTopmostForTest() => ToggleTopmostRequested?.Invoke(this, EventArgs.Empty);
     public void RaiseToggleHudVisibilityForTest() => ToggleHudVisibilityRequested?.Invoke(this, EventArgs.Empty);
+    public void RaiseScanShopShelfForTest() => ScanShopShelfRequested?.Invoke(this, EventArgs.Empty);
     public void RaiseGameWindowChangedForTest(GameWindowBoundsEventArgs args) => GameWindowStateChanged?.Invoke(this, args);
 
     public void Dispose()

@@ -41,6 +41,7 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
     public event EventHandler? ToggleFullScreenRequested;
     public event EventHandler? ToggleTopmostRequested;
     public event EventHandler? ToggleHudVisibilityRequested;
+    public event EventHandler? ScanShopShelfRequested;
     public event EventHandler<GameWindowBoundsEventArgs>? GameWindowStateChanged;
     public event Action<string>? Notice;
     public event Action<string>? ShortcutNoticeChanged;
@@ -341,6 +342,7 @@ public sealed unsafe partial class Win32WindowOverlayService : IWindowOverlaySer
                 else if (key == _shortcuts.EffectiveWideMode) ToggleWideModeRequested?.Invoke(this, EventArgs.Empty);
                 else if (key == _shortcuts.EffectiveTopmost) ToggleTopmostRequested?.Invoke(this, EventArgs.Empty);
                 else if (key == _shortcuts.EffectiveHudVisibility) ToggleHudVisibilityRequested?.Invoke(this, EventArgs.Empty);
+                else if (key == _shortcuts.EffectiveShopShelfScan) ScanShopShelfRequested?.Invoke(this, EventArgs.Empty);
                 else if (key == _shortcuts.EffectiveFullScreen && WantsFullScreenKey) ToggleFullScreenRequested?.Invoke(this, EventArgs.Empty);
                 else if (_shortcuts.EnableSlashSearch && key == _shortcuts.EffectiveSearch && WantsSearchKey) SearchRequested?.Invoke();
                 return 0;

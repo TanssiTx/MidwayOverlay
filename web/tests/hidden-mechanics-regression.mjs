@@ -17,7 +17,7 @@ function loadUnverified(clientBuildId, rows) {
 const { builds, badge } = loadUnverified('older', tracks);
 assert.equal(badge, '待核验');
 for (const invalid of [undefined, [], tracks.slice(1), tracks.map((t, i) => i === 0 || i === 7 ? {...t, nodes: t.nodes.slice(1)} : t)])
-  assert.equal(loadUnverified('27487976', invalid).badge, '待核验');
+  assert.equal(loadUnverified('27585762', invalid).badge, '待核验');
 console.log('通过：版本或升级树不完整时专题仍可初始化为待核验。');
 if (process.argv.includes('--synthetic')) process.exit(0);
 
@@ -31,7 +31,7 @@ const html = readFileSync(argument('--codex') || fileURLToPath(new URL('../outpu
 const raw = /<script\b[^>]*\bid=["']codex-data["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
 assert.ok(raw, '离线图鉴缺少 codex-data');
 const baseCodex = JSON.parse(raw[1]);
-assert.equal(String(baseCodex.meta.clientBuildId), '27487976');
+assert.equal(String(baseCodex.meta.clientBuildId), '27585762');
 const statsFile = argument('--hero-stats');
 const heroStatsByName = statsFile ? JSON.parse(readFileSync(statsFile, 'utf8')).heroes
   : Object.fromEntries(baseCodex.heroes.map(h => [h.name, h.stats]));

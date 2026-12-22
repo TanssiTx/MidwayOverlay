@@ -12,10 +12,10 @@
     <Version Condition="'$(Configuration)' == 'Debug'">0.3.0</Version>
     <Authors>MidwayOverlay</Authors>
     <Description>Dota 2 迷乱奇境零注入悬浮速查工具箱（.NET 11 + Avalonia NativeAOT）</Description>
-    <!-- Steam Build 27487976。游戏资料归 Valve 所有，与 MIT 源码分开提供。 -->
+    <!-- Steam Build 27585762。游戏资料归 Valve 所有，与 MIT 源码分开提供。 -->
     <GuideBaseUrl Condition="'$(GuideBaseUrl)' == ''">https://dota2.tydesc.com</GuideBaseUrl>
-    <GuideRevision>2f655f39ba2e6c89b8854495</GuideRevision>
-    <GuideSha256>38e32c3a05588e944633132a72c8f35244d762ed86c851d17e3cda0486845ea7</GuideSha256>
+    <GuideRevision>eda899635554354184cc4bf3</GuideRevision>
+    <GuideSha256>a33d9fd56121b6a6ce10d5bcff34f23065dac9745f2a77fc2fd32fb8ea36de6f</GuideSha256>
     <GuideBundleDir Condition="'$(GuideBundleDir)' == '' and Exists('Data/MidwayFullPack.json.gz')">$(MSBuildProjectDirectory)/Data</GuideBundleDir>
     <GuideBundleFile Condition="'$(GuideBundleDir)' != ''">$(GuideBundleDir)/MidwayFullPack.json.gz</GuideBundleFile>
     <GuideBundleFile Condition="'$(GuideBundleFile)' == ''">$(BaseIntermediateOutputPath)guide/guide-bundle.$(GuideRevision).json.gz</GuideBundleFile>

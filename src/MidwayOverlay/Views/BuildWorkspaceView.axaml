@@ -271,9 +271,10 @@
 
       <!-- ==================== 4. 核对货架（工具箱次级辅助） ==================== -->
       <Grid IsVisible="{Binding IsShelf}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
           <StackPanel><TextBlock Classes="heading" Text="核对货架"/><TextBlock Classes="muted body" Text="{Binding ShelfStatus}"/></StackPanel>
-          <Button Grid.Column="1" x:Name="AddShelfOffer" Classes="primary-btn" Content="录入商品" IsEnabled="{Binding !HasPendingShelfOffer}" Command="{Binding NewOfferCommand}"/>
+          <Button Grid.Column="1" x:Name="ScanShelfNowButton" Classes="quiet-btn" Content="立即扫描" Command="{Binding ScanShelfNowCommand}"/>
+          <Button Grid.Column="2" x:Name="AddShelfOffer" Classes="primary-btn" Content="录入商品" IsEnabled="{Binding !HasPendingShelfOffer}" Command="{Binding NewOfferCommand}"/>
         </Grid>
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="6">

@@ -72,20 +72,23 @@ public sealed record OverlayShortcuts(
     OverlayHotkey? Topmost = null,
     OverlayHotkey? FullScreen = null,
     OverlayHotkey? HudVisibility = null,
-    OverlayHotkey? Search = null)
+    OverlayHotkey? Search = null,
+    OverlayHotkey? ShopShelfScan = null)
 {
     public static OverlayHotkey DefaultWideMode { get; } = new("Alt", "\\");
     public static OverlayHotkey DefaultTopmost { get; } = new("Alt+Shift", "P");
     public static OverlayHotkey DefaultFullScreen { get; } = new(OverlayHotkey.NoModifier, "F11");
     public static OverlayHotkey DefaultHudVisibility { get; } = new("Ctrl+Alt", "H");
     public static OverlayHotkey DefaultSearch { get; } = new(OverlayHotkey.NoModifier, "/");
+    public static OverlayHotkey DefaultShopShelfScan { get; } = new("Alt+Shift", "S");
     public static OverlayShortcuts Default { get; } = new(new("Alt", "["), new("Alt", "]"));
     [JsonIgnore] public OverlayHotkey EffectiveWideMode => WideMode ?? DefaultWideMode;
     [JsonIgnore] public OverlayHotkey EffectiveTopmost => Topmost ?? DefaultTopmost;
     [JsonIgnore] public OverlayHotkey EffectiveFullScreen => FullScreen ?? DefaultFullScreen;
     [JsonIgnore] public OverlayHotkey EffectiveHudVisibility => HudVisibility ?? DefaultHudVisibility;
     [JsonIgnore] public OverlayHotkey EffectiveSearch => Search ?? DefaultSearch;
-    internal OverlayHotkey[] GlobalKeys => [Drawer, Hud, EffectiveWideMode, EffectiveTopmost, EffectiveHudVisibility];
+    [JsonIgnore] public OverlayHotkey EffectiveShopShelfScan => ShopShelfScan ?? DefaultShopShelfScan;
+    internal OverlayHotkey[] GlobalKeys => [Drawer, Hud, EffectiveWideMode, EffectiveTopmost, EffectiveHudVisibility, EffectiveShopShelfScan];
     internal string? ValidationError =>
         GlobalKeys.Any(k => !k.Valid || k.Modifier == OverlayHotkey.NoModifier) ? "请为每个全局快捷键分别选择修饰键和按键。"
         : !EffectiveFullScreen.Valid ? "全屏快捷键不使用修饰键时，请选择 F1 至 F11。"
@@ -98,7 +101,7 @@ public sealed record OverlayShortcuts(
     internal OverlayShortcuts CompleteLegacyBindings()
     {
         var used = new HashSet<OverlayHotkey> { Drawer, Hud, EffectiveFullScreen };
-        foreach (var key in new[] { WideMode, Topmost, HudVisibility }.OfType<OverlayHotkey>()) used.Add(key);
+        foreach (var key in new[] { WideMode, Topmost, HudVisibility, ShopShelfScan }.OfType<OverlayHotkey>()) used.Add(key);
         OverlayHotkey? Fill(OverlayHotkey? saved, OverlayHotkey preferred)
         {
             if (saved.HasValue || used.Add(preferred)) return saved;
@@ -109,6 +112,7 @@ public sealed record OverlayShortcuts(
             WideMode = Fill(WideMode, DefaultWideMode),
             Topmost = Fill(Topmost, DefaultTopmost),
             HudVisibility = Fill(HudVisibility, DefaultHudVisibility),
+            ShopShelfScan = Fill(ShopShelfScan, DefaultShopShelfScan),
         };
     }
 }

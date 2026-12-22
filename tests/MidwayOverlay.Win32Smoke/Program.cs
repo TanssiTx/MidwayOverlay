@@ -214,7 +214,7 @@ internal static partial class Program
         prefs.Save(UserOverlayPrefs.Default with
         {
             NormalWindow = true,
-            Shortcuts = new OverlayShortcuts(new("Ctrl+Alt+Shift", "F7"), new("Ctrl+Alt+Shift", "F8"), true, new("Ctrl+Alt+Shift", "F9")),
+            Shortcuts = new OverlayShortcuts(new("Ctrl+Alt+Shift", "F7"), new("Ctrl+Alt+Shift", "F8"), true, new("Ctrl+Alt+Shift", "F9"), ShopShelfScan: new("Ctrl+Alt+Shift", "J")),
         });
         using var vm = new MainOverlayViewModel(provider, new SkiaIconCatalog(provider.LoadPack().WebpAssets),
             windows, new NoOpGsiStateFeed(), prefs);
@@ -346,7 +346,7 @@ internal static partial class Program
         // 使用测试专用组合，避免与已运行的工具箱默认键冲突。
         var baseline = new OverlayShortcuts(new("Ctrl+Alt+Shift", "F1"), new("Ctrl+Alt+Shift", "F2"),
             WideMode: new("Ctrl+Alt+Shift", "F3"), Topmost: new("Ctrl+Alt+Shift", "F4"),
-            HudVisibility: new("Ctrl+Alt+Shift", "F5"));
+            HudVisibility: new("Ctrl+Alt+Shift", "F5"), ShopShelfScan: new("Ctrl+Alt+Shift", "F6"));
         var prefs = new InMemoryPreferencesStore();
         prefs.Save(UserOverlayPrefs.Default with { Shortcuts = baseline });
         using var windows = new Win32WindowOverlayService();
@@ -414,6 +414,29 @@ internal static partial class Program
             Check(windows.TrySetShortcuts(baseline, () => { }) is null, "默认搜索键未恢复");
             CheckFree(g, 182, 0, 0xBF);
             Console.WriteLine("SEARCH_PROBE_CONFLICT_ROLLBACK_OK");
+
+            // 验证商店货架扫描快捷键的全局注册、WM_HOTKEY 触发与重绑释放。
+            CheckOccupied(g, 184, 7, 0x75);
+            int shelfScanTriggers = 0;
+            void CountShelfScan(object? _, EventArgs __) => shelfScanTriggers++;
+            windows.ScanShopShelfRequested += CountShelfScan;
+            try
+            {
+                SendHotkey(d, baseline.EffectiveShopShelfScan);
+                Check(shelfScanTriggers == 1, $"商店货架扫描热键未触发事件：count={shelfScanTriggers}");
+            }
+            finally { windows.ScanShopShelfRequested -= CountShelfScan; }
+            vm.Options.Bindings.Single(row => row.Id == "ShopShelfScan").Set(new("Ctrl+Alt+Shift", "K"));
+            vm.Options.SaveCommand.Execute(null);
+            Check(!vm.Options.IsError && vm.ShopShelfScanHotkeyHint == "Ctrl+Alt+Shift+K", "商店货架扫描改键未同步至视图模型");
+            CheckFree(g, 184, 7, 0x75);
+            CheckOccupied(g, 185, 7, 'K');
+            vm.Options.Bindings.Single(row => row.Id == "ShopShelfScan").Set(baseline.EffectiveShopShelfScan);
+            vm.Options.SaveCommand.Execute(null);
+            Check(!vm.Options.IsError && vm.Shortcuts == baseline && vm.ShopShelfScanHotkeyHint == "Ctrl+Alt+Shift+F6", "商店货架扫描热键未能还原");
+            CheckFree(g, 185, 7, 'K');
+            CheckOccupied(g, 184, 7, 0x75);
+            Console.WriteLine("SHOP_SHELF_HOTKEY_OK");
             nint ClickPolicy(nint hwnd) => SendMessageW(hwnd, 0x21, hwnd, (0x201 << 16) | 1);
             bool HasStyle(nint hwnd, uint mask) => ((uint)GetWindowLongPtrW(hwnd,-20) & mask) == mask;
             Check(ClickPolicy(d) == 3, "随游戏置顶时应保持游戏焦点");

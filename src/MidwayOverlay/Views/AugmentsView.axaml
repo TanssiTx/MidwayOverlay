@@ -47,13 +47,16 @@
                 Command="{Binding SetScopeCommand}" CommandParameter="EventEldritch" Content="奇遇与邪异" />
         <Button Classes="filter-pill" Classes.active="{Binding IsScopeAll}" Margin="0,0,4,4"
                 Command="{Binding SetScopeCommand}" CommandParameter="All" Content="全站强化" />
+        <Button x:Name="AugmentWeightSortPillButton" Classes="filter-pill" Classes.active="{Binding SortByWeight}" Margin="0,0,4,4"
+                Command="{Binding ToggleSortByWeightCommand}" Content="按权重 ↓"
+                ToolTip.Tip="按当前模拟的所属桶与通用池占比从高到低排序；未解锁、不出池与奇遇邪异词条排在末尾" />
         <Button Classes="filter-pill" Classes.active="{Binding IsWeightPanelOpen}" Margin="0,0,0,4"
                 Command="{Binding ToggleWeightPanelCommand}" Content="{Binding WeightPanelToggleLabel}"
-                ToolTip.Tip="按英雄技能、升级状态和手录条数比较模拟权重" />
+                ToolTip.Tip="按英雄技能、升级状态、手录条数与保底次数推算分桶占比及四档品级概率" />
       </WrapPanel>
 
       <Grid IsVisible="{Binding IsWeightPanelOpen}" ColumnDefinitions="*,Auto">
-        <TextBlock Text="强化分桶试算" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <TextBlock Text="强化分桶与品级试算" FontWeight="SemiBold" VerticalAlignment="Center" />
         <Button Grid.Column="1" Classes="quiet-btn" Content="返回词条列表" Command="{Binding ToggleWeightPanelCommand}" />
       </Grid>
       <StackPanel IsVisible="{Binding !IsWeightPanelOpen}" Spacing="5">
@@ -73,6 +76,7 @@
           </ItemsControl>
         </ScrollViewer>
         <TextBlock Text="{Binding SummaryText}" FontSize="11.5" Classes="muted" />
+        <TextBlock Text="{Binding RarityBannerText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.DtGold}" TextWrapping="Wrap" />
       </StackPanel>
     </StackPanel>
 
@@ -146,6 +150,49 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+          <Border Classes="section-card" Padding="8,6" Margin="0,2,0,2">
+            <StackPanel Spacing="5">
+              <TextBlock Text="四档品级与散件传说保底试算" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Brush.DtGold}" />
+              <CheckBox Content="{Binding LegendaryBlessingSourceHint}" IsChecked="{Binding HasLegendaryChanceBlessing, Mode=TwoWay}" />
+              <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="散件连续未出传说：" FontSize="11.5" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,3" />
+                <Button Classes="quiet-btn" Padding="5,1" MinHeight="20" Margin="0,0,3,3" Content="−5"
+                        IsEnabled="{Binding CanDecrementPityStreak}" Command="{Binding DecrementPityStreak5Command}" />
+                <Button Classes="quiet-btn" Padding="5,1" MinWidth="22" MinHeight="20" Margin="0,0,4,3" Content="−1"
+                        IsEnabled="{Binding CanDecrementPityStreak}" Command="{Binding DecrementPityStreakCommand}" />
+                <TextBlock Text="{Binding ComponentPityStreakText}" Classes="mono" FontSize="11.5" Foreground="{StaticResource Brush.Ink}"
+                           VerticalAlignment="Center" Margin="0,0,4,3" />
+                <Button Classes="quiet-btn" Padding="5,1" MinWidth="22" MinHeight="20" Margin="0,0,3,3" Content="+1"
+                        Command="{Binding IncrementPityStreakCommand}" />
+                <Button Classes="quiet-btn" Padding="5,1" MinHeight="20" Margin="0,0,4,3" Content="+5"
+                        Command="{Binding IncrementPityStreak5Command}" />
+                <Button Classes="quiet-btn" Padding="6,1" MinHeight="20" Margin="0,0,0,3" Content="重置保底"
+                        IsEnabled="{Binding CanDecrementPityStreak}" Command="{Binding ResetPityStreakCommand}" />
+              </WrapPanel>
+
+              <StackPanel Spacing="2">
+                <TextBlock Text="散件附带强化（吃递增保底与护身符运气）" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" />
+                <WrapPanel Orientation="Horizontal">
+                  <Border Classes="rar-chip" Margin="0,0,4,2"><TextBlock Text="{Binding ComponentCommonTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                  <Border Classes="rar-chip rar-uncommon" Margin="0,0,4,2"><TextBlock Text="{Binding ComponentUncommonTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                  <Border Classes="rar-chip rar-rare" Margin="0,0,4,2"><TextBlock Text="{Binding ComponentRareTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                  <Border Classes="rar-chip rar-legendary" Margin="0,0,0,2"><TextBlock Text="{Binding ComponentLegendaryTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                </WrapPanel>
+                <TextBlock Text="{Binding ComponentRarityNoteText}" FontSize="10.5" Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+
+              <StackPanel Spacing="2">
+                <TextBlock Text="独立附魔卷轴（固定权重，不吃保底与运气）" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource Brush.Ink}" />
+                <WrapPanel Orientation="Horizontal">
+                  <Border Classes="rar-chip" Margin="0,0,4,2"><TextBlock Text="{Binding ScrollCommonTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                  <Border Classes="rar-chip rar-uncommon" Margin="0,0,4,2"><TextBlock Text="{Binding ScrollUncommonTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                  <Border Classes="rar-chip rar-rare" Margin="0,0,4,2"><TextBlock Text="{Binding ScrollRareTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                  <Border Classes="rar-chip rar-legendary" Margin="0,0,0,2"><TextBlock Text="{Binding ScrollLegendaryTierText}" Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink}" /></Border>
+                </WrapPanel>
+                <TextBlock Text="{Binding ScrollRarityNoteText}" FontSize="10.5" Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
           <TextBlock Text="按可常规掉落的词条目标组模拟分桶，不代表实战单孔概率。无词条展示技能不计入权重；多形态与派生技能按目标组拆分为模型假设，实际分桶和首次加成结束条件待核验。纪念品与已镶条数手录；第 14 关只掉落（上限 +2），不计入商店。"
                      FontSize="10.5" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
@@ -188,6 +235,9 @@
                             Command="{Binding #AugmentsRoot.((vm:AugmentsViewModel)DataContext).JumpToSouvenirCommand}"
                             CommandParameter="{Binding RefSouvenirId}" />
                   </Grid>
+
+                  <TextBlock IsVisible="{Binding HasWeightHint}" Text="{Binding WeightHintText}"
+                             Classes="mono" FontSize="11" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" />
 
                   <TextBlock IsVisible="{Binding HasDescription}" Text="{Binding Description}" FontSize="12" Foreground="{StaticResource Brush.Ink2}" TextWrapping="Wrap" LineHeight="17" />
 
