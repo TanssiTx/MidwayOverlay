@@ -91,6 +91,15 @@ public sealed partial class AugmentCardViewModel : ObservableObject
     private string _poolBadge = "";
     public bool HasPoolBadge => PoolBadge.Length > 0;
     public bool IsPoolUnlocked => PoolBadge.Contains("已解锁", StringComparison.Ordinal);
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWeightHint))]
+    private string _weightHintText = "";
+    public bool HasWeightHint => WeightHintText.Length > 0;
+
+    public bool HasRefreshWeight { get; internal set; }
+    public double SortBucketSharePct { get; internal set; }
+    public double SortBucketWeight { get; internal set; }
+    public double SortEqualAffixSharePct { get; internal set; }
 }
 
 public sealed partial class AugmentsViewModel : ObservableObject
@@ -155,6 +164,51 @@ public sealed partial class AugmentsViewModel : ObservableObject
     [ObservableProperty]
     private string _weightSummaryText = "";
 
+    [ObservableProperty]
+    private bool _sortByWeight;
+
+    partial void OnSortByWeightChanged(bool value) => ApplyFilter();
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LegendaryBlessingSourceHint))]
+    private bool _hasLegendaryChanceBlessing;
+
+    partial void OnHasLegendaryChanceBlessingChanged(bool value) => RecalculateRarity();
+
+    public string LegendaryBlessingSourceHint =>
+        _savedLegendaryChanceBlessing
+            ? "护身符第4阶传奇强化翻倍（1% → 2%，已从百科升级进度读取）"
+            : "护身符第4阶传奇强化翻倍（基础 1% → 2%）";
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanDecrementPityStreak), nameof(ComponentPityStreakText))]
+    private int _componentPityStreak;
+
+    partial void OnComponentPityStreakChanged(int value) => RecalculateRarity();
+
+    public bool CanDecrementPityStreak => ComponentPityStreak > 0;
+    public string ComponentPityStreakText =>
+        $"{ComponentPityStreak} 次（+{ComponentPityStreak * MidwayMechanicsCalculator.ComponentLegendaryPityStepPct:0.0}%）";
+
+    [ObservableProperty] private string _rarityBannerText = "";
+    [ObservableProperty] private string _componentCommonTierText = "";
+    [ObservableProperty] private string _componentUncommonTierText = "";
+    [ObservableProperty] private string _componentRareTierText = "";
+    [ObservableProperty] private string _componentLegendaryTierText = "";
+    [ObservableProperty] private string _componentRarityNoteText = "";
+    [ObservableProperty] private string _scrollCommonTierText = "";
+    [ObservableProperty] private string _scrollUncommonTierText = "";
+    [ObservableProperty] private string _scrollRareTierText = "";
+    [ObservableProperty] private string _scrollLegendaryTierText = "";
+    [ObservableProperty] private string _scrollRarityNoteText = "";
+
+    private readonly record struct HeroSkillTargetMeta(bool IsPureUpgrade, bool HasShard, bool HasScepter, bool IsInnate);
+
+    private readonly (string TrackId, int RequiredDepth)? _legendaryBlessingNode;
+    private readonly int _droppableItemSocketCount;
+    private readonly Dictionary<string, int> _souvenirAffixCountByRef = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Hero, string Target), HeroSkillTargetMeta> _heroTargetMeta = [];
+    private bool _blessingInitialized;
+    private bool _savedLegendaryChanceBlessing;
+
     private readonly Dictionary<(string? Hero, string Id), int> _bucketSocketCounts = [];
     private string _bucketModelNote = "";
 
@@ -189,6 +243,24 @@ public sealed partial class AugmentsViewModel : ObservableObject
         _jumpToSouvenir = jumpToSouvenir;
         _jumpSearchToShop = jumpSearchToShop;
         _jumpSearchToSouvenirs = jumpSearchToSouvenirs;
+
+        if (pack.BlessingsTree is { } tree)
+        {
+            foreach (var track in tree.Tracks)
+            {
+                var ordered = track.Nodes.OrderBy(n => n.Col).ThenBy(n => n.Seq).ToArray();
+                for (int i = 0; i < ordered.Length; i++)
+                {
+                    if (ordered[i].Key.StartsWith("legendary_augment_chance", StringComparison.Ordinal) ||
+                        string.Equals(ordered[i].ItemId, "bl-36", StringComparison.Ordinal))
+                    {
+                        _legendaryBlessingNode = (track.Id, i + 1);
+                        break;
+                    }
+                }
+                if (_legendaryBlessingNode.HasValue) break;
+            }
+        }
 
         var souvenirById = (pack.Souvenirs ?? []).ToDictionary(s => s.Id, StringComparer.Ordinal);
         HashSet<string> emptySet = new(StringComparer.Ordinal);
@@ -279,8 +351,34 @@ public sealed partial class AugmentsViewModel : ObservableObject
             return card;
         }).ToArray();
 
-        ApplyFilter();
+        _droppableItemSocketCount = _allAugments.Count(a => a.Category == "item_socket" && !a.Entry.DropDisabled);
+        foreach (var svGroup in _allAugments
+                     .Where(a => a.Category == "souvenir_affix" && !a.Entry.DropDisabled && !string.IsNullOrWhiteSpace(a.RefSouvenirId))
+                     .GroupBy(a => a.RefSouvenirId!, StringComparer.Ordinal))
+        {
+            _souvenirAffixCountByRef[svGroup.Key] = svGroup.Count();
+        }
+        foreach (var h in pack.Heroes)
+        {
+            var baseByName = new Dictionary<string, HeroBaseAbilityEntry>(StringComparer.Ordinal);
+            foreach (var ab in h.BaseAbilities ?? [])
+                baseByName.TryAdd(ab.Name, ab);
+            foreach (var g in _allAugments
+                         .Where(a => a.IsRegularHeroSkillDrop && string.Equals(a.HeroName, h.Name, StringComparison.Ordinal))
+                         .GroupBy(a => a.TargetName.Trim(), StringComparer.Ordinal))
+            {
+                var parts = g.Key.Split(" / ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                var pools = g.Select(a => a.BasePool).ToHashSet(StringComparer.Ordinal);
+                bool pureUpgrade = !pools.Contains("");
+                bool innate = !pureUpgrade && parts.Length > 0 &&
+                              parts.All(p => baseByName.TryGetValue(p, out var ab) && ab.Role == "innate");
+                _heroTargetMeta[(h.Name, g.Key)] = new HeroSkillTargetMeta(
+                    pureUpgrade, pools.Contains("shard"), pools.Contains("scepter"), innate);
+            }
+        }
+
         RebuildBucketWeights();
+        ApplyFilter();
     }
 
     public void ConfigureCrossSearch(Func<string, int> countShopMatches, Func<string, int> countSouvenirMatches)
@@ -377,6 +475,30 @@ public sealed partial class AugmentsViewModel : ObservableObject
         OnPropertyChanged(nameof(ScepterToggleLabel)); OnPropertyChanged(nameof(CanSetScepter));
     }
 
+    [RelayCommand]
+    public void ToggleSortByWeight() => SortByWeight = !SortByWeight;
+
+    [RelayCommand] public void IncrementPityStreak() => ComponentPityStreak = Math.Min(500, ComponentPityStreak + 1);
+    [RelayCommand] public void IncrementPityStreak5() => ComponentPityStreak = Math.Min(500, ComponentPityStreak + 5);
+    [RelayCommand] public void DecrementPityStreak() => ComponentPityStreak = Math.Max(0, ComponentPityStreak - 1);
+    [RelayCommand] public void DecrementPityStreak5() => ComponentPityStreak = Math.Max(0, ComponentPityStreak - 5);
+    [RelayCommand] public void ResetPityStreak() => ComponentPityStreak = 0;
+
+    public void SyncSavedBlessingDepths(IReadOnlyDictionary<string, int>? trackDepths)
+    {
+        bool unlocked = _legendaryBlessingNode is { } req &&
+                        trackDepths is not null &&
+                        trackDepths.TryGetValue(req.TrackId, out int depth) &&
+                        depth >= req.RequiredDepth;
+        if (!_blessingInitialized || _savedLegendaryChanceBlessing != unlocked)
+        {
+            _blessingInitialized = true;
+            _savedLegendaryChanceBlessing = unlocked;
+            HasLegendaryChanceBlessing = unlocked;
+            OnPropertyChanged(nameof(LegendaryBlessingSourceHint));
+        }
+    }
+
     internal void ResetMatchSimulation()
     {
         _bucketSocketCounts.Clear();
@@ -384,6 +506,8 @@ public sealed partial class AugmentsViewModel : ObservableObject
         SimulatedSouvenirCount = 0;
         SimulateFirstUnlockBonus = false;
         WeightRoundNumber = 1;
+        ComponentPityStreak = 0;
+        HasLegendaryChanceBlessing = _savedLegendaryChanceBlessing;
         NotifyUpgradeToggles();
         RebuildBucketWeights();
     }
@@ -544,6 +668,249 @@ public sealed partial class AugmentsViewModel : ObservableObject
             {
                 row.WeightText = $"权重 {res.EffectiveWeight:0.00}（占专属 {res.ExclusiveSharePct:0.#}%）";
                 row.ChanceText = $"模拟占比 {res.OverallChancePct:0.#}%";
+            }
+        }
+
+        RecalculateRarity();
+        RefreshCardWeights(eval);
+        if (SortByWeight)
+            ApplyFilter();
+    }
+
+    private void RecalculateRarity()
+    {
+        var eval = MidwayMechanicsCalculator.EvaluateAugmentRarity(HasLegendaryChanceBlessing, ComponentPityStreak);
+        ComponentCommonTierText = $"普通 {eval.ComponentCommonPct:0.#}%";
+        ComponentUncommonTierText = $"罕见 {eval.ComponentUncommonPct:0.#}%";
+        ComponentRareTierText = $"稀有 {eval.ComponentRarePct:0.#}%";
+        ComponentLegendaryTierText = $"传说 {eval.ComponentLegendaryPct:0.#}%";
+        ComponentRarityNoteText = eval.ComponentSummaryText;
+
+        ScrollCommonTierText = $"普通 {eval.ScrollCommonPct:0.#}%";
+        ScrollUncommonTierText = $"罕见 {eval.ScrollUncommonPct:0.#}%";
+        ScrollRareTierText = $"稀有 {eval.ScrollRarePct:0.#}%";
+        ScrollLegendaryTierText = $"传说 {eval.ScrollLegendaryPct:0.#}%";
+        ScrollRarityNoteText = eval.ScrollSummaryText;
+
+        RarityBannerText = IsComponentCarrier
+            ? $"当前品级（散件孔）：普通 {eval.ComponentCommonPct:0.#}% · 罕见 {eval.ComponentUncommonPct:0.#}% · 稀有 {eval.ComponentRarePct:0.#}% · 传说 {eval.ComponentLegendaryPct:0.#}%"
+              + (eval.ComponentPityStreak > 0 ? $"（含 {eval.ComponentPityStreak} 次保底 +{eval.ComponentPityBonusPct:0.#}%）" : "")
+            : $"当前品级（独立卷轴）：普通 {eval.ScrollCommonPct:0.#}% · 罕见 {eval.ScrollUncommonPct:0.#}% · 稀有 {eval.ScrollRarePct:0.#}% · 传说 {eval.ScrollLegendaryPct:0.#}%（整数截断约 {eval.ScrollTruncatedLegendaryPct:0.##}%）";
+    }
+
+    private bool IsAffixPoolUnlocked(string basePool) => basePool switch
+    {
+        "shard" => ShardUnlocked,
+        "scepter" => ScepterUnlocked,
+        _ => true,
+    };
+
+    private static string FormatPct(double pct) => pct is > 0.0 and < 0.1 ? "<0.1" : $"{pct:0.#}";
+
+    private static void SetCardWeight(
+        AugmentCardViewModel card,
+        bool active,
+        double sharePct,
+        double weight,
+        double eqSharePct,
+        string hint)
+    {
+        card.HasRefreshWeight = active;
+        card.SortBucketSharePct = sharePct;
+        card.SortBucketWeight = weight;
+        card.SortEqualAffixSharePct = eqSharePct;
+        card.WeightHintText = hint;
+    }
+
+    private void RefreshCardWeights(AugmentPoolEvaluation eval)
+    {
+        var bucketByTarget = new Dictionary<string, AugmentBucketResult>(StringComparer.Ordinal);
+        foreach (var b in eval.Buckets)
+        {
+            if (b.Kind != AugmentBucketKind.Souvenir)
+                bucketByTarget[b.Name] = b;
+        }
+
+        var unlockedCountByTarget = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (_activeHero is { } activeHero)
+        {
+            foreach (var a in _allAugments)
+            {
+                if (!a.IsRegularHeroSkillDrop || !string.Equals(a.HeroName, activeHero.Name, StringComparison.Ordinal))
+                    continue;
+                if (!IsAffixPoolUnlocked(a.BasePool))
+                    continue;
+                string targetKey = a.TargetName.Trim();
+                unlockedCountByTarget[targetKey] = unlockedCountByTarget.GetValueOrDefault(targetKey) + 1;
+            }
+        }
+
+        var souvenirBuckets = eval.Buckets
+            .Where(b => b.Kind == AugmentBucketKind.Souvenir && b.IsUnlocked)
+            .ToArray();
+
+        foreach (var item in _allAugments)
+        {
+            if (item.Entry.DropDisabled)
+            {
+                SetCardWeight(item, false, 0, 0, 0, "常规掉落已禁用");
+                continue;
+            }
+
+            switch (item.Category)
+            {
+                case "item_socket":
+                    if (IsComponentCarrier)
+                    {
+                        SetCardWeight(item, false, 0, 0, 0, "通用物品池 · 散件孔不出（0%）");
+                    }
+                    else
+                    {
+                        int count = Math.Max(1, _droppableItemSocketCount);
+                        double sortShare = _activeHero is not null ? eval.GenericChannelPct : MidwayMechanicsCalculator.AffixRegularWeight;
+                        SetCardWeight(
+                            item,
+                            true,
+                            sortShare,
+                            1.0,
+                            eval.GenericChannelPct / count,
+                            $"通用物品池 · 模拟池占比 {FormatPct(eval.GenericChannelPct)}%（独立卷轴槽，共 {count} 类常规词条）");
+                    }
+                    break;
+
+                case "event":
+                    SetCardWeight(item, false, 0, 0, 0, "奇遇与后台事件获取（不进入商店常规刷新池）");
+                    break;
+
+                case "eldritch":
+                    SetCardWeight(item, false, 0, 0, 0, "高难附带邪异词条（不占用正面强化分桶）");
+                    break;
+
+                case "hero_skill":
+                    if (!item.IsRegularHeroSkillDrop)
+                    {
+                        SetCardWeight(item, false, 0, 0, 0, "特殊来源词条（不进入商店常规分桶）");
+                        break;
+                    }
+
+                    if (_activeHero is { } hero)
+                    {
+                        if (!string.Equals(item.HeroName, hero.Name, StringComparison.Ordinal))
+                        {
+                            SetCardWeight(item, false, 0, 0, 0, $"非当前英雄（{item.HeroName}专属）");
+                            break;
+                        }
+
+                        string targetKey = item.TargetName.Trim();
+                        bool affixUnlocked = IsAffixPoolUnlocked(item.BasePool);
+                        if (!bucketByTarget.TryGetValue(targetKey, out var res) || !res.IsUnlocked || !affixUnlocked)
+                        {
+                            string lockReason = item.BasePool == "scepter"
+                                ? "需解锁神杖"
+                                : item.BasePool == "shard"
+                                    ? "需解锁魔晶"
+                                    : "未解锁";
+                            SetCardWeight(item, false, 0, 0, 0, $"所属桶不出此词条（{lockReason}）");
+                        }
+                        else
+                        {
+                            int unlockedCount = Math.Max(1, unlockedCountByTarget.GetValueOrDefault(targetKey, 1));
+                            double eqShare = res.OverallChancePct / unlockedCount;
+                            string detail = unlockedCount > 1
+                                ? $"桶内 {unlockedCount} 条已开，等权参考 {FormatPct(eqShare)}%"
+                                : "桶内 1 条已开";
+                            SetCardWeight(
+                                item,
+                                true,
+                                res.OverallChancePct,
+                                res.EffectiveWeight,
+                                eqShare,
+                                $"所属桶权重 {res.EffectiveWeight:0.00} · 占专属 {FormatPct(res.ExclusiveSharePct)}% · 模拟桶占比 {FormatPct(res.OverallChancePct)}%（{detail}）");
+                        }
+                    }
+                    else
+                    {
+                        if (!_heroTargetMeta.TryGetValue((item.HeroName, item.TargetName.Trim()), out var meta))
+                            meta = new HeroSkillTargetMeta(item.BasePool is "shard" or "scepter", item.BasePool == "shard", item.BasePool == "scepter", false);
+
+                        bool affixUnlocked = IsAffixPoolUnlocked(item.BasePool);
+                        bool groupUnlocked = !meta.IsPureUpgrade || (meta.HasShard && ShardUnlocked) || (meta.HasScepter && ScepterUnlocked);
+                        if (!groupUnlocked || !affixUnlocked)
+                        {
+                            string lockReason = item.BasePool == "scepter" || (meta.IsPureUpgrade && meta.HasScepter && !meta.HasShard)
+                                ? "需解锁神杖"
+                                : item.BasePool == "shard" || (meta.IsPureUpgrade && meta.HasShard && !meta.HasScepter)
+                                    ? "需解锁魔晶"
+                                    : "需解锁魔晶或神杖";
+                            SetCardWeight(item, false, 0, 0, 0, $"所属桶不出此词条（{lockReason}）");
+                        }
+                        else
+                        {
+                            double baseW = meta.IsPureUpgrade
+                                ? MidwayMechanicsCalculator.AffixShardScepterWeight + (SimulateFirstUnlockBonus ? MidwayMechanicsCalculator.AffixShardScepterFirstBonus : 0.0)
+                                : meta.IsInnate
+                                    ? MidwayMechanicsCalculator.AffixInnateWeight
+                                    : MidwayMechanicsCalculator.AffixRegularWeight;
+                            string kindLabel = meta.IsPureUpgrade ? "魔晶/神杖" : meta.IsInnate ? "先天" : "技能";
+                            SetCardWeight(item, true, baseW, baseW, baseW, $"{kindLabel}初始桶权重 {baseW:0.00}（选英雄后算模拟桶占比）");
+                        }
+                    }
+                    break;
+
+                case "souvenir_affix":
+                {
+                    int svCount = !string.IsNullOrWhiteSpace(item.RefSouvenirId)
+                        ? Math.Max(1, _souvenirAffixCountByRef.GetValueOrDefault(item.RefSouvenirId, 1))
+                        : 1;
+                    if (_activeHero is { } heroForSv)
+                    {
+                        bool inPool = string.Equals(item.SouvenirExclusiveHero, heroForSv.Name, StringComparison.Ordinal) ||
+                                      item.SouvenirMainHeroes.Contains(heroForSv.Name) ||
+                                      item.SouvenirFlexHeroes.Contains(heroForSv.Name);
+                        if (!inPool)
+                        {
+                            SetCardWeight(item, false, 0, 0, 0, $"不在{heroForSv.Name}纪念品池（常规对局不出）");
+                        }
+                        else if (souvenirBuckets.Length == 0)
+                        {
+                            SetCardWeight(item, false, 0, 0, 0, "持有该纪念品后入池（初始桶权重 1.00；可在权重推算中手录纪念品数）");
+                        }
+                        else
+                        {
+                            double minW = souvenirBuckets.Min(b => b.EffectiveWeight);
+                            double maxW = souvenirBuckets.Max(b => b.EffectiveWeight);
+                            double maxExcl = souvenirBuckets.Max(b => b.ExclusiveSharePct);
+                            double minAll = souvenirBuckets.Min(b => b.OverallChancePct);
+                            double maxAll = souvenirBuckets.Max(b => b.OverallChancePct);
+                            double eqShare = maxAll / svCount;
+                            string hint = Math.Abs(maxW - minW) < 1e-6
+                                ? $"若持有该纪念品：桶权重 {maxW:0.00} · 占专属 {FormatPct(maxExcl)}% · 模拟桶占比 {FormatPct(maxAll)}%（{(svCount > 1 ? $"该纪念品 {svCount} 条词条，等权参考 {FormatPct(eqShare)}%" : "该纪念品 1 条词条")}）"
+                                : $"若持有该纪念品：桶权重 {minW:0.00}–{maxW:0.00} · 模拟桶占比 {FormatPct(minAll)}%–{FormatPct(maxAll)}%（该纪念品 {svCount} 条词条）";
+                            SetCardWeight(item, true, maxAll, maxW, eqShare, hint);
+                        }
+                    }
+                    else if (souvenirBuckets.Length == 0)
+                    {
+                        SetCardWeight(item, false, 0, 0, 0, "持有该纪念品后入池（初始桶权重 1.00；选英雄并手录纪念品后算桶占比）");
+                    }
+                    else
+                    {
+                        double maxW = souvenirBuckets.Max(b => b.EffectiveWeight);
+                        double maxAll = souvenirBuckets.Max(b => b.OverallChancePct);
+                        SetCardWeight(
+                            item,
+                            true,
+                            maxW,
+                            maxW,
+                            maxW / svCount,
+                            $"若持有该纪念品：桶权重 {maxW:0.00} · 示例占比 {FormatPct(maxAll)}%（选英雄后按实际技能池重算）");
+                    }
+                    break;
+                }
+
+                default:
+                    SetCardWeight(item, false, 0, 0, 0, "");
+                    break;
             }
         }
     }
@@ -723,22 +1090,56 @@ public sealed partial class AugmentsViewModel : ObservableObject
             matched.Add((item, heroRank));
         }
 
-        matched.Sort((a, b) =>
+        if (SortByWeight)
         {
-            int cmp = a.Rank.CompareTo(b.Rank);
-            if (cmp != 0) return cmp;
-            cmp = string.CompareOrdinal(a.Item.TargetName, b.Item.TargetName);
-            return cmp != 0 ? cmp : string.CompareOrdinal(a.Item.Name, b.Item.Name);
-        });
+            matched.Sort((a, b) =>
+            {
+                int cmp = b.Item.HasRefreshWeight.CompareTo(a.Item.HasRefreshWeight);
+                if (cmp != 0) return cmp;
+                if (a.Item.HasRefreshWeight)
+                {
+                    cmp = b.Item.SortBucketSharePct.CompareTo(a.Item.SortBucketSharePct);
+                    if (cmp != 0) return cmp;
+                    cmp = b.Item.SortBucketWeight.CompareTo(a.Item.SortBucketWeight);
+                    if (cmp != 0) return cmp;
+                    cmp = a.Rank.CompareTo(b.Rank);
+                    if (cmp != 0) return cmp;
+                    cmp = b.Item.SortEqualAffixSharePct.CompareTo(a.Item.SortEqualAffixSharePct);
+                    if (cmp != 0) return cmp;
+                }
+                else
+                {
+                    cmp = a.Rank.CompareTo(b.Rank);
+                    if (cmp != 0) return cmp;
+                }
+                cmp = string.CompareOrdinal(a.Item.TargetName, b.Item.TargetName);
+                return cmp != 0 ? cmp : string.CompareOrdinal(a.Item.Name, b.Item.Name);
+            });
+        }
+        else
+        {
+            matched.Sort((a, b) =>
+            {
+                int cmp = a.Rank.CompareTo(b.Rank);
+                if (cmp != 0) return cmp;
+                cmp = string.CompareOrdinal(a.Item.TargetName, b.Item.TargetName);
+                return cmp != 0 ? cmp : string.CompareOrdinal(a.Item.Name, b.Item.Name);
+            });
+        }
 
-        FilteredAugments.Clear();
-        foreach (var entry in matched)
-            FilteredAugments.Add(entry.Item);
+        var ordered = matched.Select(m => m.Item).ToArray();
+        if (!FilteredAugments.SequenceEqual(ordered))
+        {
+            FilteredAugments.Clear();
+            foreach (var card in ordered)
+                FilteredAugments.Add(card);
+        }
 
         string scopeTitle = HasHero && Scope is "HeroAvailable" or "HeroSkill" or "SouvenirAffix"
             ? ActiveHeroName!
             : "全站强化";
-        SummaryText = $"{scopeTitle} · {FilteredAugments.Count} / {_allAugments.Length} 条";
+        SummaryText = $"{scopeTitle} · {FilteredAugments.Count} / {_allAugments.Length} 条"
+            + (SortByWeight ? " · 按权重" : "");
         OnPropertyChanged(nameof(IsFilteredEmpty));
     }
 

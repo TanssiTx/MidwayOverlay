@@ -1,5 +1,5 @@
   // 迷乱奇境隐藏机制：版本配置、模型参考与历史变化分别说明。
-  const HM_VERIFIED_BUILD = '27487976';
+  const HM_VERIFIED_BUILD = '27585762';
   const HIDDEN_MECHANICS_GROUPS = [
     { groupKey: 'prob-truth', label: '概率与运气' },
     { groupKey: 'shop-blacktech', label: '商店权重与控池' },

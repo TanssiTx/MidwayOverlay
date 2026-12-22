@@ -36,6 +36,7 @@ public sealed class AuditRegressionTests
         public event EventHandler? ToggleFullScreenRequested { add { } remove { } }
         public event EventHandler? ToggleTopmostRequested { add { } remove { } }
         public event EventHandler? ToggleHudVisibilityRequested { add { } remove { } }
+        public event EventHandler? ScanShopShelfRequested { add { } remove { } }
         public event EventHandler<GameWindowBoundsEventArgs>? GameWindowStateChanged { add { } remove { } }
         public void AttachDrawer(nint hwnd) { }
         public void ConnectHud(Window window, Action<PixelPoint> moved) { }

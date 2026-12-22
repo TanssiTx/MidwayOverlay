@@ -19,6 +19,7 @@ public interface IWindowOverlayService : IDisposable
     event EventHandler? ToggleFullScreenRequested;
     event EventHandler? ToggleTopmostRequested;
     event EventHandler? ToggleHudVisibilityRequested;
+    event EventHandler? ScanShopShelfRequested;
     event EventHandler<GameWindowBoundsEventArgs>? GameWindowStateChanged;
 
     void AttachDrawer(nint hwnd);

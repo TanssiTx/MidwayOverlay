@@ -70,6 +70,26 @@ public sealed record AugmentPoolEvaluation(
     IReadOnlyList<AugmentBucketResult> Buckets,
     string SummaryText);
 
+public sealed record AugmentRarityEvaluation(
+    bool HasLegendaryChanceBlessing,
+    int ComponentPityStreak,
+    double ComponentCommonPct,
+    double ComponentUncommonPct,
+    double ComponentRarePct,
+    double ComponentLegendaryBasePct,
+    double ComponentPityBonusPct,
+    double ComponentLegendaryPct,
+    double ScrollCommonPct,
+    double ScrollUncommonPct,
+    double ScrollRarePct,
+    double ScrollLegendaryPct,
+    double ScrollTruncatedCommonPct,
+    double ScrollTruncatedUncommonPct,
+    double ScrollTruncatedRarePct,
+    double ScrollTruncatedLegendaryPct,
+    string ComponentSummaryText,
+    string ScrollSummaryText);
+
 public sealed record RolloverEvaluation(
     int AscensionLevel,
     int RoundNumber,
@@ -96,7 +116,7 @@ public sealed record FullAugmentBudgetEvaluation(
     string SummaryText);
 
 /// <summary>
-/// 迷乱奇境（Steam Build 27487976）进阶机制纯函数计算引擎：
+/// 迷乱奇境（Steam Build 27585762）进阶机制纯函数计算引擎：
 /// 1) 商店下一次刷新 8 重权重与加速刷新成本；
 /// 2) 强化分桶权重与关卡段位封顶；
 /// 3) 上一关未拿金币与经验跨关结转试算。
@@ -126,6 +146,19 @@ public static class MidwayMechanicsCalculator
     public const double AffixShardScepterFirstBonus = 0.60;
     public const double AffixSocketBonusStep = 0.25;
     public const double StandaloneGenericChancePct = 10.0;
+    public const double ComponentBaseLegendaryPct = 1.0;
+    public const double ComponentBlessedLegendaryPct = 2.0;
+    public const double ComponentLegendaryPityStepPct = 0.2;
+    public const double ComponentBaseRarePct = 8.0;
+    public const double ComponentBaseUncommonPct = 30.0;
+    public const double ScrollWeightCommon = 60.0;
+    public const double ScrollWeightUncommon = 25.0;
+    public const double ScrollWeightRare = 12.5;
+    public const double ScrollWeightLegendary = 2.5;
+    public const int ScrollTruncatedCommon = 60;
+    public const int ScrollTruncatedUncommon = 25;
+    public const int ScrollTruncatedRare = 12;
+    public const int ScrollTruncatedLegendary = 2;
 
     public const int ExtraLifeBasePrice = 500;
     public const int ExtraLifePerAscension = 100;
@@ -362,6 +395,58 @@ public static class MidwayMechanicsCalculator
             summary);
     }
 
+    public static AugmentRarityEvaluation EvaluateAugmentRarity(
+        bool hasLegendaryChanceBlessing,
+        int componentPityStreak)
+    {
+        int streak = Math.Clamp(componentPityStreak, 0, 500);
+        double legBase = hasLegendaryChanceBlessing ? ComponentBlessedLegendaryPct : ComponentBaseLegendaryPct;
+        double pityBonus = Math.Round(streak * ComponentLegendaryPityStepPct, 4);
+        double compLeg = Math.Min(100.0, legBase + pityBonus);
+        double compRare = Math.Min(ComponentBaseRarePct, Math.Max(0.0, 100.0 - compLeg));
+        double compUncommon = Math.Min(ComponentBaseUncommonPct, Math.Max(0.0, 100.0 - compLeg - compRare));
+        double compCommon = Math.Max(0.0, Math.Round(100.0 - compLeg - compRare - compUncommon, 4));
+
+        double scrollTotal = ScrollWeightCommon + ScrollWeightUncommon + ScrollWeightRare + ScrollWeightLegendary;
+        double scrollCommon = ScrollWeightCommon / scrollTotal * 100.0;
+        double scrollUncommon = ScrollWeightUncommon / scrollTotal * 100.0;
+        double scrollRare = ScrollWeightRare / scrollTotal * 100.0;
+        double scrollLeg = ScrollWeightLegendary / scrollTotal * 100.0;
+
+        double truncTotal = ScrollTruncatedCommon + ScrollTruncatedUncommon + ScrollTruncatedRare + ScrollTruncatedLegendary;
+        double truncCommon = ScrollTruncatedCommon / truncTotal * 100.0;
+        double truncUncommon = ScrollTruncatedUncommon / truncTotal * 100.0;
+        double truncRare = ScrollTruncatedRare / truncTotal * 100.0;
+        double truncLeg = ScrollTruncatedLegendary / truncTotal * 100.0;
+
+        string baseNote = hasLegendaryChanceBlessing ? "护身符翻倍 2.0%" : "基础 1.0%";
+        string pityNote = streak > 0 ? $" + 未出 {streak} 次保底 +{pityBonus:0.#}%" : "";
+        string compSummary =
+            $"散件附带基准：普通 {compCommon:0.#}% · 罕见 {compUncommon:0.#}% · 稀有 {compRare:0.#}% · 传说 {compLeg:0.#}%（{baseNote}{pityNote}；未计护身符运气升档）";
+        string scrollSummary =
+            $"独立卷轴固定权重（60 / 25 / 12.5 / 2.5）：普通 {scrollCommon:0.#}% · 罕见 {scrollUncommon:0.#}% · 稀有 {scrollRare:0.#}% · 传说 {scrollLeg:0.#}%（若整数截断 60/25/12/2 则传说约 {truncLeg:0.##}%）";
+
+        return new AugmentRarityEvaluation(
+            hasLegendaryChanceBlessing,
+            streak,
+            compCommon,
+            compUncommon,
+            compRare,
+            legBase,
+            pityBonus,
+            compLeg,
+            scrollCommon,
+            scrollUncommon,
+            scrollRare,
+            scrollLeg,
+            truncCommon,
+            truncUncommon,
+            truncRare,
+            truncLeg,
+            compSummary,
+            scrollSummary);
+    }
+
     public static RolloverEvaluation CalculateRollover(
         int ascensionLevel,
         int roundNumber,
@@ -394,7 +479,7 @@ public static class MidwayMechanicsCalculator
     }
 
     /// <summary>
-    /// 计算第 5 档「远古」强化数值（严格对应 Build 27487976 客户端外推逻辑）：
+    /// 计算第 5 档「远古」强化数值（严格对应 Build 27585762 客户端外推逻辑）：
     /// 冷却/魔耗/充能恢复类按第 3→4 档剩余比例等比递减并向上取整（封顶 99%）；
     /// 其余常规数值与整数词条按第 3→4 档跨度线性延伸。
     /// </summary>

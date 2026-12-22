@@ -5,7 +5,16 @@ namespace MidwayOverlay.Services;
 
 internal sealed record BuildProgress(int Index, BuildGoal Goal, string Title, string Status, bool Met, bool CanConfirm, int ObservedCount);
 internal sealed record SeenAffix(string Key, int? Level);
-internal sealed record SeenOffer(Guid Id, string Key, ImmutableArray<SeenAffix> Affixes, int? Price, bool Sold, bool QuickPick = false);
+internal sealed record SeenOffer(
+    Guid Id,
+    string Key,
+    ImmutableArray<SeenAffix> Affixes,
+    int? Price,
+    bool Sold,
+    bool QuickPick = false,
+    bool AutoDetected = false,
+    ShelfOfferSlotKind SlotKind = ShelfOfferSlotKind.PrimaryTree,
+    string AffixHint = "");
 internal enum ReasonKind { Target, Affix, Upgrade, Component, Disassemble }
 internal sealed record BuildReason(ReasonKind Kind, string Text);
 internal sealed record BuildAdvice(IReadOnlyList<BuildProgress> Goals, Dictionary<string, List<BuildReason>> Reasons);
@@ -13,7 +22,7 @@ internal sealed record BuildAdvice(IReadOnlyList<BuildProgress> Goals, Dictionar
 /// <summary>按模板优先级分配实物；候选配方各自试算，只消耗最终选择的那一路。</summary>
 internal sealed class BuildAdvisor(OverlayDataPack pack, ActivityCatalog catalog)
 {
-    internal const string Scepter = "item_ultimate_scepter", Shard = "item_aghanims_shard";
+    internal const string Scepter = "item_ultimate_scepter", Shard = "item_aghanims_shard", EnchantmentScroll = "item_dark_carnival_enchantment_scroll";
     private readonly Dictionary<string, EquipmentEntry> _equipment = pack.Equipment.ToDictionary(e => e.Key, StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<string>> _craftableByHero = new(StringComparer.Ordinal);
 
@@ -21,6 +30,7 @@ internal sealed class BuildAdvisor(OverlayDataPack pack, ActivityCatalog catalog
     {
         Scepter => "阿哈利姆神杖",
         Shard => "阿哈利姆魔晶",
+        EnchantmentScroll => "附魔卷轴",
         _ => _equipment.TryGetValue(key, out var item) ? item.Name : catalog.Label(key)
     };
 

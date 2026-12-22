@@ -26,6 +26,9 @@ internal sealed class OverlayWindowSession
     private readonly Dictionary<PinnedHudViewModel, PinnedHudWindow> _huds = [];
     private int _boundsVersion;
     private bool _needsScreenHeightOnOpen;
+    private readonly object _drawerBoundsLock = new();
+    private ShelfScreenRect? _cachedDrawerScreenBounds;
+    private bool _drawerClosed;
     public PinnedHudWindow Hud => _huds[_vm.PinnedHud];
     internal IReadOnlyCollection<PinnedHudWindow> HudWindows => _huds.Values;
 
@@ -58,12 +61,24 @@ internal sealed class OverlayWindowSession
                 ApplyDrawerSize();
             }
             RefreshHuds();
+            RefreshDrawerScreenBoundsSnapshot();
         };
         Drawer.MoveDragStarted += () => _boundsVersion++;
-        Drawer.ScalingChanged += (_, _) => { if (_vm.IsExpanded) ApplyWideMaximize(); else RefreshLimits(); };
+        Drawer.ScalingChanged += (_, _) =>
+        {
+            if (_vm.IsExpanded) ApplyWideMaximize();
+            else RefreshLimits();
+            RefreshDrawerScreenBoundsSnapshot();
+        };
+        Drawer.PropertyChanged += OnDrawerBoundsPropertyChanged;
+        Drawer.PositionChanged += OnDrawerPositionChanged;
         Drawer.Screens.Changed += OnScreensChanged;
         Drawer.Closed += (_, _) =>
         {
+            _drawerClosed = true;
+            lock (_drawerBoundsLock) _cachedDrawerScreenBounds = null;
+            Drawer.PropertyChanged -= OnDrawerBoundsPropertyChanged;
+            Drawer.PositionChanged -= OnDrawerPositionChanged;
             _boundsVersion++;
             vm.HideDrawerRequested -= HideDrawer;
             service.ToggleDrawerRequested -= ToggleDrawer;
@@ -85,6 +100,8 @@ internal sealed class OverlayWindowSession
                 hud.Close();
             }
         };
+        if (Dispatcher.UIThread.CheckAccess())
+            RefreshDrawerScreenBoundsSnapshot();
     }
 
     private void HideDrawer(object? sender, EventArgs e) { EndVisit(); _wantDrawer = false; ApplyVisibility(); }
@@ -245,6 +262,7 @@ internal sealed class OverlayWindowSession
                 Drawer.Position = OverlayPlacement.Clamp(new PixelPoint(x, y), pxSize, area);
             }
         }
+        RefreshDrawerScreenBoundsSnapshot();
     }
 
     private void ApplyNativeDrawerBounds(PixelRect target)
@@ -288,6 +306,7 @@ internal sealed class OverlayWindowSession
             {
                 Drawer.WindowState = _vm.IsFullScreen ? WindowState.FullScreen : WindowState.Maximized;
             }
+            RefreshDrawerScreenBoundsSnapshot();
             return;
         }
 
@@ -316,6 +335,7 @@ internal sealed class OverlayWindowSession
         }
         _restoreWidePos = null;
         _restoreWideSize = null;
+        RefreshDrawerScreenBoundsSnapshot();
     }
 
     private void ApplyDrawerSize()
@@ -329,6 +349,7 @@ internal sealed class OverlayWindowSession
         Drawer.Width = Math.Clamp(targetW, Drawer.MinWidth, Drawer.MaxWidth);
         Drawer.Height = Math.Clamp(targetH, Drawer.MinHeight, Drawer.MaxHeight);
         _vm.UpdateWindowWidth(Drawer.Width);
+        RefreshDrawerScreenBoundsSnapshot();
     }
 
     private Avalonia.Platform.Screen? ResolveDrawerScreen()
@@ -410,6 +431,7 @@ internal sealed class OverlayWindowSession
             if (!Drawer.IsVisible) Drawer.Show();
         }
         else if (Drawer.IsVisible) { Drawer.EndSearch(); Drawer.Hide(); }
+        RefreshDrawerScreenBoundsSnapshot();
         RefreshHuds();
     }
 
@@ -443,6 +465,93 @@ internal sealed class OverlayWindowSession
         var size = PixelSize.FromSize(new Size(hudWidth, hudHeight), screen.Scaling);
         var clamped = OverlayPlacement.Clamp(desired, size, area);
         if (hud.Position != clamped) hud.Position = clamped;
+    }
+
+    private void OnDrawerBoundsPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == Visual.IsVisibleProperty ||
+            e.Property == TopLevel.ClientSizeProperty ||
+            e.Property == Visual.BoundsProperty ||
+            e.Property == Avalonia.Layout.Layoutable.WidthProperty ||
+            e.Property == Avalonia.Layout.Layoutable.HeightProperty ||
+            e.Property == Window.WindowStateProperty)
+        {
+            RefreshDrawerScreenBoundsSnapshot();
+        }
+    }
+
+    private void OnDrawerPositionChanged(object? sender, PixelPointEventArgs e) =>
+        RefreshDrawerScreenBoundsSnapshot();
+
+    private ShelfScreenRect? RefreshDrawerScreenBoundsSnapshot()
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        ShelfScreenRect? snapshot = null;
+        if (!_drawerClosed && Drawer.IsVisible && Drawer.WindowState != WindowState.Minimized)
+        {
+            double scale = Drawer.RenderScaling > 0 ? Drawer.RenderScaling : 1.0;
+            Size logical = Drawer.ClientSize.Width > 0 && Drawer.ClientSize.Height > 0
+                ? Drawer.ClientSize
+                : new Size(Drawer.Width, Drawer.Height);
+            var px = PixelSize.FromSize(logical, scale);
+            if (px.Width > 0 && px.Height > 0)
+                snapshot = new ShelfScreenRect(Drawer.Position.X, Drawer.Position.Y, px.Width, px.Height);
+        }
+
+        lock (_drawerBoundsLock)
+            _cachedDrawerScreenBounds = snapshot;
+        return snapshot;
+    }
+
+    internal ShelfScreenRect? TryGetDrawerScreenBounds()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            return RefreshDrawerScreenBoundsSnapshot();
+
+        lock (_drawerBoundsLock)
+            return _cachedDrawerScreenBounds;
+    }
+
+    internal async Task RunWithTemporaryDrawerHideAsync(Func<Task> action)
+    {
+        bool wasVisible = await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (_drawerClosed || !Drawer.IsVisible) return false;
+            Drawer.Hide();
+            RefreshDrawerScreenBoundsSnapshot();
+            return true;
+        });
+
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (wasVisible)
+            {
+                try
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        if (!_drawerClosed && DisplayAllowed && _wantDrawer && !Drawer.IsVisible)
+                        {
+                            bool prevActivated = Drawer.ShowActivated;
+                            Drawer.ShowActivated = false;
+                            try { Drawer.Show(); }
+                            finally
+                            {
+                                Drawer.ShowActivated = prevActivated;
+                                RefreshDrawerScreenBoundsSnapshot();
+                            }
+                        }
+                    });
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException)
+                {
+                }
+            }
+        }
     }
 
     private static double DistanceTo(PixelPoint point, PixelRect rect)

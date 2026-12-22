@@ -312,7 +312,8 @@ public partial class OverlayDrawerWindow : Window
                     chord == keys.EffectiveFullScreen && ViewModel.IsWideMode ? ViewModel.ToggleFullScreenCommand :
                     chord == keys.EffectiveWideMode ? ViewModel.ToggleWideModeCommand :
                     chord == keys.EffectiveTopmost ? ViewModel.ToggleTopmostCommand :
-                    chord == keys.EffectiveHudVisibility ? ViewModel.ToggleHudVisibilityCommand : null;
+                    chord == keys.EffectiveHudVisibility ? ViewModel.ToggleHudVisibilityCommand :
+                    chord == keys.EffectiveShopShelfScan ? ViewModel.ScanShopShelfNowCommand : null;
                 if (command is not null) { command.Execute(null); e.Handled = true; return; }
             }
         }

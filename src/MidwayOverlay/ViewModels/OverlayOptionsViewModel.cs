@@ -36,7 +36,7 @@ public sealed partial class OverlayOptionsViewModel : ObservableObject
         _apply = apply;
         Bindings = [Row("Drawer", "显示或收起主窗口"), Row("Hud", "锁定或解锁挂件"), Row("Wide", "切换紧凑与宽屏"),
             Row("Search", "快速搜索装备"), Row("Topmost", "切换窗口置顶"), Row("FullScreen", "进入或退出全屏（宽屏）"),
-            Row("HudVisibility", "隐藏或显示全部挂件")];
+            Row("HudVisibility", "隐藏或显示全部挂件"), Row("ShopShelfScan", "立即扫描商店货架")];
         ShortcutBindingViewModel Row(string id, string label) => new(id, label, () =>
         { SetFeedback(""); SaveCommand.NotifyCanExecuteChanged(); });
     }
@@ -151,7 +151,8 @@ public sealed partial class OverlayOptionsViewModel : ObservableObject
             OverlayHotkey? Optional(int index, OverlayHotkey defaultKey) => Bindings[index].Chord == defaultKey ? null : Bindings[index].Chord;
             return new(Bindings[0].Chord, Bindings[1].Chord, EnableSlashSearch, Optional(2, OverlayShortcuts.DefaultWideMode),
                 Optional(4, OverlayShortcuts.DefaultTopmost), Optional(5, OverlayShortcuts.DefaultFullScreen),
-                Optional(6, OverlayShortcuts.DefaultHudVisibility), Optional(3, OverlayShortcuts.DefaultSearch));
+                Optional(6, OverlayShortcuts.DefaultHudVisibility), Optional(3, OverlayShortcuts.DefaultSearch),
+                Optional(7, OverlayShortcuts.DefaultShopShelfScan));
         }
     }
     private static int Number(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : -1;
@@ -197,12 +198,13 @@ public sealed partial class OverlayOptionsViewModel : ObservableObject
         FullScreen = s.EffectiveFullScreen == OverlayShortcuts.DefaultFullScreen ? null : s.EffectiveFullScreen,
         HudVisibility = s.EffectiveHudVisibility == OverlayShortcuts.DefaultHudVisibility ? null : s.EffectiveHudVisibility,
         Search = s.EffectiveSearch == OverlayShortcuts.DefaultSearch ? null : s.EffectiveSearch,
+        ShopShelfScan = s.EffectiveShopShelfScan == OverlayShortcuts.DefaultShopShelfScan ? null : s.EffectiveShopShelfScan,
     };
 
     private void SetDraft(OverlayShortcuts shortcuts, OverlayAnchorSide anchor, OverlayStyleSettings style, OverlayWindowSizes sizes)
     {
         OverlayHotkey[] chords = [shortcuts.Drawer, shortcuts.Hud, shortcuts.EffectiveWideMode, shortcuts.EffectiveSearch,
-            shortcuts.EffectiveTopmost, shortcuts.EffectiveFullScreen, shortcuts.EffectiveHudVisibility];
+            shortcuts.EffectiveTopmost, shortcuts.EffectiveFullScreen, shortcuts.EffectiveHudVisibility, shortcuts.EffectiveShopShelfScan];
         for (int i = 0; i < chords.Length; i++) Bindings[i].Set(chords[i]);
         EnableSlashSearch = shortcuts.EnableSlashSearch;
         Anchor = anchor;

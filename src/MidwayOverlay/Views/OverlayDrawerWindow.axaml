@@ -604,18 +604,28 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- 手录本轮货架，与工坊和钉住挂件共用商品记录 -->
+            <!-- 自动读架与手动微调，与工坊和钉住挂件共用商品记录 -->
             <Border x:Name="ShopShelfPanel" IsVisible="{Binding IsShopShelfOpen}"
                     Background="{DynamicResource Brush.DtBg}" BorderBrush="{DynamicResource Brush.Accent}"
                     BorderThickness="1" CornerRadius="{DynamicResource Radius.Card}" Padding="8,7">
               <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5">
-                  <TextBlock Text="手动记录本轮货架" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="本轮货架（自动识别 + 手动微调）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <Button Grid.Column="1" IsVisible="{Binding Builds.HasOffers}" Classes="quiet-btn" Padding="6,2" MinHeight="21"
                           Content="清空货架" Command="{Binding ClearShopShelfCommand}" />
                   <Button Grid.Column="2" Classes="quiet-btn" Padding="6,2" MinHeight="21"
                           Content="收起" Command="{Binding ToggleShopShelfPanelCommand}" />
                 </Grid>
+                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4">
+                  <CheckBox IsChecked="{Binding AutoScanShopShelf, Mode=TwoWay}"
+                            Content="自动读架" VerticalAlignment="Center" FontSize="11.5"
+                            ToolTip.Tip="游戏内打开迷乱奇境商店时，通过只读桌面区域采样自动识别在售装备、折扣价、刷新费与强化品级（纯内存处理、不落盘）。" />
+                  <Button x:Name="ScanShopShelfButton" Classes="quiet-btn" Padding="7,2" MinHeight="22"
+                          Content="立即扫描" Command="{Binding ScanShopShelfNowCommand}"
+                          ToolTip.Tip="{Binding ScanShopShelfTooltip}" />
+                  <TextBlock Text="{Binding ShopShelfScanHotkeyHint}" Classes="mono muted" FontSize="10.5" VerticalAlignment="Center" />
+                </WrapPanel>
+                <TextBlock Text="{Binding ShopShelfAutoStatusText}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                 <Border Classes="dt-box" Padding="6,5">
                   <StackPanel Spacing="4">
                     <WrapPanel Orientation="Horizontal">
@@ -726,6 +736,9 @@
                       Command="{Binding SetPoolFilterCommand}" CommandParameter="OwnedProgress" Content="身上可合" />
               <Button IsVisible="{Binding ShowUncraftedAntiquePill}" Classes="filter-pill" Classes.active="{Binding IsFilterUncraftedAntique}" Margin="0,0,4,4"
                       Command="{Binding SetPoolFilterCommand}" CommandParameter="UncraftedAntique" Content="未打造古董" />
+              <Button x:Name="WeightSortPillButton" IsVisible="{Binding HasHero}" Classes="filter-pill" Classes.active="{Binding SortEquipmentByWeight}" Margin="0,0,4,4"
+                      Command="{Binding ToggleSortEquipmentByWeightCommand}" Content="按权重 ↓"
+                      ToolTip.Tip="按商店池与直出古董的当前候选权重从高到低排序；已持有与非直出装备排在末尾。" />
             </WrapPanel>
 
             <!-- 英雄身上材料可推进合成的即时反馈条 -->

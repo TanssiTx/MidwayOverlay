@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MidwayOverlay.Models;
 using MidwayOverlay.Services;
 
 namespace MidwayOverlay.ViewModels;
@@ -47,8 +48,12 @@ public sealed partial class BuildWorkspaceViewModel
     public bool IsStandaloneAffix => _offerKey is not null && _catalog.Find(_offerKey)?.Kind == "affix";
     public bool CanAddOfferAffix => !IsStandaloneAffix && _offerKey is not null;
     public bool ShowOfferLevel => IsStandaloneAffix || _offerAffixKey is not null;
-    public string ShelfStatus => !HasOffers ? "尚未录入商品" : IsShelfFresh ? "本轮手动确认" : "上次录入 · 本轮待确认";
+    public string ShelfStatus => !HasOffers ? "尚未录入商品" : IsShelfFresh ? (_offers.Any(o => o.AutoDetected) ? "本轮自动识别" : "本轮手动确认") : "上次录入 · 本轮待确认";
     public string ShelfSummary => !HasOffers ? "核对货架" : $"货架 · {_offers.Count} 件";
+    internal Func<Task>? ManualScanHandler { get; set; }
+
+    [RelayCommand]
+    private Task ScanShelfNow() => ManualScanHandler is { } handler ? handler() : Task.CompletedTask;
 
     private void RefreshShelfRows(Dictionary<string, string> hints)
     {
@@ -58,8 +63,10 @@ public sealed partial class BuildWorkspaceViewModel
         {
             var reasons = !IsShelfFresh || offer.Sold || HeroMismatch || ActivePlan is null ? [] : _advisor.OfferReasons(offer, _advice, _live);
             string price = offer.Price is int p ? $"{p:N0} 金" : "价格待确认";
-            string state = offer.Sold ? "已售" : !IsShelfFresh ? "上次录入" : offer.Price is int cost && _live.CurrentGold is int gold && gold < cost ? "金币不足" : "本轮手动确认";
-            var affixes = string.Join("、", offer.Affixes.Select(a => _advisor.Label(a.Key) + (a.Level is int l ? $"（{l} 级）" : "（档位待确认）")));
+            string freshLabel = offer.AutoDetected ? "本轮自动识别" : "本轮手动确认";
+            string state = offer.Sold ? "已售" : !IsShelfFresh ? "上次录入" : offer.Price is int cost && _live.CurrentGold is int gold && gold < cost ? "金币不足" : freshLabel;
+            var affixParts = offer.Affixes.Select(a => _advisor.Label(a.Key) + (a.Level is int l ? $"（{l} 级）" : "（档位待确认）"));
+            var affixes = string.Join("、", string.IsNullOrEmpty(offer.AffixHint) ? affixParts : [offer.AffixHint, .. affixParts]);
             rows.Add(new(offer.Id, _advisor.Label(offer.Key), state + " · " + price, affixes, string.Join("；", reasons), offer.Sold));
             if (IsShelfFresh && !offer.Sold && reasons.Length > 0)
             {
@@ -95,6 +102,45 @@ public sealed partial class BuildWorkspaceViewModel
         if (_confirmedAt.HasValue && !IsShelfFresh) { InvalidateShelf(); Refresh(); }
     }
     private void ClearShelfCore() { _offers.Clear(); _shelfMatchId = null; _pendingShelfOffer = null; InvalidateShelf(); }
+
+    internal void ApplyAutoDetectedShelf(IReadOnlyList<DetectedShelfItem> detectedItems, bool replaceExistingCycle)
+    {
+        _pendingShelfOffer = null;
+        if (replaceExistingCycle)
+        {
+            _offers.Clear();
+        }
+        else
+        {
+            _offers.RemoveAll(o => o.AutoDetected);
+        }
+
+        int insertIdx = 0;
+        foreach (var item in detectedItems)
+        {
+            if (!replaceExistingCycle && _offers.Any(o => !o.AutoDetected && o.Key == item.Key))
+                continue;
+
+            var offer = new SeenOffer(
+                Guid.NewGuid(),
+                item.Key,
+                [],
+                item.QuotedPrice,
+                item.IsSoldOrOwned,
+                QuickPick: false,
+                AutoDetected: true,
+                SlotKind: item.SlotKind,
+                AffixHint: item.FormatAffixHint());
+            if (replaceExistingCycle) _offers.Add(offer);
+            else _offers.Insert(insertIdx++, offer);
+        }
+
+        _shelfMatchId = _live.MatchId;
+        if (HasOffers) MarkFresh();
+        else InvalidateShelf();
+        Refresh();
+    }
+
     [RelayCommand] private void ResetShelf() { ClearShelfCore(); Refresh(); Say("已清空上一轮货架。"); }
     [RelayCommand] private void ConfirmShelf()
     {

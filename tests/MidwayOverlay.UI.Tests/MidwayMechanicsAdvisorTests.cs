@@ -26,7 +26,7 @@ public sealed class MidwayMechanicsAdvisorTests
     }
 
     [Fact]
-    public void ShopWeightsAndRerollCostMatchBuild27487976Rules()
+    public void ShopWeightsAndRerollCostMatchBuild27585762Rules()
     {
         // 三幕加速刷新费：Base + 15n + 5n^2
         Assert.Equal(50, MidwayMechanicsCalculator.CalculateNextRerollCost(0, 0));
@@ -823,5 +823,273 @@ public sealed class MidwayMechanicsAdvisorTests
             [new("is-3", 5), new("is-5", 2), null]), items);
         Assert.Equal(2.30, charges.SocketDetails[0].EffVal, 6);
         Assert.Equal(2, charges.ExtraCharges);
+    }
+
+    [AvaloniaFact]
+    public void ShopEquipmentListSupportsSortingByCandidateWeightDescendingAndReactsToLiveChanges()
+    {
+        var (vm, windows, feed, _) = CreateSut();
+        using (vm)
+        using (windows)
+        {
+            var drawer = new OverlayDrawerWindow(vm, windows) { Width = 424, Height = 740 };
+            try
+            {
+                drawer.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                var weightButton = drawer.FindControl<Button>("WeightSortPillButton");
+                Assert.NotNull(weightButton);
+                Assert.False(weightButton!.IsEffectivelyVisible);
+                vm.ToggleSortEquipmentByWeightCommand.Execute(null);
+                Assert.False(vm.SortEquipmentByWeight);
+
+                vm.SelectHero("斧王");
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(weightButton.IsEffectivelyVisible);
+                string[] defaultOrder = vm.FilteredEquipment.Select(c => c.Key).ToArray();
+
+                weightButton.Command!.Execute(weightButton.CommandParameter);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.True(vm.SortEquipmentByWeight);
+                Assert.Contains(" · 按权重", vm.ResultSummaryText);
+
+                var indexed = vm.FilteredEquipment.Select((c, i) => (Card: c, Index: i)).ToArray();
+                var weighted = indexed.Where(x => x.Card.HasCandidateWeight).ToArray();
+                var nonWeighted = indexed.Where(x => !x.Card.HasCandidateWeight).ToArray();
+                Assert.NotEmpty(weighted);
+                Assert.NotEmpty(nonWeighted);
+                Assert.All(weighted, x => Assert.True(x.Card.HasNextRefreshHint));
+                Assert.All(nonWeighted, x => Assert.False(x.Card.HasNextRefreshHint));
+                Assert.True(weighted.Max(x => x.Index) < nonWeighted.Min(x => x.Index));
+                for (int i = 1; i < weighted.Length; i++)
+                {
+                    Assert.True(weighted[i - 1].Card.CandidateWeight >= weighted[i].Card.CandidateWeight);
+                }
+                Assert.True(weighted.First().Card.CandidateWeight > weighted.Last().Card.CandidateWeight);
+
+                // 实时同步配件后，黑皇杖（配件定向 ×12）自动排到最前
+                feed.PushSnapshot(new GameLiveSnapshot(true, "npc_dota_hero_axe", null, 5500, ["item_mithril_hammer"], 120)
+                {
+                    MatchId = 2001,
+                    IsLocalParticipant = true,
+                    HasMidwayEvidence = true,
+                });
+                Dispatcher.UIThread.RunJobs();
+
+                var bkb = vm.FilteredEquipment.Single(c => c.Key == "item_black_king_bar");
+                Assert.True(bkb.HasCandidateWeight);
+                Assert.Equal(12.0, bkb.CandidateWeight, 4);
+                Assert.Contains("配件定向", bkb.NextRefreshHint);
+                int bkbIdx = vm.FilteredEquipment.IndexOf(bkb);
+                int firstNormalShopIdx = vm.FilteredEquipment
+                    .Select((c, i) => (Card: c, Index: i))
+                    .First(x => x.Card.HasCandidateWeight && Math.Abs(x.Card.CandidateWeight - 1.0) < 0.0001).Index;
+                Assert.True(bkbIdx < firstNormalShopIdx);
+
+                // 买得起却跳过刷新后，撒旦之邪力（0.025）自动降到普通商店装之后
+                vm.ToggleShopShelfItem("item_satanic");
+                vm.RecordPaidShopReroll();
+                Dispatcher.UIThread.RunJobs();
+
+                var satanic = vm.FilteredEquipment.Single(c => c.Key == "item_satanic");
+                Assert.Equal(0.025, satanic.CandidateWeight, 4);
+                Assert.Contains("跳过冷宫", satanic.NextRefreshHint);
+                int satanicIdx = vm.FilteredEquipment.IndexOf(satanic);
+                firstNormalShopIdx = vm.FilteredEquipment
+                    .Select((c, i) => (Card: c, Index: i))
+                    .First(x => x.Card.HasCandidateWeight && Math.Abs(x.Card.CandidateWeight - 1.0) < 0.0001).Index;
+                Assert.True(satanicIdx > firstNormalShopIdx);
+
+                // 已持有的直出装备不再计入候选权重，自动排到所有候选之后
+                feed.PushSnapshot(new GameLiveSnapshot(true, "npc_dota_hero_axe", null, 5500, ["item_black_king_bar"], 150)
+                {
+                    MatchId = 2001,
+                    IsLocalParticipant = true,
+                    HasMidwayEvidence = true,
+                });
+                Dispatcher.UIThread.RunJobs();
+
+                bkb = vm.FilteredEquipment.Single(c => c.Key == "item_black_king_bar");
+                Assert.False(bkb.HasCandidateWeight);
+                Assert.Equal(0.0, bkb.CandidateWeight, 4);
+                Assert.Equal("", bkb.NextRefreshHint);
+                int lastWeightedIdx = vm.FilteredEquipment
+                    .Select((c, i) => (Card: c, Index: i))
+                    .Where(x => x.Card.HasCandidateWeight)
+                    .Max(x => x.Index);
+                Assert.True(vm.FilteredEquipment.IndexOf(bkb) > lastWeightedIdx);
+
+                // 与池过滤叠加及关闭恢复默认排序
+                vm.SetPoolFilterCommand.Execute("DirectAntique");
+                Dispatcher.UIThread.RunJobs();
+                Assert.All(vm.FilteredEquipment, c => Assert.Equal(EquipmentSourceKind.DirectAntique, c.SourceKind));
+                var antiqueWeights = vm.FilteredEquipment.Where(c => c.HasCandidateWeight).Select(c => c.CandidateWeight).ToArray();
+                for (int i = 1; i < antiqueWeights.Length; i++)
+                {
+                    Assert.True(antiqueWeights[i - 1] >= antiqueWeights[i]);
+                }
+
+                vm.SetPoolFilterCommand.Execute("AllCraftable");
+                vm.ToggleSortEquipmentByWeightCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(vm.SortEquipmentByWeight);
+                Assert.DoesNotContain("按权重", vm.ResultSummaryText);
+                Assert.Equal(defaultOrder, vm.FilteredEquipment.Select(c => c.Key).ToArray());
+
+                // 清空英雄选择时自动重置权重排序开关
+                vm.ToggleSortEquipmentByWeightCommand.Execute(null);
+                Assert.True(vm.SortEquipmentByWeight);
+                vm.SelectHero(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(vm.SortEquipmentByWeight);
+                Assert.False(weightButton.IsEffectivelyVisible);
+            }
+            finally
+            {
+                drawer.Close();
+            }
+        }
+    }
+
+    [Fact]
+    public void AugmentRarityAndLegendaryPityMatchBuild27585762Rules()
+    {
+        var baseEval = MidwayMechanicsCalculator.EvaluateAugmentRarity(hasLegendaryChanceBlessing: false, componentPityStreak: 0);
+        Assert.Equal(61.0, baseEval.ComponentCommonPct, 4);
+        Assert.Equal(30.0, baseEval.ComponentUncommonPct, 4);
+        Assert.Equal(8.0, baseEval.ComponentRarePct, 4);
+        Assert.Equal(1.0, baseEval.ComponentLegendaryPct, 4);
+        Assert.Equal(60.0, baseEval.ScrollCommonPct, 4);
+        Assert.Equal(25.0, baseEval.ScrollUncommonPct, 4);
+        Assert.Equal(12.5, baseEval.ScrollRarePct, 4);
+        Assert.Equal(2.5, baseEval.ScrollLegendaryPct, 4);
+        Assert.Equal(2.0 / 99.0 * 100.0, baseEval.ScrollTruncatedLegendaryPct, 4);
+
+        var blessedPity = MidwayMechanicsCalculator.EvaluateAugmentRarity(hasLegendaryChanceBlessing: true, componentPityStreak: 5);
+        Assert.Equal(2.0, blessedPity.ComponentLegendaryBasePct, 4);
+        Assert.Equal(1.0, blessedPity.ComponentPityBonusPct, 4);
+        Assert.Equal(3.0, blessedPity.ComponentLegendaryPct, 4);
+        Assert.Equal(59.0, blessedPity.ComponentCommonPct, 4);
+        Assert.Equal(2.5, blessedPity.ScrollLegendaryPct, 4);
+
+        var capped = MidwayMechanicsCalculator.EvaluateAugmentRarity(hasLegendaryChanceBlessing: true, componentPityStreak: 500);
+        Assert.Equal(100.0, capped.ComponentLegendaryPct, 4);
+        Assert.Equal(0.0, capped.ComponentRarePct, 4);
+        Assert.Equal(0.0, capped.ComponentUncommonPct, 4);
+        Assert.Equal(0.0, capped.ComponentCommonPct, 4);
+    }
+
+    [AvaloniaFact]
+    public void AugmentCatalogDisplaysInlineBucketSharesSupportsWeightSortAndSyncsRarityPity()
+    {
+        var (vm, windows, feed, _) = CreateSut();
+        using (vm)
+        using (windows)
+        {
+            var drawer = new OverlayDrawerWindow(vm, windows) { Width = 424, Height = 740 };
+            try
+            {
+                drawer.Show();
+                feed.PushSnapshot(new GameLiveSnapshot(true, "npc_dota_hero_axe", null, 3000, [], 60)
+                {
+                    MatchId = 3001,
+                    IsLocalParticipant = true,
+                    HasMidwayEvidence = true,
+                    HasShard = false,
+                    HasScepter = false,
+                });
+                vm.SwitchSectionCommand.Execute("Augments");
+                Dispatcher.UIThread.RunJobs();
+
+                var aug = vm.Augments;
+                Assert.Contains("独立卷轴", aug.RarityBannerText);
+                Assert.Contains("传说 2.5%", aug.RarityBannerText);
+
+                var hungerCard = aug.FilteredAugments.First(a => a.Category == "hero_skill" && a.TargetName == "战斗饥渴");
+                Assert.True(hungerCard.HasRefreshWeight);
+                Assert.Contains("所属桶权重 1.00", hungerCard.WeightHintText);
+                Assert.Contains("模拟桶占比", hungerCard.WeightHintText);
+
+                var innateCard = aug.FilteredAugments.Single(a => a.Category == "hero_skill" && a.TargetName == "一人之军");
+                Assert.True(innateCard.HasRefreshWeight);
+                Assert.Contains("所属桶权重 0.50", innateCard.WeightHintText);
+
+                var helixBase = aug.FilteredAugments.First(a => a.TargetName == "反击螺旋" && a.BasePool == "");
+                var helixScepter = aug.FilteredAugments.Single(a => a.TargetName == "反击螺旋" && a.BasePool == "scepter");
+                Assert.True(helixBase.HasRefreshWeight);
+                Assert.False(helixScepter.HasRefreshWeight);
+                Assert.Contains("需解锁神杖", helixScepter.WeightHintText);
+
+                var disabledSocket = aug.FilteredAugments.Single(a => a.Id == "is-4");
+                Assert.False(disabledSocket.HasRefreshWeight);
+                Assert.Contains("常规掉落已禁用", disabledSocket.WeightHintText);
+
+                var statSocket = aug.FilteredAugments.Single(a => a.Id == "is-1");
+                Assert.True(statSocket.HasRefreshWeight);
+                Assert.Contains("通用物品池", statSocket.WeightHintText);
+                Assert.Contains("10%", statSocket.WeightHintText);
+
+                // 按权重排序：所有出池词条排在不出池前面，且模拟占比单调递减
+                var sortBtn = drawer.FindControl<AugmentsView>("AugmentsViewControl")!.FindControl<Button>("AugmentWeightSortPillButton");
+                Assert.NotNull(sortBtn);
+                sortBtn!.Command!.Execute(sortBtn.CommandParameter);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.True(aug.SortByWeight);
+                Assert.Contains(" · 按权重", aug.SummaryText);
+                var weighted = aug.FilteredAugments.Where(a => a.HasRefreshWeight).ToArray();
+                var nonWeighted = aug.FilteredAugments.Where(a => !a.HasRefreshWeight).ToArray();
+                Assert.NotEmpty(weighted);
+                Assert.NotEmpty(nonWeighted);
+                Assert.True(aug.FilteredAugments.IndexOf(weighted.Last()) < aug.FilteredAugments.IndexOf(nonWeighted.First()));
+                for (int i = 1; i < weighted.Length; i++)
+                {
+                    Assert.True(weighted[i - 1].SortBucketSharePct >= weighted[i].SortBucketSharePct);
+                }
+
+                // 提高「战斗饥渴」桶权重后，列表自动重排到最前
+                aug.SetWeightRoundBand("6");
+                var hungerBucket = aug.BucketWeights.Single(b => b.Name == "战斗饥渴");
+                aug.IncrementBucketSocketCommand.Execute(hungerBucket);
+                aug.IncrementBucketSocketCommand.Execute(hungerBucket);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal("战斗饥渴", aug.FilteredAugments[0].TargetName);
+                Assert.Contains("所属桶权重 1.50", aug.FilteredAugments[0].WeightHintText);
+
+                // 切为散件孔：通用物品词条变为 0% 不出池并落到末尾，品级横幅切为散件孔
+                aug.ToggleCarrierModeCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(statSocket.HasRefreshWeight);
+                Assert.Contains("散件孔不出（0%）", statSocket.WeightHintText);
+                Assert.True(aug.FilteredAugments.IndexOf(statSocket) > aug.FilteredAugments.IndexOf(aug.FilteredAugments.Last(a => a.HasRefreshWeight)));
+                Assert.Contains("散件孔", aug.RarityBannerText);
+
+                // 百科解锁运气第 4 阶传奇强化翻倍 + 保底次数递增 + 新局仅清空保底保留百科进度
+                var luckTrack = vm.Codex.BlessingTracks.Single(t => t.Id == "track-8");
+                vm.Codex.ToggleBlessingNodeCommand.Execute(luckTrack.Nodes[3]);
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.True(aug.HasLegendaryChanceBlessing);
+                Assert.Equal("传说 2%", aug.ComponentLegendaryTierText);
+
+                aug.IncrementPityStreak5Command.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal("传说 3%", aug.ComponentLegendaryTierText);
+                Assert.Contains("5 次保底 +1%", aug.RarityBannerText);
+
+                vm.StartNewShopMatchCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(0, aug.ComponentPityStreak);
+                Assert.True(aug.HasLegendaryChanceBlessing);
+                Assert.Equal("传说 2%", aug.ComponentLegendaryTierText);
+            }
+            finally
+            {
+                drawer.Close();
+            }
+        }
     }
 }

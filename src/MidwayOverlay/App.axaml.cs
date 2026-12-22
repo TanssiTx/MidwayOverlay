@@ -113,8 +113,12 @@ public partial class App : Application
         if (feed is LocalHttpGsiStateFeed receiver && capture is not null) receiver.AuthenticatedFrame += capture.Observe;
         var verifier = capture is null ? null : new ReplayGsiVerifier(workspace!,new MatchSettlementSource(http), () =>
             GsiConfigInstaller.FindSteamRoot() is { } root && GsiConfigInstaller.FindDotaDirectory(root) is { } dota ? Path.Combine(dota,"replays") : null,logbook!,journal);
+        Contracts.IScreenFrameSource frameSource = OperatingSystem.IsWindows() && !webPreview && !smoke
+            ? new GdiDesktopFrameCapture()
+            : new NoOpScreenFrameSource();
         var vm = new MainOverlayViewModel(data, icons, windows, feed, prefs, workspace, journal, capture, catalog,
-            webPreview ? new Uri("http://127.0.0.1:18732/") : endpoints.Publications);
+            webPreview ? new Uri("http://127.0.0.1:18732/") : endpoints.Publications,
+            screenFrameSource: frameSource);
         var collector = new PostGameCollector(
             journal,
             PostGameCollector.DefaultDirectory,
@@ -216,6 +220,7 @@ public partial class App : Application
         }
         vm.Options.GameArt=smoke?null:art;
         var session = new OverlayWindowSession(vm, windows);
+        vm.SetShopShelfDrawerHooks(session.TryGetDrawerScreenBounds, session.RunWithTemporaryDrawerHideAsync);
         if(!smoke) session.PrepareForLaunch();
         if (windows is Win32WindowOverlayService native)
         {
@@ -249,14 +254,14 @@ public partial class App : Application
                 try
                 {
                     if (!retry && art.Active is null && await Task.Run(art.Restore, ct) is { } saved && !ct.IsCancellationRequested)
-                    { art.Activate(saved); localIcons.Refresh(desktop.Windows); }
+                    { art.Activate(saved); localIcons.Refresh(desktop.Windows); vm.NotifyGameArtReloaded(); }
                     var result = await Task.Run(() =>
                     {
                         if (choice != null) art.Remember(choice);
                         return art.Prepare(choice ?? art.FindInstall(), retry, ((IProgress<string>)progress).Report, ct);
                     }, ct);
                     ct.ThrowIfCancellationRequested();
-                    if (result.Snapshot != art.Active) { art.Activate(result.Snapshot); localIcons.Refresh(desktop.Windows); }
+                    if (result.Snapshot != art.Active) { art.Activate(result.Snapshot); localIcons.Refresh(desktop.Windows); vm.NotifyGameArtReloaded(); }
                     vm.Options.ArtStatus = result.Status;
 
                     if ((result.Snapshot?.Available ?? 0) < art.Entries.Count)
@@ -276,6 +281,7 @@ public partial class App : Application
                         {
                             art.Activate(webResult.Snapshot);
                             localIcons.Refresh(desktop.Windows);
+                            vm.NotifyGameArtReloaded();
                         }
                         vm.Options.ArtStatus = webResult.Status;
                         if ((webResult.Snapshot?.Available ?? 0) < art.Entries.Count)
@@ -545,7 +551,7 @@ public partial class App : Application
                 finally{dialog.Close();}
             }
             vm.SwitchSectionCommand.Execute("Shop");
-            foreach (string section in new[] { "Souvenirs", "Stages", "Bosses", "Bonus", "Intermission", "Codex:Heroes", "Codex:Blessings", "Codex:Achievements", "Codex:Mechanics", "Codex:Updates" })
+            foreach (string section in new[] { "Souvenirs", "Augments", "Stages", "Bosses", "Bonus", "Intermission", "Codex:Heroes", "Codex:Blessings", "Codex:Achievements", "Codex:Mechanics", "Codex:Updates" })
             {
                 vm.SwitchSectionCommand.Execute(section);
                 await Frame(session.Drawer);
